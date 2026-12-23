@@ -85,7 +85,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                 return SimpleNamespace(returncode=0, stdout="")
 
             with patch("sunshinecloud.adapters.automatic1111.pwd.getpwnam",
-                       return_value=SimpleNamespace(pw_uid=os.stat(home).st_uid)), \
+                       return_value=SimpleNamespace(pw_uid=os.stat(home).st_uid, pw_gid=os.stat(home).st_gid)), \
                     patch("sunshinecloud.adapters.automatic1111.shutil.which",
                           return_value="/usr/sbin/runuser"), \
                     patch("sunshinecloud.adapters.automatic1111.run", side_effect=fake_run):
@@ -120,7 +120,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                 )
 
             with patch("sunshinecloud.adapters.automatic1111.pwd.getpwnam",
-                       return_value=SimpleNamespace(pw_uid=os.stat(home).st_uid)), \
+                       return_value=SimpleNamespace(pw_uid=os.stat(home).st_uid, pw_gid=os.stat(home).st_gid)), \
                     patch("sunshinecloud.adapters.automatic1111.shutil.which",
                           return_value="/usr/sbin/runuser"), \
                     patch("sunshinecloud.adapters.automatic1111.run", side_effect=fake_run):
@@ -140,7 +140,7 @@ class AdapterLifecycleTest(unittest.TestCase):
             target.write_text("", encoding="utf-8")
             (home / ".gitconfig").symlink_to(target)
             with patch("sunshinecloud.adapters.automatic1111.pwd.getpwnam",
-                       return_value=SimpleNamespace(pw_uid=os.stat(home).st_uid)):
+                       return_value=SimpleNamespace(pw_uid=os.stat(home).st_uid, pw_gid=os.stat(home).st_gid)):
                 from sunshinecloud.adapters.automatic1111 import _configure_git_safe_directory
                 with self.assertRaisesRegex(SunshineCloudError, "symlink"):
                     _configure_git_safe_directory(manifest)
@@ -159,6 +159,12 @@ class AdapterLifecycleTest(unittest.TestCase):
                 start = stack.enter_context(patch.object(adapter, "start"))
                 set_state = stack.enter_context(patch.object(adapter, "_set_service_state"))
                 healthcheck = stack.enter_context(patch.object(adapter, "wait_for_healthcheck"))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.supervisor.generate_config"
+                ))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.caddy.generate_config"
+                ))
                 adapter.install("cpu")
             start.assert_not_called()
             healthcheck.assert_not_called()
@@ -210,6 +216,7 @@ class AdapterLifecycleTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             adapter = Automatic1111Adapter(self._manifest(Path(directory)))
             with patch.object(adapter, "_installed", return_value=True), \
+                    patch("sunshinecloud.adapters.automatic1111._has_checkpoint", return_value=True), \
                     patch(
                         "sunshinecloud.adapters.automatic1111.supervisor.control",
                         side_effect=("RUNNING pid 1234", "restarted"),
@@ -345,6 +352,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                     patch("sunshinecloud.adapters.automatic1111._installation_lock", source_context), \
                     patch("sunshinecloud.adapters.automatic1111._application_source", source_context), \
                     patch("sunshinecloud.adapters.automatic1111._install_pinned_repositories"), \
+                    patch("sunshinecloud.adapters.automatic1111._patch_torch_load_compatibility"), \
                     patch("sunshinecloud.adapters.automatic1111._tracked_repository_paths", return_value=frozenset()), \
                     patch("sunshinecloud.adapters.automatic1111.prepare_user_data"), \
                     patch("sunshinecloud.adapters.automatic1111.supervisor.config_snapshot", return_value={}), \
