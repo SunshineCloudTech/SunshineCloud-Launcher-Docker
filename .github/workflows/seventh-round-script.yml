@@ -140,6 +140,7 @@ jobs:
           git archive "$TARGET_COMMIT" | tar -x -C "$SEED_ROOT/source"
           (
             cd "$SEED_ROOT/source"
+            python3 tools/vendor_runtime_tools.py
             DEB_BUILD_OPTIONS=nocheck dpkg-buildpackage -us -uc -b
           )
           SEED_DEB="$(find "$SEED_ROOT" -maxdepth 2 -type f \
