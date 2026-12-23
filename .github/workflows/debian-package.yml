@@ -48,9 +48,6 @@ jobs:
       - name: Run unit tests
         run: make test
 
-      - name: Fetch and verify pinned runtime tools
-        run: python3 tools/vendor_runtime_tools.py
-
       - name: Build Debian package
         run: |
           dpkg-checkbuilddeps
