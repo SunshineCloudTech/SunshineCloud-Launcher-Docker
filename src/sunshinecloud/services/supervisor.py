@@ -67,18 +67,16 @@ def _output(result: subprocess.CompletedProcess[str]) -> str:
 def _is_stopped_status_result(
     program: str, result: subprocess.CompletedProcess[str]
 ) -> bool:
-    """Recognize Supervisor's nonzero status response for an explicitly stopped group."""
+    """Recognize Supervisor's exit-code-3 response for this exact stopped program."""
     if result.returncode != 3 or (result.stderr or "").strip():
         return False
     lines = [line.strip() for line in (result.stdout or "").splitlines() if line.strip()]
     if not lines:
         return False
     expected = re.compile(
-        rf"{re.escape(program)}(?::[A-Za-z0-9_.-]+)?[ \\t]+STOPPED(?:[ \\t].*)?"
+        rf"{re.escape(program)}(?::[A-Za-z0-9_.-]+)?[ \t]+STOPPED(?:[ \t].*)?"
     )
     return all(expected.fullmatch(line) is not None for line in lines)
-
-
 def _execute(command: list[str], *, stopped_program: str | None = None) -> str:
     result = _run(command)
     if result.returncode:
