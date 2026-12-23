@@ -38,7 +38,7 @@ chmod 0755 /usr/sbin/policy-rc.d
 
 apt-get update
 DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-  build-essential ca-certificates curl debhelper dh-python dpkg-dev git pybuild-plugin-pyproject \
+  adduser build-essential ca-certificates curl debhelper dh-python dpkg-dev git pybuild-plugin-pyproject \
   python3 python3-setuptools sudo supervisor
 
 write_stub() {
