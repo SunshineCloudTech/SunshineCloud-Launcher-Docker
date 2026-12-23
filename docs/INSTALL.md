@@ -1,6 +1,6 @@
 # Installation
 
-SunshineCloud provides separate official installer entrypoints for Ubuntu and Debian. Run the matching script from the root of a complete source checkout as a normal user with sudo access.
+SunshineCloud provides separate official installer entrypoints for Ubuntu and Debian. Run the matching script from the root of a complete source checkout located under a user-writable parent directory, as a normal user with sudo access.
 
 ## Supported platforms
 
