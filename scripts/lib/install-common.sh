@@ -154,7 +154,7 @@ HELP
 
   echo "==> Building sunshinecloud-core from the checked-out source"
   (
-    cd "$repo_root"
+    cd "$repo_root" || exit 1
     dpkg-buildpackage -us -uc -b
   )
 
