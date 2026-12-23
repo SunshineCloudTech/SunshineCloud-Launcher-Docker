@@ -36,6 +36,8 @@ WORK_DIR=""
 PHASE="初始化"
 FAILED_COMMAND=""
 STARTED_AT="$(date +%s)"
+MODEL_WATCH_PID=""
+MODEL_WATCH_STOP=""
 
 mkdir -p "$(dirname "$LOG_FILE")"
 touch "$LOG_FILE"
@@ -78,6 +80,10 @@ capture_other_supervisor_programs() {
 
 cleanup() {
   local rc=$?
+  if [[ -n "${MODEL_WATCH_PID:-}" ]] && kill -0 "$MODEL_WATCH_PID" 2>/dev/null; then
+    : >"${MODEL_WATCH_STOP:-$WORK_DIR/model-watch-stop}"
+    wait "$MODEL_WATCH_PID" || true
+  fi
   if [[ -n "${WORK_DIR:-}" && -d "$WORK_DIR" ]]; then
     rm -rf -- "$WORK_DIR"
   fi
@@ -385,6 +391,101 @@ fi
 run "$MAMBA_BIN" --version
 run "$UV_BIN" --version
 
+APP_DIR="/apps/automatic1111"
+MODEL_DIR="/var/lib/sunshinecloud/automatic1111/models"
+MODEL_LOG="/var/log/sunshinecloud/automatic1111.log"
+MODEL_SNAPSHOT="$WORK_DIR/model-weights-before-install.json"
+MODEL_WATCH_STOP="$WORK_DIR/model-watch-stop"
+MODEL_WATCH_FAILURE="$WORK_DIR/model-watch-failure"
+snapshot_model_weights() {
+  sudo python3 - "$MODEL_DIR" <<'PY'
+import hashlib
+import json
+import pathlib
+import sys
+
+root = pathlib.Path(sys.argv[1])
+suffixes = {".bin", ".ckpt", ".gguf", ".pt", ".pth", ".safetensors", ".th"}
+weights = {}
+if root.is_dir():
+    for path in sorted(root.rglob("*")):
+        if path.is_file() and path.suffix.lower() in suffixes:
+            weights[path.relative_to(root).as_posix()] = hashlib.sha256(
+                path.read_bytes()
+            ).hexdigest()
+print(json.dumps(weights, sort_keys=True))
+PY
+}
+check_model_downloads() {
+  local current_file validation_output grep_rc
+  current_file="$WORK_DIR/model-weights-current.json"
+  if ! snapshot_model_weights >"$current_file"; then
+    printf '%s\n' "Unable to inspect the models directory." >"$MODEL_WATCH_FAILURE"
+    sudo supervisorctl -c /etc/supervisor/supervisord.conf \
+      stop sunshinecloud-automatic1111 >/dev/null 2>&1 || true
+    return 1
+  fi
+  if ! validation_output="$(
+    sudo python3 - "$APP_DIR" "$MODEL_SNAPSHOT" "$current_file" <<'PY'
+import hashlib
+import json
+import pathlib
+import subprocess
+import sys
+
+application = pathlib.Path(sys.argv[1])
+baseline = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
+current = json.loads(pathlib.Path(sys.argv[3]).read_text(encoding="utf-8"))
+errors = []
+for path, digest in baseline.items():
+    if current.get(path) != digest:
+        errors.append(f"pre-existing model weight changed or disappeared: {path}")
+for path, digest in current.items():
+    if path in baseline:
+        continue
+    source = subprocess.run(
+        ["git", "-C", str(application), "show", f"HEAD:models/{path}"],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    source_digest = hashlib.sha256(source.stdout).hexdigest() if source.returncode == 0 else None
+    if source_digest != digest:
+        errors.append(f"new model weight is not an unchanged pinned-source asset: {path}")
+if errors:
+    print("\n".join(errors))
+    raise SystemExit(1)
+if current.keys() - baseline.keys():
+    print("New model weight files match the pinned AUTOMATIC1111 source tree.")
+PY
+  )"; then
+    printf '%s\n' "$validation_output" >"$MODEL_WATCH_FAILURE"
+    sudo supervisorctl -c /etc/supervisor/supervisord.conf \
+      stop sunshinecloud-automatic1111 >/dev/null 2>&1 || true
+    return 1
+  fi
+  if sudo test -f "$MODEL_LOG"; then
+    if sudo grep -Eiq \
+      'Downloading.*(checkpoint|model|weights|\.safetensors|\.ckpt|\.pt|\.pth|\.bin|\.th)|huggingface\.co/.*/(resolve|blob)|Fetching.*(checkpoint|model|weights)|https?://[^ ]+\.(safetensors|ckpt|pt|pth|bin|th)' \
+      "$MODEL_LOG"; then
+      printf '%s\n' "A1111 log contains a model download attempt." >"$MODEL_WATCH_FAILURE"
+      sudo supervisorctl -c /etc/supervisor/supervisord.conf \
+        stop sunshinecloud-automatic1111 >/dev/null 2>&1 || true
+      return 1
+    else
+      grep_rc=$?
+      if (( grep_rc > 1 )); then
+        printf 'Unable to inspect A1111 log (grep exit %d).\n' "$grep_rc" \
+          >"$MODEL_WATCH_FAILURE"
+        sudo supervisorctl -c /etc/supervisor/supervisord.conf \
+          stop sunshinecloud-automatic1111 >/dev/null 2>&1 || true
+        return 1
+      fi
+    fi
+  fi
+}
+snapshot_model_weights >"$MODEL_SNAPSHOT"
+
 NETWORK_DIR="$WORK_DIR/network"
 mkdir -p "$NETWORK_DIR"
 log "对 PyTorch 官方 CPU index 执行真实 GET（不只测试 HEAD）"
@@ -405,16 +506,32 @@ fi
 
 phase "12/14 安装或检查 AUTOMATIC1111 CPU 环境"
 # 不清理已有应用环境；由产品安装器决定首次安装或幂等检查。
-run sudo sunshinecloud-admin install "$APP_ID" --backend cpu
+(
+  while [[ ! -e "$MODEL_WATCH_STOP" ]]; do
+    if ! check_model_downloads; then
+      exit 1
+    fi
+    sleep 0.5
+  done
+) &
+MODEL_WATCH_PID=$!
+INSTALL_RC=0
+run sudo sunshinecloud-admin install "$APP_ID" --backend cpu || INSTALL_RC=$?
+: >"$MODEL_WATCH_STOP"
+wait "$MODEL_WATCH_PID" || true
+MODEL_WATCH_PID=""
+if [[ -s "$MODEL_WATCH_FAILURE" ]]; then
+  die "安装期间检测到模型下载或修改，已停止 A1111：$(cat "$MODEL_WATCH_FAILURE")"
+fi
+(( INSTALL_RC == 0 )) || die "AUTOMATIC1111 安装命令失败，退出码：$INSTALL_RC"
 
-APP_DIR="/apps/automatic1111"
 APP_ENV="/opt/sunshinecloud/runtimes/environments/automatic1111"
 APP_PYTHON="$APP_ENV/bin/python"
-[[ -d "$APP_DIR" ]] || die "A1111 源码目录不存在：$APP_DIR"
+sudo test -d "$APP_DIR" || die "A1111 源码目录不存在：$APP_DIR"
 [[ -x "$APP_PYTHON" ]] || die "A1111 Python 3.10 环境不存在：$APP_PYTHON"
 
 phase "13/14 Python、PyTorch、CLIP、Stable Diffusion、doctor/status"
-"$APP_PYTHON" - <<'PY'
+sudo -u sdwebui "$APP_PYTHON" - <<'PY'
 import sys
 
 print("Python:", sys.version)
@@ -431,19 +548,19 @@ print("clip:", getattr(clip, "__version__", "imported"))
 print("CUDA available:", torch.cuda.is_available())
 PY
 
-run "$UV_BIN" pip check --python "$APP_PYTHON"
+run sudo -u sdwebui "$UV_BIN" pip check --python "$APP_PYTHON"
 
 SD_REPO=""
 for candidate in \
   "$APP_DIR/repositories/stable-diffusion-stability-ai" \
   "$APP_DIR/repositories/stable-diffusion"; do
-  if [[ -d "$candidate/.git" ]]; then
+  if sudo -u sdwebui test -d "$candidate/.git"; then
     SD_REPO="$candidate"
     break
   fi
 done
 if [[ -n "$SD_REPO" ]]; then
-  SD_COMMIT="$(git -C "$SD_REPO" rev-parse HEAD)"
+  SD_COMMIT="$(sudo -u sdwebui git -C "$SD_REPO" rev-parse HEAD)"
   EXPECTED_SD_COMMIT="cf1d67a6fd5ea1aa600c4df58e5b47da45f6bdbf"
   [[ "$SD_COMMIT" == "$EXPECTED_SD_COMMIT" ]] ||
     die "Stable Diffusion commit 不匹配：$SD_COMMIT"
@@ -459,35 +576,6 @@ phase "14/14 Supervisor、应用启动与 HTTP 健康检查"
 [[ -f /etc/supervisor/conf.d/sunshinecloud-automatic1111.conf ]] ||
   die "A1111 Supervisor 配置不存在"
 sudo systemctl is-active --quiet supervisor || die "Supervisor 服务未运行"
-
-MODEL_DIR="/var/lib/sunshinecloud/automatic1111/models"
-MODEL_LOG="/var/log/sunshinecloud/automatic1111.log"
-MODEL_SNAPSHOT="$WORK_DIR/models-before-start.sha256"
-snapshot_models() {
-  if sudo test -d "$MODEL_DIR"; then
-    sudo bash -c \
-      'set -o pipefail; find "$1" -type f -print0 | sort -z | xargs -0 -r sha256sum' \
-      _ "$MODEL_DIR"
-  fi
-}
-snapshot_models >"$MODEL_SNAPSHOT"
-check_model_downloads() {
-  local current_snapshot
-  current_snapshot="$(snapshot_models)"
-  if [[ "$current_snapshot" != "$(cat "$MODEL_SNAPSHOT")" ]]; then
-    sudo supervisorctl -c /etc/supervisor/supervisord.conf \
-      stop sunshinecloud-automatic1111 || true
-    die "A1111 models 目录文件清单或内容发生变化；已停止服务，拒绝模型下载"
-  fi
-  if [[ -r "$MODEL_LOG" ]] &&
-    grep -Eiq \
-      'Downloading.*(checkpoint|model|weights|\.safetensors|\.ckpt|\.pt|\.pth|\.bin)|huggingface\.co/.*/(resolve|blob)|Fetching.*(checkpoint|model|weights)|https?://[^ ]+\.(safetensors|ckpt|pt|pth|bin)' \
-      "$MODEL_LOG"; then
-    sudo supervisorctl -c /etc/supervisor/supervisord.conf \
-      stop sunshinecloud-automatic1111 || true
-    die "A1111 日志检测到模型下载行为；已停止服务"
-  fi
-}
 
 sudo supervisorctl -c /etc/supervisor/supervisord.conf reread
 sudo supervisorctl -c /etc/supervisor/supervisord.conf \

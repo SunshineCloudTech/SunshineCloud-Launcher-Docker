@@ -133,6 +133,7 @@ class SeventhRoundScriptTest(unittest.TestCase):
         self.assertNotIn("container:", workflow)
         self.assertIn("sunshinecloud-admin init-runtime", self.script)
         self.assertIn("sunshinecloud-admin install", self.script)
+        self.assertIn("sunshinecloud-admin install \"$APP_ID\" --backend cpu || INSTALL_RC=$?", self.script)
         self.assertIn("sunshinecloud-ci-sentinel", workflow)
         self.assertIn("Verify persistent user-data survived", workflow)
         self.assertRegex(
@@ -142,7 +143,8 @@ class SeventhRoundScriptTest(unittest.TestCase):
             r".*sudo sha256sum --check",
         )
         self.assertIn("Verify no model files were added or changed", workflow)
-        self.assertIn("sunshinecloud-models-before.sha256", workflow)
+        self.assertIn("sunshinecloud-model-files-before.txt", workflow)
+        self.assertIn("sunshinecloud-model-weights-before.sha256", workflow)
         self.assertIn("sunshinecloud-model-protection.txt", workflow)
         self.assertIn("sunshinecloud-data-protection.txt", workflow)
         self.assertIn("sunshinecloud-diagnostics/**", workflow)
@@ -153,10 +155,12 @@ class SeventhRoundScriptTest(unittest.TestCase):
 
     def test_model_snapshot_and_download_detection_guard_real_startup(self):
         self.assertIn('MODEL_DIR="/var/lib/sunshinecloud/automatic1111/models"', self.script)
-        self.assertIn("snapshot_models >\"$MODEL_SNAPSHOT\"", self.script)
+        self.assertIn('MODEL_SNAPSHOT="$WORK_DIR/model-weights-before-install.json"', self.script)
+        self.assertIn("snapshot_model_weights >\"$MODEL_SNAPSHOT\"", self.script)
         self.assertIn("check_model_downloads", self.script)
         self.assertIn("check_model_downloads\n  STATUS=", self.script)
         self.assertIn('grep -Eiq', self.script)
+        self.assertIn('sudo -u sdwebui "$APP_PYTHON"', self.script)
 
 
 if __name__ == "__main__":

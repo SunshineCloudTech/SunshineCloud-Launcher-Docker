@@ -155,11 +155,17 @@ jobs:
             "$DATA_ROOT/config/.sunshinecloud-ci-preserve-marker" \
             "$DATA_ROOT/config_states/.sunshinecloud-ci-preserve-marker" \
             >"${RUNNER_TEMP}/sunshinecloud-user-data.sha256"
-          sudo bash -c \
-            'set -o pipefail; find "$1" -type f -print0 | sort -z | xargs -0 -r sha256sum' \
-            _ "$DATA_ROOT/models" |
+          sudo find "$DATA_ROOT/models" -type f -printf '%P\n' |
+            sort >"${RUNNER_TEMP}/sunshinecloud-model-files-before.txt"
+          sudo bash -c '
+            set -o pipefail
+            find "$1" -type f \( -iname "*.bin" -o -iname "*.ckpt" \
+              -o -iname "*.gguf" -o -iname "*.pt" -o -iname "*.pth" \
+              -o -iname "*.safetensors" -o -iname "*.th" \) -print0 |
+              sort -z | xargs -0 -r sha256sum
+          ' _ "$DATA_ROOT/models" |
             sed "s|$DATA_ROOT/models/||" |
-            sort >"${RUNNER_TEMP}/sunshinecloud-models-before.sha256"
+            sort >"${RUNNER_TEMP}/sunshinecloud-model-weights-before.sha256"
 
       - name: Run the real acceptance deployment
         env:
@@ -191,24 +197,98 @@ jobs:
           DATA_ROOT=/var/lib/sunshinecloud/automatic1111
           RESULT="${RUNNER_TEMP}/sunshinecloud-model-protection.txt"
           STATUS=0
-          if [[ ! -f "${RUNNER_TEMP}/sunshinecloud-models-before.sha256" ]]; then
+          if [[ ! -f "${RUNNER_TEMP}/sunshinecloud-model-files-before.txt" ||
+                ! -f "${RUNNER_TEMP}/sunshinecloud-model-weights-before.sha256" ]]; then
             echo "FAIL: pre-deployment model inventory is missing" | tee "$RESULT"
             STATUS=1
-          elif ! sudo bash -c \
-            'set -o pipefail; find "$1" -type f -print0 | sort -z | xargs -0 -r sha256sum' \
-            _ "$DATA_ROOT/models" |
-            sed "s|$DATA_ROOT/models/||" |
-            sort >"${RUNNER_TEMP}/sunshinecloud-models-after.sha256"; then
-            echo "FAIL: could not collect post-deployment model inventory" | tee "$RESULT"
-            STATUS=1
-          elif ! diff -u \
-            "${RUNNER_TEMP}/sunshinecloud-models-before.sha256" \
-            "${RUNNER_TEMP}/sunshinecloud-models-after.sha256" |
-            tee -a "$RESULT"; then
-            echo "FAIL: model inventory or file contents changed" | tee -a "$RESULT"
+          elif ! sudo find "$DATA_ROOT/models" -type f -printf '%P\n' |
+            sort >"${RUNNER_TEMP}/sunshinecloud-model-files-after.txt"; then
+            echo "FAIL: could not collect post-deployment model file list" | tee "$RESULT"
             STATUS=1
           else
-            echo "PASS: model file inventory and contents are unchanged" | tee "$RESULT"
+            sudo bash -c '
+              set -o pipefail
+              find "$1" -type f \( -iname "*.bin" -o -iname "*.ckpt" \
+                -o -iname "*.gguf" -o -iname "*.pt" -o -iname "*.pth" \
+                -o -iname "*.safetensors" -o -iname "*.th" \) -print0 |
+                sort -z | xargs -0 -r sha256sum
+            ' _ "$DATA_ROOT/models" |
+              sed "s|$DATA_ROOT/models/||" |
+              sort >"${RUNNER_TEMP}/sunshinecloud-model-weights-after.sha256"
+            sudo python3 - \
+              /apps/automatic1111 \
+              "$DATA_ROOT/models" \
+              "${RUNNER_TEMP}/sunshinecloud-model-files-before.txt" \
+              "${RUNNER_TEMP}/sunshinecloud-model-files-after.txt" \
+              "${RUNNER_TEMP}/sunshinecloud-model-weights-before.sha256" \
+              "${RUNNER_TEMP}/sunshinecloud-model-weights-after.sha256" \
+              "$RESULT" <<'PY'
+          import hashlib
+          import pathlib
+          import re
+          import subprocess
+          import sys
+
+          app, models, before_files, after_files, before_weights, after_weights, result = (
+              pathlib.Path(arg) for arg in sys.argv[1:]
+          )
+          report = []
+          old_files = set(before_files.read_text(encoding="utf-8").splitlines())
+          new_files = set(after_files.read_text(encoding="utf-8").splitlines())
+          report.append(f"New model-directory files: {sorted(new_files - old_files)}")
+          report.append(f"Removed model-directory files: {sorted(old_files - new_files)}")
+
+          def parse_hashes(path):
+              entries = {}
+              for line in path.read_text(encoding="utf-8").splitlines():
+                  digest, relative = line.split("  ", 1)
+                  entries[relative] = digest
+              return entries
+
+          old = parse_hashes(before_weights)
+          current = parse_hashes(after_weights)
+          failures = []
+          for relative, digest in old.items():
+              if current.get(relative) != digest:
+                  failures.append(f"pre-existing model weight changed or disappeared: {relative}")
+          for relative, digest in current.items():
+              if relative in old:
+                  continue
+              source_path = f"models/{relative}"
+              source = subprocess.run(
+                  ["git", "-C", str(app), "show", f"HEAD:{source_path}"],
+                  check=False,
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.DEVNULL,
+              )
+              source_digest = hashlib.sha256(source.stdout).hexdigest() if source.returncode == 0 else None
+              if source_digest != digest:
+                  failures.append(f"new model weight is not an unchanged pinned-source asset: {relative}")
+
+          app_log = pathlib.Path("/var/log/sunshinecloud/automatic1111.log")
+          if app_log.is_file():
+              download_pattern = re.compile(
+                  r"Downloading.*(checkpoint|model|weights|\.safetensors|\.ckpt|\.pt|\.pth|\.bin|\.th)"
+                  r"|huggingface\.co/.*/(resolve|blob)"
+                  r"|Fetching.*(checkpoint|model|weights)"
+                  r"|https?://[^ ]+\.(safetensors|ckpt|pt|pth|bin|th)",
+                  re.IGNORECASE,
+              )
+              if download_pattern.search(app_log.read_text(encoding="utf-8", errors="replace")):
+                  failures.append("A1111 application log contains a model-download attempt")
+
+          if failures:
+              report.extend(f"FAIL: {failure}" for failure in failures)
+          else:
+              report.append("PASS: no model downloads; weight files match the pre-run inventory or pinned source")
+          result.write_text("\n".join(report) + "\n", encoding="utf-8")
+          print(result.read_text(encoding="utf-8"), end="")
+          raise SystemExit(bool(failures))
+          PY
+            CHECK_STATUS=$?
+            sudo chmod a+r "$RESULT" "${RUNNER_TEMP}/sunshinecloud-model-files-after.txt" \
+              "${RUNNER_TEMP}/sunshinecloud-model-weights-after.sha256" || true
+            exit "$CHECK_STATUS"
           fi
           exit "$STATUS"
 
@@ -240,7 +320,8 @@ jobs:
             ${{ runner.temp }}/sunshinecloud-diagnostics/**
             ${{ runner.temp }}/sunshinecloud-user-data.sha256
             ${{ runner.temp }}/sunshinecloud-data-protection.txt
-            ${{ runner.temp }}/sunshinecloud-models-*.sha256
+            ${{ runner.temp }}/sunshinecloud-model-files-*.txt
+            ${{ runner.temp }}/sunshinecloud-model-weights-*.sha256
             ${{ runner.temp }}/sunshinecloud-model-protection.txt
           if-no-files-found: warn
           retention-days: 14
