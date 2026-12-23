@@ -55,7 +55,7 @@
         },
         {
           "name": "stable-diffusion-stability-ai",
-          "url": "https://github.com/Stability-AI/stablediffusion.git",
+          "url": "https://github.com/w-e-w/stablediffusion.git",
           "commit": "cf1d67a6fd5ea1aa600c4df58e5b47da45f6bdbf"
         },
         {
@@ -103,7 +103,9 @@
       "PYTHONNOUSERSITE": "1",
       "PIP_DISABLE_PIP_VERSION_CHECK": "1",
       "GRADIO_ANALYTICS_ENABLED": "False",
-      "DO_NOT_TRACK": "1"
+      "DO_NOT_TRACK": "1",
+      "STABLE_DIFFUSION_REPO": "https://github.com/w-e-w/stablediffusion.git",
+      "STABLE_DIFFUSION_COMMIT_HASH": "cf1d67a6fd5ea1aa600c4df58e5b47da45f6bdbf"
     }
   },
   "healthcheck": {

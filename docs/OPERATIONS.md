@@ -22,6 +22,8 @@ Run:
 sudo sunshinecloud-admin upgrade automatic1111 --backend cpu
 ```
 
+The AUTOMATIC1111 v1.10.1 Stable Diffusion dependency is pinned to commit `cf1d67a6fd5ea1aa600c4df58e5b47da45f6bdbf` from `https://github.com/w-e-w/stablediffusion.git`. The adapter validates that exact commit during installation, and the launch environment passes the same repository URL and commit to AUTOMATIC1111 so startup cannot fall back to the unavailable Stability-AI URL or a floating branch.
+
 Persistent models, outputs, and configuration remain in `/var/lib/sunshinecloud/automatic1111`.
 
 During source replacement, tracked upstream files are taken from the pinned commit. The only existing application-root paths automatically migrated are `models/`, `outputs/`, `embeddings/`, `extensions/`, `config/`, `config.json`, `ui-config.json`, and `styles.csv`. Untracked or ignored files outside that allowlist, or collisions with existing persistent data, abort the operation with paths to review; move or manually merge them before retrying. Files in pinned component repositories are never migrated automatically and block replacement if modified, untracked, or ignored.

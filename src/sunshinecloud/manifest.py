@@ -3,6 +3,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Iterable
+from urllib.parse import urlsplit
 
 from .errors import UnsupportedApplicationError
 
@@ -117,10 +118,14 @@ class Manifest:
                 raise ValueError("python package no_dependencies must be boolean")
         if not isinstance(repositories, list) or any(not isinstance(item, dict) for item in repositories):
             raise ValueError("runtime.dependencies.repositories must be a list of repository objects")
+        repository_names: set[str] = set()
         for item in repositories:
             _https_url(item.get("url"), "runtime.dependencies.repositories[].url")
             if not isinstance(item.get("name"), str) or not re.fullmatch(r"[a-zA-Z0-9._-]+", item["name"]):
                 raise ValueError("repository name must be a safe directory name")
+            if item["name"] in repository_names:
+                raise ValueError(f"duplicate dependency repository name: {item['name']}")
+            repository_names.add(item["name"])
             if not isinstance(item.get("commit"), str) or not _SHA.fullmatch(item["commit"]):
                 raise ValueError("repository commit must be a 40-character lowercase git SHA")
 
@@ -216,7 +221,21 @@ def _absolute_path(value: object, field: str) -> str:
 
 
 def _https_url(value: object, field: str) -> str:
-    if not isinstance(value, str) or not value.startswith("https://") or any(char.isspace() for char in value):
+    if (not isinstance(value, str) or any(char.isspace() for char in value)):
+        raise ValueError(f"{field} must be an HTTPS URL")
+    try:
+        parsed = urlsplit(value)
+        valid = (
+            parsed.scheme == "https"
+            and bool(parsed.hostname)
+            and parsed.username is None
+            and parsed.password is None
+            and not parsed.fragment
+            and bool(parsed.path.strip("/"))
+        )
+    except ValueError:
+        valid = False
+    if not valid:
         raise ValueError(f"{field} must be an HTTPS URL")
     return value
 

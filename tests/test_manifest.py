@@ -35,6 +35,25 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(manifest.application_path, "/apps/automatic1111")
         self.assertIn("--skip-prepare-environment", manifest.launch_command)
         self.assertEqual(manifest.pytorch["cpu"].torchaudio, None)
+        sd_repository = next(
+            item for item in manifest.repositories
+            if item["name"] == "stable-diffusion-stability-ai"
+        )
+        self.assertEqual(
+            sd_repository["url"],
+            "https://github.com/w-e-w/stablediffusion.git",
+        )
+        self.assertEqual(
+            sd_repository["commit"],
+            "cf1d67a6fd5ea1aa600c4df58e5b47da45f6bdbf",
+        )
+        launch_environment = dict(manifest.launch_environment)
+        self.assertEqual(launch_environment["STABLE_DIFFUSION_REPO"], sd_repository["url"])
+        self.assertEqual(
+            launch_environment["STABLE_DIFFUSION_COMMIT_HASH"],
+            sd_repository["commit"],
+        )
+        self.assertNotIn("Stability-AI/stablediffusion.git", json.dumps(self.document))
 
     def test_manifest_list_is_deterministic(self):
         manifests = list_manifests()
@@ -68,6 +87,26 @@ class ManifestTest(unittest.TestCase):
         document = copy.deepcopy(self.document)
         document["paths"]["data"] = "/var/lib/sunshinecloud/automatic1111/../other"
         with self.assertRaisesRegex(ValueError, "normalized absolute"):
+            Manifest.from_dict(document)
+
+    def test_manifest_rejects_invalid_dependency_git_url_and_commit(self):
+        document = copy.deepcopy(self.document)
+        document["runtime"]["dependencies"]["repositories"][0]["url"] = (
+            "https://user:password@example.com/repo.git"
+        )
+        with self.assertRaisesRegex(ValueError, "HTTPS URL"):
+            Manifest.from_dict(document)
+
+        document = copy.deepcopy(self.document)
+        document["runtime"]["dependencies"]["repositories"][0]["commit"] = "main"
+        with self.assertRaisesRegex(ValueError, "40-character lowercase git SHA"):
+            Manifest.from_dict(document)
+
+    def test_manifest_rejects_duplicate_dependency_repository_names(self):
+        document = copy.deepcopy(self.document)
+        duplicate = copy.deepcopy(document["runtime"]["dependencies"]["repositories"][0])
+        document["runtime"]["dependencies"]["repositories"].append(duplicate)
+        with self.assertRaisesRegex(ValueError, "duplicate dependency repository name"):
             Manifest.from_dict(document)
 
     def test_external_manifest_overrides_package_manifest_for_load_and_list(self):

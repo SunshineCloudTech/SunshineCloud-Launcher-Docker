@@ -9,7 +9,10 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from sunshinecloud.adapters.automatic1111 import Automatic1111Adapter
-from sunshinecloud.adapters.automatic1111 import _application_source
+from sunshinecloud.adapters.automatic1111 import (
+    _application_source,
+    _install_pinned_repositories,
+)
 from sunshinecloud.errors import SunshineCloudError
 from sunshinecloud.manifest import load_manifest
 from sunshinecloud.services import caddy, supervisor
@@ -62,6 +65,19 @@ class AdapterLifecycleTest(unittest.TestCase):
             )
             self.assertEqual((data / "outputs" / "image.png").read_text(), "preserve")
             self.assertEqual((data / "config" / "ui.json").read_text(), "preserve")
+
+    def test_manifest_launch_repository_must_match_installed_dependency_pin(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = self._manifest(Path(directory))
+            launch_environment = tuple(
+                (name, "https://example.invalid/other.git" if name == "STABLE_DIFFUSION_REPO" else value)
+                for name, value in manifest.launch_environment
+            )
+            adapter = Automatic1111Adapter(
+                replace(manifest, launch_environment=launch_environment)
+            )
+            with self.assertRaisesRegex(SunshineCloudError, "must match the pinned dependency"):
+                adapter.validate("cpu")
 
     def test_failed_install_does_not_replace_previous_success_record(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -371,6 +387,170 @@ class AdapterLifecycleTest(unittest.TestCase):
                     adapter.install("cpu")
             supervisor_generate.assert_not_called()
 
+    def test_dependency_install_failure_rolls_back_install_before_service_setup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            adapter = Automatic1111Adapter(self._manifest(root))
+            events = []
+            with ExitStack() as stack:
+                self._install_patches(stack, adapter, root, events)
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111._install_pinned_repositories",
+                    side_effect=SunshineCloudError(
+                        "failed to install Git dependency stable-diffusion-stability-ai"
+                    ),
+                ))
+                supervisor_generate = stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.supervisor.generate_config"
+                ))
+                with self.assertRaisesRegex(SunshineCloudError, "stable-diffusion-stability-ai"):
+                    adapter.install("cpu")
+            supervisor_generate.assert_not_called()
+            self.assertFalse((root / "state" / "automatic1111.json").exists())
+            self.assertIn("source-rollback", events)
+
+    def test_pinned_dependency_clone_failure_names_repository_url_commit_and_cleans_staging(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = self._manifest(root)
+            repository = {
+                "name": "missing-dependency",
+                "url": "https://github.com/example/missing-dependency.git",
+                "commit": "a" * 40,
+            }
+            manifest = replace(manifest, repositories=(repository,))
+
+            def failed_clone(command, **_kwargs):
+                if command[:2] == ["git", "clone"]:
+                    raise SunshineCloudError("fatal: repository not found")
+                raise AssertionError(f"unexpected git command: {command}")
+
+            with patch(
+                "sunshinecloud.adapters.automatic1111.run",
+                side_effect=failed_clone,
+            ):
+                with self.assertRaises(SunshineCloudError) as raised:
+                    _install_pinned_repositories(root / "app", manifest)
+            message = str(raised.exception)
+            self.assertIn(repository["name"], message)
+            self.assertIn(repository["url"], message)
+            self.assertIn(repository["commit"], message)
+            self.assertIn("repository not found", message)
+            self.assertFalse((root / "app/repositories/missing-dependency").exists())
+            self.assertEqual(list((root / "app/repositories").glob("*.clone-*")), [])
+            self.assertEqual(
+                list((root / "app/repositories").glob(".missing-dependency.clone-*")),
+                [],
+            )
+
+    def test_missing_dependency_commit_fails_with_dependency_context_and_cleans_staging(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = self._manifest(root)
+            repository = {
+                "name": "missing-commit",
+                "url": "https://github.com/example/missing-commit.git",
+                "commit": "b" * 40,
+            }
+            manifest = replace(manifest, repositories=(repository,))
+
+            def missing_commit(command, **_kwargs):
+                if command[:2] == ["git", "clone"]:
+                    Path(command[-1]).mkdir()
+                    return SimpleNamespace(stdout="")
+                if command[:2] == ["git", "checkout"]:
+                    raise SunshineCloudError("pathspec did not match any file(s) known to git")
+                raise AssertionError(f"unexpected git command: {command}")
+
+            with patch(
+                "sunshinecloud.adapters.automatic1111.run",
+                side_effect=missing_commit,
+            ):
+                with self.assertRaises(SunshineCloudError) as raised:
+                    _install_pinned_repositories(root / "app", manifest)
+            message = str(raised.exception)
+            self.assertIn(repository["name"], message)
+            self.assertIn(repository["url"], message)
+            self.assertIn(repository["commit"], message)
+            self.assertIn("pathspec did not match", message)
+            self.assertFalse((root / "app/repositories/missing-commit").exists())
+            self.assertEqual(
+                list((root / "app/repositories").glob(".missing-commit.clone-*")),
+                [],
+            )
+
+    def test_application_source_reports_unavailable_pinned_commit_and_preserves_old_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = self._manifest(root)
+            application = Path(manifest.application_path)
+            application.mkdir(parents=True)
+            (application / ".git").mkdir()
+            marker = application / "existing-file"
+            marker.write_text("keep", encoding="utf-8")
+
+            def missing_commit(command, **_kwargs):
+                if command[:2] == ["git", "clone"]:
+                    Path(command[-1]).mkdir()
+                    return SimpleNamespace(stdout="")
+                raise SunshineCloudError("pathspec did not match any file(s) known to git")
+
+            with patch(
+                "sunshinecloud.adapters.automatic1111._assert_repository_has_no_local_files"
+            ), patch(
+                "sunshinecloud.adapters.automatic1111._tracked_repository_paths",
+                return_value=frozenset(),
+            ), patch(
+                "sunshinecloud.adapters.automatic1111.prepare_user_data"
+            ), patch(
+                "sunshinecloud.adapters.automatic1111.run",
+                side_effect=missing_commit,
+            ):
+                with self.assertRaisesRegex(
+                    SunshineCloudError,
+                    "AUTOMATIC1111 source.*82a973c04367123ae98bd9abdf80d9eda9b910e2",
+                ):
+                    with _application_source(manifest):
+                        self.fail("source context should not yield for a missing commit")
+            self.assertEqual(marker.read_text(encoding="utf-8"), "keep")
+            self.assertEqual(
+                list(application.parent.glob(".automatic1111.source-*.clone-*")),
+                [],
+            )
+
+    def test_retry_keeps_existing_pinned_dependency_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = self._manifest(root)
+            repository = {
+                "name": "stable-diffusion-stability-ai",
+                "url": "https://github.com/w-e-w/stablediffusion.git",
+                "commit": "cf1d67a6fd5ea1aa600c4df58e5b47da45f6bdbf",
+            }
+            manifest = replace(manifest, repositories=(repository,))
+            target = root / "app/repositories" / repository["name"]
+            (target / ".git").mkdir(parents=True)
+            marker = target / "user-marker"
+            marker.write_text("preserve", encoding="utf-8")
+
+            def git_output(command, **_kwargs):
+                if command[1:4] == ["remote", "get-url", "origin"]:
+                    return SimpleNamespace(stdout=repository["url"])
+                if command[1:3] == ["rev-parse", "HEAD"]:
+                    return SimpleNamespace(stdout=repository["commit"])
+                raise AssertionError(f"unexpected git command: {command}")
+
+            with patch("sunshinecloud.adapters.automatic1111._assert_repository_has_no_local_files"), \
+                    patch(
+                        "sunshinecloud.adapters.automatic1111.run",
+                        side_effect=git_output,
+                    ), patch(
+                        "sunshinecloud.adapters.automatic1111._clone_at_commit"
+                    ) as clone:
+                _install_pinned_repositories(root / "app", manifest)
+            clone.assert_not_called()
+            self.assertEqual(marker.read_text(encoding="utf-8"), "preserve")
+
     def test_environment_switch_failure_does_not_leave_service_configuration(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -398,7 +578,7 @@ class AdapterLifecycleTest(unittest.TestCase):
             marker.write_text("old source", encoding="utf-8")
             events = []
 
-            def clone(_repository, _commit, target):
+            def clone(_repository, _commit, target, _dependency_name=None):
                 target.mkdir()
                 (target / ".git").mkdir()
                 (target / "upstream-marker").write_text("new source", encoding="utf-8")

@@ -27,7 +27,10 @@ class CliTest(unittest.TestCase):
                 load_manifest("automatic1111"),
                 application_path=str(application),
                 launch_command=("/usr/bin/env",),
-                launch_environment=(("SUNSHINECLOUD_TEST", "enabled"),),
+                launch_environment=(
+                    *load_manifest("automatic1111").launch_environment,
+                    ("SUNSHINECLOUD_TEST", "enabled"),
+                ),
             )
             with patch.object(cli, "adapter_for", return_value=SimpleNamespace(manifest=manifest)), \
                     patch("sys.argv", ["sunshinecloud-internal-run", "automatic1111"]), \
@@ -41,6 +44,14 @@ class CliTest(unittest.TestCase):
             self.assertEqual(command, "/usr/bin/env")
             self.assertEqual(args, ["/usr/bin/env"])
             self.assertEqual(environment["SUNSHINECLOUD_TEST"], "enabled")
+            self.assertEqual(
+                environment["STABLE_DIFFUSION_REPO"],
+                "https://github.com/w-e-w/stablediffusion.git",
+            )
+            self.assertEqual(
+                environment["STABLE_DIFFUSION_COMMIT_HASH"],
+                "cf1d67a6fd5ea1aa600c4df58e5b47da45f6bdbf",
+            )
 
 
 if __name__ == "__main__":

@@ -52,9 +52,16 @@ def _installation_lock(application_id: str) -> Iterator[None]:
         yield
 
 
-def _clone_at_commit(repository: str, commit: str, target: Path) -> None:
+def _clone_at_commit(
+    repository: str,
+    commit: str,
+    target: Path,
+    dependency_name: str = "application source",
+) -> None:
     staging = target.parent / f".{target.name}.clone-{uuid.uuid4().hex}"
     try:
+        if target.exists() or target.is_symlink():
+            raise SunshineCloudError(f"refusing to replace existing repository path: {target}")
         staging.parent.mkdir(parents=True, exist_ok=True)
         run(["git", "clone", "--no-checkout", repository, str(staging)])
         run(["git", "checkout", "--detach", commit], cwd=staging)
@@ -64,8 +71,13 @@ def _clone_at_commit(repository: str, commit: str, target: Path) -> None:
                 f"upstream checkout mismatch for {repository}: expected {commit}, got {actual}"
             )
         os.replace(staging, target)
-    except BaseException:
+    except BaseException as exc:
         shutil.rmtree(staging, ignore_errors=True)
+        if isinstance(exc, Exception):
+            raise SunshineCloudError(
+                f"failed to install Git dependency {dependency_name} from {repository} "
+                f"at commit {commit}: {exc}"
+            ) from exc
         raise
 
 
@@ -127,7 +139,9 @@ def _application_source(manifest: Manifest) -> Iterator[Path]:
         )
 
     try:
-        _clone_at_commit(manifest.repository, manifest.commit, staging)
+        _clone_at_commit(
+            manifest.repository, manifest.commit, staging, "AUTOMATIC1111 source"
+        )
         if application.exists():
             backup = application.parent / f".{application.name}.backup-{uuid.uuid4().hex}"
             os.replace(application, backup)
@@ -160,33 +174,67 @@ def _install_pinned_repositories(application: Path, manifest: Manifest) -> None:
     repositories = application / "repositories"
     repositories.mkdir(parents=True, exist_ok=True)
     for repository in manifest.repositories:
-        target = repositories / repository["name"]
-        if target.exists() or target.is_symlink():
-            git_dir = target / ".git"
-            if target.is_symlink() or git_dir.is_symlink() or not git_dir.is_dir():
-                raise SunshineCloudError(
-                    f"refusing to replace unmanaged repository directory: {target}"
-                )
-            _assert_repository_has_no_local_files(target)
-            current = run(["git", "rev-parse", "HEAD"], cwd=target).stdout.strip()
-            if current == repository["commit"]:
-                continue
-            replacement = target.parent / f".{target.name}.new-{uuid.uuid4().hex}"
-            backup = target.parent / f".{target.name}.old-{uuid.uuid4().hex}"
+        try:
+            _install_pinned_repository(repositories, repository)
+        except Exception as exc:
+            dependency_name = repository["name"]
+            dependency_url = repository["url"]
+            dependency_commit = repository["commit"]
+            prefix = (
+                f"failed to install Git dependency {dependency_name} "
+                f"from {dependency_url} at commit {dependency_commit}:"
+            )
+            if str(exc).startswith(prefix):
+                raise
+            raise SunshineCloudError(
+                f"{prefix} {exc}"
+            ) from exc
+
+
+def _install_pinned_repository(repositories: Path, repository: dict) -> None:
+    target = repositories / repository["name"]
+    if target.exists() or target.is_symlink():
+        git_dir = target / ".git"
+        if target.is_symlink() or git_dir.is_symlink() or not git_dir.is_dir():
+            raise SunshineCloudError(
+                f"refusing to replace unmanaged repository directory: {target}"
+            )
+        _assert_repository_has_no_local_files(target)
+        remote = run(["git", "remote", "get-url", "origin"], cwd=target).stdout.strip()
+        if remote != repository["url"]:
+            raise SunshineCloudError(
+                f"repository {repository['name']} has unexpected origin {remote!r}; "
+                f"manifest requires {repository['url']}"
+            )
+        current = run(["git", "rev-parse", "HEAD"], cwd=target).stdout.strip()
+        if current == repository["commit"]:
+            return
+        replacement = target.parent / f".{target.name}.new-{uuid.uuid4().hex}"
+        backup = target.parent / f".{target.name}.old-{uuid.uuid4().hex}"
+        try:
+            _clone_at_commit(
+                repository["url"],
+                repository["commit"],
+                replacement,
+                repository["name"],
+            )
+            os.replace(target, backup)
             try:
-                _clone_at_commit(repository["url"], repository["commit"], replacement)
-                os.replace(target, backup)
-                try:
-                    os.replace(replacement, target)
-                except OSError:
-                    os.replace(backup, target)
-                    raise
-                shutil.rmtree(backup)
-            finally:
-                if replacement.exists():
-                    shutil.rmtree(replacement, ignore_errors=True)
-            continue
-        _clone_at_commit(repository["url"], repository["commit"], target)
+                os.replace(replacement, target)
+            except OSError:
+                os.replace(backup, target)
+                raise
+            shutil.rmtree(backup)
+        finally:
+            if replacement.exists():
+                shutil.rmtree(replacement, ignore_errors=True)
+        return
+    _clone_at_commit(
+        repository["url"],
+        repository["commit"],
+        target,
+        repository["name"],
+    )
 
 
 def _validate_environment(environment: Path, manifest: Manifest, backend: str) -> None:
@@ -356,6 +404,23 @@ class Automatic1111Adapter(ApplicationAdapter):
         }
 
     def validate(self, backend: str) -> None:
+        pinned_sd = next(
+            (
+                repository
+                for repository in self.manifest.repositories
+                if repository["name"] == "stable-diffusion-stability-ai"
+            ),
+            None,
+        )
+        launch_environment = dict(self.manifest.launch_environment)
+        if pinned_sd is None or (
+            launch_environment.get("STABLE_DIFFUSION_REPO") != pinned_sd["url"]
+            or launch_environment.get("STABLE_DIFFUSION_COMMIT_HASH") != pinned_sd["commit"]
+        ):
+            raise SunshineCloudError(
+                "AUTOMATIC1111 Stable Diffusion launch repository and commit must match "
+                "the pinned dependency manifest"
+            )
         if backend not in self.manifest.compute_backends:
             raise SunshineCloudError(
                 f"{self.manifest.id} does not support backend {backend}"
