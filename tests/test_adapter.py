@@ -341,6 +341,7 @@ class AdapterLifecycleTest(unittest.TestCase):
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.install_pytorch"))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.ensure_core_tools"))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.secure_tree"))
+        stack.enter_context(patch("sunshinecloud.adapters.automatic1111._configure_git_safe_directory"))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.verify_application_permissions"))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.os.chown"))
         stack.enter_context(patch(
