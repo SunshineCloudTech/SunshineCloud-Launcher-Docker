@@ -229,9 +229,11 @@ def run(
 
 def ensure_core_tools() -> None:
     for path in (MICROMAMBA, UV):
-        if not Path(path).is_file():
+        executable = Path(path)
+        if executable.is_symlink() or not executable.is_file() or not os.access(executable, os.X_OK):
             raise SunshineCloudError(
-                f"required core tool is missing: {path}. Run sunshinecloud-admin init-runtime."
+                f"required core tool is missing or not executable: {path}. "
+                "Run sunshinecloud-admin init-runtime to restore it from the installed package."
             )
 
 
