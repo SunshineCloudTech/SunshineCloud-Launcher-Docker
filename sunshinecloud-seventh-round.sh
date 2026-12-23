@@ -248,6 +248,17 @@ SUPERVISOR_OTHER_BEFORE="$WORK_DIR/supervisor-other-before.txt"
 if (( SUPERVISOR_WAS_ACTIVE )); then
   capture_other_supervisor_programs \
     "$SUPERVISOR_OTHER_BEFORE" "$WORK_DIR/supervisor-status-before.txt"
+  SUPERVISOR_PREFLIGHT="$WORK_DIR/supervisor-reread-before.txt"
+  if ! sudo supervisorctl -c /etc/supervisor/supervisord.conf reread 2>&1 |
+    tee "$SUPERVISOR_PREFLIGHT" >/dev/null; then
+    cat "$SUPERVISOR_PREFLIGHT"
+    die "Supervisor preflight reread failed; refusing package removal"
+  fi
+  if ! grep -Fxq "No config updates to processes" "$SUPERVISOR_PREFLIGHT"; then
+    cat "$SUPERVISOR_PREFLIGHT"
+    die "Supervisor has unrelated pending configuration changes; refusing package removal"
+  fi
+  log "Supervisor preflight confirms no pending changes before package removal"
 fi
 
 INSTALLED_STATUS="$(

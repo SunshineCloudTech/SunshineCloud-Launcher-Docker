@@ -41,7 +41,12 @@ class SeventhRoundScriptTest(unittest.TestCase):
         self.assertIn('[[ "${#DEB_FILES[@]}" -eq 1 ]]', self.script)
         self.assertIn('run sudo apt-get remove -y "$PACKAGE_NAME"', self.script)
         self.assertIn('run sudo apt-get install -y "$DEB_FILE"', self.script)
+        self.assertIn("Supervisor has unrelated pending configuration changes", self.script)
         self.assertNotIn("apt-get purge", self.script)
+        self.assertLess(
+            self.script.index("Supervisor preflight confirms no pending changes"),
+            self.script.index('run sudo apt-get remove -y "$PACKAGE_NAME"'),
+        )
         self.assertLess(
             self.script.index('run sudo apt-get remove -y "$PACKAGE_NAME"'),
             self.script.index('run sudo apt-get install -y "$DEB_FILE"'),
