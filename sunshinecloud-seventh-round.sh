@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SunshineCloud Launcher 第七轮实机验收
 # Target: Ubuntu 26.04.1 LTS / WSL2 / amd64
-# Commit: c4e8ebc1586d5590e44142dfc2cbaa97c58cd912
+# Commit: resolved from TARGET_COMMIT or the checked-out HEAD
 #
 # 重要安全约束：
 # - 先 remove 旧 sunshinecloud-core，再安装本轮构建的新 .deb；绝不 purge。
@@ -18,8 +18,8 @@ IFS=$'\n\t'
 umask 077
 
 REPO_URL="https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker.git"
-TARGET_COMMIT="c4e8ebc1586d5590e44142dfc2cbaa97c58cd912"
-PACKAGE_NAME="sunshinecloud-core"
+TARGET_COMMIT="${TARGET_COMMIT:-$(git rev-parse HEAD)}"
+[[ "$TARGET_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { printf "Invalid TARGET_COMMIT: %s\\n" "$TARGET_COMMIT" >&2; exit 2; }\nPACKAGE_NAME="sunshinecloud-core"
 APP_ID="automatic1111"
 APP_PORT="7860"
 PYTORCH_CPU_INDEX="https://download.pytorch.org/whl/cpu/"
@@ -123,7 +123,7 @@ grep -qiE 'microsoft|WSL' /proc/sys/kernel/osrelease ||
 [[ "${VERSION_ID:-}" == "26.04" ]] ||
   log "WARNING: 当前 Ubuntu 版本为 ${VERSION_ID:-unknown}，目标验收版本为 26.04"
 log "当前用户：$(id -un)"
-log "日志：$LOG_FILE"
+log "日志：$LOG_FILE"\nlog "验收源码 Commit：$TARGET_COMMIT"
 
 phase "2/14 安装构建依赖"
 run sudo apt-get -o Acquire::http::Timeout=30 \
