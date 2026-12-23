@@ -22,6 +22,7 @@ class OfficialInstallerScriptsTest(unittest.TestCase):
 
     def test_installer_requires_supported_checkout_and_amd64(self):
         self.assertIn('if [[ "$(dpkg --print-architecture)" != "amd64" ]]', self.common)
+        self.assertIn('[[ ! -w "$parent_dir" ]]', self.common)
         self.assertIn('debian/control', self.common)
         self.assertIn('debian/runtime-tools.lock.json', self.common)
         self.assertIn('tools/vendor_runtime_tools.py', self.common)
