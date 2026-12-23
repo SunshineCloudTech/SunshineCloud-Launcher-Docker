@@ -4,10 +4,6 @@ on:
   push:
     branches:
       - main
-    paths-ignore:
-      - sunshinecloud-seventh-round.sh
-      - tests/test_seventh_round_script.py
-      - .github/workflows/seventh-round-script.yml
   pull_request:
   workflow_dispatch:
 
