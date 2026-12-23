@@ -21,24 +21,13 @@ class SeventhRoundScriptTest(unittest.TestCase):
             )
         )
 
-    def test_script_and_workflow_share_the_required_fixed_commit(self):
-        self.assertIn(
-            f'TARGET_COMMIT="{self.TARGET_COMMIT}"',
-            self.script,
-        )
+    def test_script_and_workflow_use_the_same_selected_commit(self):
+        self.assertIn('TARGET_COMMIT="${TARGET_COMMIT:-$(git rev-parse HEAD)}"', self.script)
         workflow = WORKFLOW.read_text(encoding="utf-8")
-        self.assertRegex(
-            workflow,
-            rf"(?m)^  TARGET_COMMIT: {self.TARGET_COMMIT}$",
-        )
-        self.assertIn(
-            'git -C "$SOURCE_DIR" fetch --depth 1 origin "$TARGET_COMMIT"',
-            self.script,
-        )
-        self.assertIn(
-            'git -C "$SOURCE_DIR" checkout --detach "$TARGET_COMMIT"',
-            self.script,
-        )
+        self.assertIn("TARGET_COMMIT: ${{ github.sha }}", workflow)
+        self.assertIn('git -C "$SOURCE_DIR" fetch --depth 1 origin "$TARGET_COMMIT"', self.script)
+        self.assertIn('git -C "$SOURCE_DIR" checkout --detach "$TARGET_COMMIT"', self.script)
+        self.assertIn('echo "Acceptance source commit: $TARGET_COMMIT"', workflow)
         self.assertIn('"--no-download-sd-model"', self.script)
         self.assertIn('("config_states", True)', self.script)
 
