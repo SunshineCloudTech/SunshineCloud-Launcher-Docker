@@ -64,9 +64,26 @@ def _output(result: subprocess.CompletedProcess[str]) -> str:
     return "\n".join(part.strip() for part in (result.stdout, result.stderr) if part and part.strip())
 
 
-def _execute(command: list[str]) -> str:
+def _is_stopped_status_result(
+    program: str, result: subprocess.CompletedProcess[str]
+) -> bool:
+    """Recognize Supervisor's nonzero status response for an explicitly stopped group."""
+    if result.returncode != 3 or (result.stderr or "").strip():
+        return False
+    lines = [line.strip() for line in (result.stdout or "").splitlines() if line.strip()]
+    if not lines:
+        return False
+    expected = re.compile(
+        rf"{re.escape(program)}(?::[A-Za-z0-9_.-]+)?[ \\t]+STOPPED(?:[ \\t].*)?"
+    )
+    return all(expected.fullmatch(line) is not None for line in lines)
+
+
+def _execute(command: list[str], *, stopped_program: str | None = None) -> str:
     result = _run(command)
     if result.returncode:
+        if stopped_program is not None and _is_stopped_status_result(stopped_program, result):
+            return _output(result)
         details = []
         if result.stdout and result.stdout.strip():
             details.append(f"stdout:\n{result.stdout.rstrip()}")
@@ -365,10 +382,12 @@ def control(program: str, action: str, application_id: str) -> str:
     if action not in ("start", "stop", "restart", "status"):
         raise SunshineCloudError(f"unsupported Supervisor action: {action}")
     if os.geteuid() == 0:
-        return _execute([SUPERVISORCTL, "-c", str(MAIN_CONFIG), action, program])
-    if shutil.which("sudo") is None:
-        raise SunshineCloudError("sudo is required for restricted Supervisor control")
-    return _execute([
-        "sudo", "-n", "/usr/bin/sunshinecloud-internal-supervisor",
-        application_id, action,
-    ])
+        command = [SUPERVISORCTL, "-c", str(MAIN_CONFIG), action, program]
+    else:
+        if shutil.which("sudo") is None:
+            raise SunshineCloudError("sudo is required for restricted Supervisor control")
+        command = [
+            "sudo", "-n", "/usr/bin/sunshinecloud-internal-supervisor",
+            application_id, action,
+        ]
+    return _execute(command, stopped_program=program if action == "status" else None)
