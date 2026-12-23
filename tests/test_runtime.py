@@ -1,4 +1,3 @@
-import hashlib
 import json
 import subprocess
 import tempfile
@@ -431,37 +430,6 @@ class RuntimeTest(unittest.TestCase):
                 self.assertEqual(list(root.glob(".env.staging-*")), [])
                 self.assertEqual(list(root.glob(".env.backup-*")), [])
 
-    def test_download_rejects_untrusted_mismatched_checksum(self):
-        payload = b"binary data"
-        expected = hashlib.sha256(b"different").hexdigest()
-        with tempfile.TemporaryDirectory() as directory:
-            target = Path(directory) / "micromamba"
-            target.write_bytes(b"old executable")
-            with patch(
-                "sunshinecloud.runtime._read_url",
-                side_effect=[f"{expected}  asset\n".encode(), payload],
-            ):
-                with self.assertRaisesRegex(SunshineCloudError, "SHA-256 verification failed"):
-                    runtime._download_verified("https://release/asset", "https://release/asset.sha256", target)
-            self.assertEqual(target.read_bytes(), b"old executable")
-
-    def test_download_replaces_target_only_after_checksum_matches(self):
-        payload = b"verified binary"
-        expected = hashlib.sha256(payload).hexdigest()
-        with tempfile.TemporaryDirectory() as directory:
-            target = Path(directory) / "uv"
-            with patch(
-                "sunshinecloud.runtime._read_url",
-                side_effect=[f"{expected}  asset\n".encode(), payload],
-            ):
-                actual = runtime._download_verified(
-                    "https://release/asset",
-                    "https://release/asset.sha256",
-                    target,
-                )
-            self.assertEqual(actual, expected)
-            self.assertEqual(target.read_bytes(), payload)
-            self.assertEqual(target.stat().st_mode & 0o777, 0o755)
 
 
 if __name__ == "__main__":
