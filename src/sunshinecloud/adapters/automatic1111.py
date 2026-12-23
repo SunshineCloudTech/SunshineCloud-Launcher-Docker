@@ -963,12 +963,23 @@ class Automatic1111Adapter(ApplicationAdapter):
         os.chmod(self._state_path(), 0o640)
 
     def status(self) -> str:
-        report = self._installation_report()
-        details = "; ".join(report["issues"])
-        return f"{report['state']}: {details}" if details else report["state"]
+        report = self.installation_report()
+        details = list(report["issues"])
+        if report.get("model_state") == "missing":
+            details.append(
+                "no Stable Diffusion checkpoint found; add a trusted .safetensors or .ckpt "
+                f"file under {Path(self.manifest.data_path) / 'models' / 'Stable-diffusion'}"
+            )
+        summary = "; ".join(details)
+        return f"{report['state']}: {summary}" if summary else report["state"]
 
     def installation_report(self) -> dict:
-        return self._installation_report()
+        report = self._installation_report()
+        if report["state"] not in ("not-installed", "incomplete"):
+            report["model_state"] = (
+                "ready" if _has_checkpoint(self.manifest) else "missing"
+            )
+        return report
 
     def logs(self, lines: int = 200) -> str:
         if lines < 1:
