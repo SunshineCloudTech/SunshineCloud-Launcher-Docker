@@ -407,13 +407,9 @@ class CaddyTest(unittest.TestCase):
                 caddy.render_config(manifest, hash_result.stdout.strip(), directive),
                 encoding="utf-8",
             )
-            main = root / "Caddyfile"
-            main.write_text(
-                "{\n    admin off\n}\nimport " + str(root / "site.caddy") + "\n",
-                encoding="utf-8",
-            )
+            config = root / "site.caddy"
             result = subprocess.run(
-                [binary, "adapt", "--config", str(main), "--adapter", "caddyfile"],
+                [binary, "adapt", "--config", str(config), "--adapter", "caddyfile"],
                 text=True,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
