@@ -34,7 +34,7 @@ Debian 12/13 (amd64):
 ./scripts/install-debian.sh --backend cpu
 ```
 
-The default is core-only; the application is installed only when `--with-automatic1111` or `--backend` is supplied. The installer does not purge the previous package, delete user data, download models, or install/modify NVIDIA drivers. It builds from the checked-out source tree and therefore requires network access for APT and the pinned build-time Runtime assets.
+The default is core-only; the application is installed only when `--with-automatic1111` or `--backend` is supplied. If no Caddy provider is installed, the installer uses an available APT candidate or configures the official Caddy stable repository when no candidate exists. An already-installed Caddy package is left unchanged. The installer does not purge the previous package, delete user data, download models, or install/modify NVIDIA drivers. It builds from the checked-out source tree and therefore requires network access for APT and the pinned build-time Runtime assets.
 
 ## Core commands
 
