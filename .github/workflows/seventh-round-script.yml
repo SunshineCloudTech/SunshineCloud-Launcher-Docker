@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 env:
-  TARGET_COMMIT: 98e5859f5817d0a738af5144e275fe74c7b84115
+  TARGET_COMMIT: c4e8ebc1586d5590e44142dfc2cbaa97c58cd912
 
 jobs:
   static-validation:
@@ -155,6 +155,11 @@ jobs:
             "$DATA_ROOT/config/.sunshinecloud-ci-preserve-marker" \
             "$DATA_ROOT/config_states/.sunshinecloud-ci-preserve-marker" \
             >"${RUNNER_TEMP}/sunshinecloud-user-data.sha256"
+          sudo bash -c \
+            'set -o pipefail; find "$1" -type f -print0 | sort -z | xargs -0 -r sha256sum' \
+            _ "$DATA_ROOT/models" |
+            sed "s|$DATA_ROOT/models/||" |
+            sort >"${RUNNER_TEMP}/sunshinecloud-models-before.sha256"
 
       - name: Run the real acceptance deployment
         env:
@@ -163,16 +168,66 @@ jobs:
         run: bash sunshinecloud-seventh-round.sh
 
       - name: Verify persistent user-data survived the real deployment
-        run: sudo sha256sum --check "${RUNNER_TEMP}/sunshinecloud-user-data.sha256"
+        if: always()
+        shell: bash
+        run: |
+          RESULT="${RUNNER_TEMP}/sunshinecloud-data-protection.txt"
+          if [[ ! -f "${RUNNER_TEMP}/sunshinecloud-user-data.sha256" ]]; then
+            echo "FAIL: pre-deployment user-data checksums are missing" | tee "$RESULT"
+            exit 1
+          fi
+          sudo sha256sum --check "${RUNNER_TEMP}/sunshinecloud-user-data.sha256" \
+            >"$RESULT" 2>&1 || {
+              cat "$RESULT"
+              exit 1
+            }
+          cat "$RESULT"
+
+      - name: Verify no model files were added or changed
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          DATA_ROOT=/var/lib/sunshinecloud/automatic1111
+          RESULT="${RUNNER_TEMP}/sunshinecloud-model-protection.txt"
+          STATUS=0
+          if [[ ! -f "${RUNNER_TEMP}/sunshinecloud-models-before.sha256" ]]; then
+            echo "FAIL: pre-deployment model inventory is missing" | tee "$RESULT"
+            STATUS=1
+          elif ! sudo bash -c \
+            'set -o pipefail; find "$1" -type f -print0 | sort -z | xargs -0 -r sha256sum' \
+            _ "$DATA_ROOT/models" |
+            sed "s|$DATA_ROOT/models/||" |
+            sort >"${RUNNER_TEMP}/sunshinecloud-models-after.sha256"; then
+            echo "FAIL: could not collect post-deployment model inventory" | tee "$RESULT"
+            STATUS=1
+          elif ! diff -u \
+            "${RUNNER_TEMP}/sunshinecloud-models-before.sha256" \
+            "${RUNNER_TEMP}/sunshinecloud-models-after.sha256" |
+            tee -a "$RESULT"; then
+            echo "FAIL: model inventory or file contents changed" | tee -a "$RESULT"
+            STATUS=1
+          else
+            echo "PASS: model file inventory and contents are unchanged" | tee "$RESULT"
+          fi
+          exit "$STATUS"
 
       - name: Capture actual service diagnostics
         if: always()
         run: |
-          sudo systemctl status supervisor caddy --no-pager || true
-          sudo supervisorctl -c /etc/supervisor/supervisord.conf status || true
-          sudo journalctl -u supervisor -u caddy --no-pager -n 150 || true
+          DIAG_DIR="${RUNNER_TEMP}/sunshinecloud-diagnostics"
+          mkdir -p "$DIAG_DIR"
+          sudo systemctl status supervisor caddy --no-pager \
+            >"$DIAG_DIR/systemd-status.txt" 2>&1 || true
+          sudo supervisorctl -c /etc/supervisor/supervisord.conf status \
+            >"$DIAG_DIR/supervisor-status.txt" 2>&1 || true
+          sudo journalctl -u supervisor -u caddy --no-pager -n 250 \
+            >"$DIAG_DIR/service-journal.txt" 2>&1 || true
           sudo find /var/log/sunshinecloud -maxdepth 2 -type f \
-            -print -exec tail -n 250 {} \; 2>&1 || true
+            -print -exec tail -n 500 {} \; \
+            >"$DIAG_DIR/sunshinecloud-logs.txt" 2>&1 || true
+          sudo cp -a /var/log/sunshinecloud/. "$DIAG_DIR/" 2>/dev/null || true
+          sudo chmod -R a+rX "$DIAG_DIR" || true
 
       - name: Upload real deployment logs and package
         if: always()
@@ -182,5 +237,10 @@ jobs:
           path: |
             ${{ runner.temp }}/sunshinecloud-seventh-round.log
             ${{ runner.temp }}/sunshinecloud-packages/*.deb
+            ${{ runner.temp }}/sunshinecloud-diagnostics/**
+            ${{ runner.temp }}/sunshinecloud-user-data.sha256
+            ${{ runner.temp }}/sunshinecloud-data-protection.txt
+            ${{ runner.temp }}/sunshinecloud-models-*.sha256
+            ${{ runner.temp }}/sunshinecloud-model-protection.txt
           if-no-files-found: warn
           retention-days: 14

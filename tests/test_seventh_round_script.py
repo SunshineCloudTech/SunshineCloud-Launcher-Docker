@@ -10,6 +10,8 @@ WORKFLOW = ROOT / ".github/workflows/seventh-round-script.yml"
 
 
 class SeventhRoundScriptTest(unittest.TestCase):
+    TARGET_COMMIT = "c4e8ebc1586d5590e44142dfc2cbaa97c58cd912"
+
     @classmethod
     def setUpClass(cls):
         cls.script = SCRIPT.read_text(encoding="utf-8")
@@ -19,10 +21,15 @@ class SeventhRoundScriptTest(unittest.TestCase):
             )
         )
 
-    def test_script_targets_the_required_fixed_commit(self):
+    def test_script_and_workflow_share_the_required_fixed_commit(self):
         self.assertIn(
-            'TARGET_COMMIT="98e5859f5817d0a738af5144e275fe74c7b84115"',
+            f'TARGET_COMMIT="{self.TARGET_COMMIT}"',
             self.script,
+        )
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        self.assertRegex(
+            workflow,
+            rf"(?m)^  TARGET_COMMIT: {self.TARGET_COMMIT}$",
         )
         self.assertIn(
             'git -C "$SOURCE_DIR" fetch --depth 1 origin "$TARGET_COMMIT"',
@@ -128,10 +135,28 @@ class SeventhRoundScriptTest(unittest.TestCase):
         self.assertIn("sunshinecloud-admin install", self.script)
         self.assertIn("sunshinecloud-ci-sentinel", workflow)
         self.assertIn("Verify persistent user-data survived", workflow)
+        self.assertRegex(
+            workflow,
+            r"(?ms)- name: Verify persistent user-data survived the real deployment\n"
+            r"\s+if: always\(\)\n\s+shell: bash\n\s+run: \|\n"
+            r".*sudo sha256sum --check",
+        )
+        self.assertIn("Verify no model files were added or changed", workflow)
+        self.assertIn("sunshinecloud-models-before.sha256", workflow)
+        self.assertIn("sunshinecloud-model-protection.txt", workflow)
+        self.assertIn("sunshinecloud-data-protection.txt", workflow)
+        self.assertIn("sunshinecloud-diagnostics/**", workflow)
         self.assertIn("Build and install a real same-version seed package", workflow)
         self.assertIn("find /var/log/sunshinecloud", workflow)
         self.assertNotIn("run_seventh_round_ci.sh", workflow)
         self.assertNotIn("CI simulation", workflow)
+
+    def test_model_snapshot_and_download_detection_guard_real_startup(self):
+        self.assertIn('MODEL_DIR="/var/lib/sunshinecloud/automatic1111/models"', self.script)
+        self.assertIn("snapshot_models >\"$MODEL_SNAPSHOT\"", self.script)
+        self.assertIn("check_model_downloads", self.script)
+        self.assertIn("check_model_downloads\n  STATUS=", self.script)
+        self.assertIn('grep -Eiq', self.script)
 
 
 if __name__ == "__main__":

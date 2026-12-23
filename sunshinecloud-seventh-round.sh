@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SunshineCloud Launcher 第七轮实机验收
 # Target: Ubuntu 26.04.1 LTS / WSL2 / amd64
-# Commit: 98e5859f5817d0a738af5144e275fe74c7b84115
+# Commit: c4e8ebc1586d5590e44142dfc2cbaa97c58cd912
 #
 # 重要安全约束：
 # - 先 remove 旧 sunshinecloud-core，再安装本轮构建的新 .deb；绝不 purge。
@@ -18,7 +18,7 @@ IFS=$'\n\t'
 umask 077
 
 REPO_URL="https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker.git"
-TARGET_COMMIT="98e5859f5817d0a738af5144e275fe74c7b84115"
+TARGET_COMMIT="c4e8ebc1586d5590e44142dfc2cbaa97c58cd912"
 PACKAGE_NAME="sunshinecloud-core"
 APP_ID="automatic1111"
 APP_PORT="7860"
@@ -459,6 +459,36 @@ phase "14/14 Supervisor、应用启动与 HTTP 健康检查"
 [[ -f /etc/supervisor/conf.d/sunshinecloud-automatic1111.conf ]] ||
   die "A1111 Supervisor 配置不存在"
 sudo systemctl is-active --quiet supervisor || die "Supervisor 服务未运行"
+
+MODEL_DIR="/var/lib/sunshinecloud/automatic1111/models"
+MODEL_LOG="/var/log/sunshinecloud/automatic1111.log"
+MODEL_SNAPSHOT="$WORK_DIR/models-before-start.sha256"
+snapshot_models() {
+  if sudo test -d "$MODEL_DIR"; then
+    sudo bash -c \
+      'set -o pipefail; find "$1" -type f -print0 | sort -z | xargs -0 -r sha256sum' \
+      _ "$MODEL_DIR"
+  fi
+}
+snapshot_models >"$MODEL_SNAPSHOT"
+check_model_downloads() {
+  local current_snapshot
+  current_snapshot="$(snapshot_models)"
+  if [[ "$current_snapshot" != "$(cat "$MODEL_SNAPSHOT")" ]]; then
+    sudo supervisorctl -c /etc/supervisor/supervisord.conf \
+      stop sunshinecloud-automatic1111 || true
+    die "A1111 models 目录文件清单或内容发生变化；已停止服务，拒绝模型下载"
+  fi
+  if [[ -r "$MODEL_LOG" ]] &&
+    grep -Eiq \
+      'Downloading.*(checkpoint|model|weights|\.safetensors|\.ckpt|\.pt|\.pth|\.bin)|huggingface\.co/.*/(resolve|blob)|Fetching.*(checkpoint|model|weights)|https?://[^ ]+\.(safetensors|ckpt|pt|pth|bin)' \
+      "$MODEL_LOG"; then
+    sudo supervisorctl -c /etc/supervisor/supervisord.conf \
+      stop sunshinecloud-automatic1111 || true
+    die "A1111 日志检测到模型下载行为；已停止服务"
+  fi
+}
+
 sudo supervisorctl -c /etc/supervisor/supervisord.conf reread
 sudo supervisorctl -c /etc/supervisor/supervisord.conf \
   update sunshinecloud-automatic1111
@@ -468,6 +498,7 @@ run sudo sunshinecloud-start "$APP_ID"
 
 SUPERVISOR_OK=0
 for attempt in $(seq 1 60); do
+  check_model_downloads
   STATUS="$(
     sudo supervisorctl -c /etc/supervisor/supervisord.conf \
       status sunshinecloud-automatic1111 2>&1 || true
@@ -483,6 +514,7 @@ done
 
 HTTP_OK=0
 for attempt in $(seq 1 180); do
+  check_model_downloads
   if curl --fail --silent --show-error \
     --connect-timeout 3 --max-time 8 \
     "http://127.0.0.1:${APP_PORT}/" \
