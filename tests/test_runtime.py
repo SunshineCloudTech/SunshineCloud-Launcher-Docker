@@ -125,6 +125,58 @@ class RuntimeTest(unittest.TestCase):
             self.assertEqual(existing.read_bytes(), b"operator-managed-binary")
             self.assertFalse((bin_dir / "uv").exists())
 
+    def test_init_runtime_retains_recovery_backup_when_rollback_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle = self._make_bundled_tools(root)
+            base = root / "opt" / "sunshinecloud"
+            bin_dir = base / "bin"
+            bin_dir.mkdir(parents=True)
+            old_mamba = bin_dir / "micromamba"
+            old_uv = bin_dir / "uv"
+            old_mamba.write_bytes(b"old-managed-micromamba")
+            old_uv.write_bytes(b"old-managed-uv")
+            runtime.record_install(base / "release-tools.json", {
+                "micromamba": {"sha256": runtime.sha256(old_mamba), "version": "2.9.0"},
+                "uv": {"sha256": runtime.sha256(old_uv), "version": "0.13.0"},
+            })
+
+            def fake_run(command, **_kwargs):
+                executable = Path(command[0]).name
+                tool = "uv" if executable.startswith(".uv.") or executable == "uv" else "micromamba"
+                version = "uv 0.14.0 (x86_64-unknown-linux-gnu)" if tool == "uv" else "2.10.0"
+                return subprocess.CompletedProcess(command, 0, version + "\\n")
+
+            original_replace = runtime.os.replace
+            failed_restore = False
+
+            def controlled_replace(source, destination):
+                nonlocal failed_restore
+                source_path = Path(source)
+                if source_path.name.startswith(".uv.backup-") and not failed_restore:
+                    failed_restore = True
+                    raise OSError("injected uv backup restore failure")
+                return original_replace(source, destination)
+
+            with patch("sunshinecloud.runtime.BUNDLED_TOOLS_DIR", bundle), patch(
+                "sunshinecloud.runtime.run", side_effect=fake_run
+            ), patch(
+                "sunshinecloud.runtime.record_install",
+                side_effect=SunshineCloudError("injected record write failure"),
+            ), patch("sunshinecloud.runtime.os.replace", side_effect=controlled_replace):
+                with self.assertRaisesRegex(
+                    SunshineCloudError,
+                    "Recovery backups were retained",
+                ) as raised:
+                    runtime.initialize_core_tools(base)
+
+            self.assertIn("injected uv backup restore failure", str(raised.exception))
+            self.assertEqual(old_mamba.read_bytes(), b"old-managed-micromamba")
+            retained = list(bin_dir.glob(".uv.backup-*"))
+            self.assertEqual(len(retained), 1)
+            self.assertEqual(retained[0].read_bytes(), b"old-managed-uv")
+            self.assertFalse(old_uv.exists())
+
     def test_init_runtime_rejects_corrupt_package_bundled_tool(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
