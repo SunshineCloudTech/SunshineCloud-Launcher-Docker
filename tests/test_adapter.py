@@ -223,7 +223,7 @@ class AdapterLifecycleTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             adapter = Automatic1111Adapter(self._manifest(Path(directory)))
             report = {"state": "installed", "issues": []}
-            with patch.object(adapter, "_installation_report", return_value=report), \\
+            with patch.object(adapter, "_installation_report", return_value=report), \
                     patch("sunshinecloud.adapters.automatic1111._has_checkpoint",
                           return_value=False):
                 details = adapter.installation_report()
