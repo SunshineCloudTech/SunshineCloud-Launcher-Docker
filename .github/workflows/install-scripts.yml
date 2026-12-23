@@ -1,0 +1,42 @@
+name: Official installer validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - "tests/test_install_scripts.py"
+      - ".github/workflows/install-scripts.yml"
+      - "README.md"
+      - "docs/INSTALL.md"
+  pull_request:
+    paths:
+      - "scripts/**"
+      - "tests/test_install_scripts.py"
+      - ".github/workflows/install-scripts.yml"
+      - "README.md"
+      - "docs/INSTALL.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Installer syntax, ShellCheck and safety tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install validation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends shellcheck
+      - name: Bash syntax
+        run: |
+          bash -n scripts/install-common.sh
+          bash -n scripts/install-ubuntu.sh
+          bash -n scripts/install-debian.sh
+      - name: ShellCheck
+        run: shellcheck --severity=warning scripts/install-common.sh scripts/install-ubuntu.sh scripts/install-debian.sh
+      - name: Installer safety tests
+        run: python3 tests/test_install_scripts.py -v
