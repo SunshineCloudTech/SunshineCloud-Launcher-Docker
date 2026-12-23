@@ -195,6 +195,49 @@ if [[ -n "$PACKAGE_ARTIFACT_DIR" ]]; then
 fi
 run dpkg-deb --contents "$DEB_FILE"
 
+phase "5.1/14 卸载旧包前验证新 .deb 内置 Runtime 工具"
+PACKAGE_PAYLOAD_DIR="$WORK_DIR/package-payload"
+mkdir -p "$PACKAGE_PAYLOAD_DIR"
+run dpkg-deb --extract "$DEB_FILE" "$PACKAGE_PAYLOAD_DIR"
+sudo python3 - "$PACKAGE_PAYLOAD_DIR" <<'PY'
+import hashlib
+import json
+import pathlib
+import re
+import subprocess
+import sys
+
+root = pathlib.Path(sys.argv[1]) / "usr/lib/sunshinecloud/runtime-tools"
+manifest_path = root / "manifest.json"
+if not manifest_path.is_file():
+    raise SystemExit(f"Debian package is missing Runtime manifest: {manifest_path}")
+manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+if manifest.get("schema_version") != 1 or manifest.get("architecture") != "amd64":
+    raise SystemExit("unsupported Debian package Runtime manifest")
+
+for name in ("micromamba", "uv"):
+    expected = manifest["tools"][name]
+    binary = root / name
+    if binary.is_symlink() or not binary.is_file() or not binary.stat().st_mode & 0o111:
+        raise SystemExit(f"Debian package has a missing or non-executable {name}")
+    digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+    if digest != expected["binary_sha256"]:
+        raise SystemExit(f"Debian package {name} SHA256 mismatch")
+    output = subprocess.run(
+        [str(binary), "--version"],
+        check=True,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        timeout=30,
+    ).stdout.strip()
+    match = re.match(r"^(?:uv\\s+)?(\\d+\\.\\d+\\.\\d+)(?:\\s|$)", output)
+    version = match.group(1) if match else ""
+    if version != expected["version"]:
+        raise SystemExit(f"Debian package {name} version mismatch: {output}")
+    print(f"package {name}: {output} SHA256={digest}")
+PY
+
 phase "6/14 审查新包维护脚本与数据保护边界"
 CONTROL_DIR="$WORK_DIR/deb-control"
 mkdir -p "$CONTROL_DIR"
