@@ -409,6 +409,7 @@ class AdapterLifecycleTest(unittest.TestCase):
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.ensure_core_tools"))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.secure_tree"))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111._has_checkpoint", return_value=True))
+        stack.enter_context(patch("sunshinecloud.adapters.automatic1111._patch_torch_load_compatibility"))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111._configure_git_safe_directory"))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.verify_application_permissions"))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.os.chown"))
