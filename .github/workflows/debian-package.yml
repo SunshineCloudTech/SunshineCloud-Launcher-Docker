@@ -1,0 +1,58 @@
+name: Debian package
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Debian ${{ matrix.debian }} package
+    runs-on: ubuntu-latest
+    container:
+      image: debian:${{ matrix.debian }}
+    strategy:
+      fail-fast: false
+      matrix:
+        debian:
+          - "12"
+          - "13"
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates \
+            debhelper \
+            dh-python \
+            dpkg-dev \
+            git \
+            pybuild-plugin-pyproject \
+            python3 \
+            python3-setuptools
+
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Run unit tests
+        run: PYTHONPATH=src python3 -m unittest discover -s tests -v
+
+      - name: Build Debian package
+        run: |
+          dpkg-checkbuilddeps
+          dpkg-buildpackage -us -uc -b
+          mv ../sunshinecloud-core_*.deb .
+          dpkg-deb --info sunshinecloud-core_*.deb
+
+      - name: Upload Debian package
+        uses: actions/upload-artifact@v4
+        with:
+          name: sunshinecloud-core-debian-${{ matrix.debian }}
+          path: sunshinecloud-core_*.deb
+          if-no-files-found: error
+          retention-days: 14
