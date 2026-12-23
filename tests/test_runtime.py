@@ -145,7 +145,7 @@ class RuntimeTest(unittest.TestCase):
                 executable = Path(command[0]).name
                 tool = "uv" if executable.startswith(".uv.") or executable == "uv" else "micromamba"
                 version = "uv 0.14.0 (x86_64-unknown-linux-gnu)" if tool == "uv" else "2.10.0"
-                return subprocess.CompletedProcess(command, 0, version + "\\n")
+                return subprocess.CompletedProcess(command, 0, version + "\n")
 
             original_replace = runtime.os.replace
             failed_restore = False
