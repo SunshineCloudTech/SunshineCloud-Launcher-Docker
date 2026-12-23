@@ -19,7 +19,7 @@ umask 077
 
 REPO_URL="https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker.git"
 TARGET_COMMIT="${TARGET_COMMIT:-$(git rev-parse HEAD)}"
-[[ "$TARGET_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { printf "Invalid TARGET_COMMIT: %s\\n" "$TARGET_COMMIT" >&2; exit 2; }
+[[ "$TARGET_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { printf "Invalid TARGET_COMMIT: %s\n" "$TARGET_COMMIT" >&2; exit 2; }
 PACKAGE_NAME="sunshinecloud-core"
 APP_ID="automatic1111"
 APP_PORT="7860"
