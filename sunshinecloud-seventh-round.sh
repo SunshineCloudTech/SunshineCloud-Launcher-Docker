@@ -390,6 +390,7 @@ sudo python3 - <<'PY'
 import hashlib
 import json
 import pathlib
+import re
 import subprocess
 
 root = pathlib.Path("/usr/lib/sunshinecloud/runtime-tools")
@@ -421,7 +422,8 @@ for name in ("micromamba", "uv"):
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     ).stdout.strip()
-    version = output.removeprefix("uv ").strip() if name == "uv" else output
+    match = re.match(r"^(?:uv\\s+)?(\\d+\\.\\d+\\.\\d+)(?:\\s|$)", output)
+    version = match.group(1) if match else ""
     if version != expected["version"]:
         raise SystemExit(f"{name} version mismatch: {output}")
     print(f"{name}: {output} SHA256={wanted}")
