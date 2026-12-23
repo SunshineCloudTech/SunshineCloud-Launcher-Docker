@@ -34,7 +34,6 @@ sunshinecloud-version
 ## Installation
 
 ```bash
-python3 tools/vendor_runtime_tools.py
 dpkg-buildpackage -us -uc -b
 sudo apt install ./sunshinecloud-core_*.deb
 sudo sunshinecloud-admin install automatic1111 --backend cpu
