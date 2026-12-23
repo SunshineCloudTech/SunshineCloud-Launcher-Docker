@@ -1,4 +1,5 @@
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -14,7 +15,35 @@ CADDYFILE = Path("/etc/caddy/Caddyfile")
 CREDENTIAL_DIR = Path("/etc/sunshinecloud/caddy")
 
 
-def render_config(manifest: Manifest, password_hash: str) -> str:
+def _auth_directive(caddy: str) -> str:
+    """Return the HTTP Basic Auth directive supported by the installed Caddy."""
+    try:
+        result = subprocess.run(
+            [caddy, "version"],
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as exc:
+        output = getattr(exc, "stdout", "") or str(exc)
+        raise SunshineCloudError(f"failed to determine Caddy version:\n{output.rstrip()}") from exc
+
+    output = (result.stdout or "").strip()
+    match = re.search(r"\bv?(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.-]+)?\b", output)
+    if not match:
+        raise SunshineCloudError(
+            f"could not parse Caddy version from caddy version output: {output!r}"
+        )
+    version = tuple(int(part) for part in match.groups())
+    return "basic_auth" if version >= (2, 8, 0) else "basicauth"
+
+
+def render_config(
+    manifest: Manifest, password_hash: str, auth_directive: str = "basic_auth"
+) -> str:
+    if auth_directive not in {"basic_auth", "basicauth"}:
+        raise ValueError("unsupported Caddy HTTP Basic Auth directive")
     if not password_hash or any(char.isspace() for char in password_hash):
         raise ValueError("Caddy password hash must be a non-empty single token")
     proxy = f"reverse_proxy {manifest.host}:{manifest.port}"
@@ -23,7 +52,7 @@ def render_config(manifest: Manifest, password_hash: str) -> str:
     return (
         ":8443 {\n"
         "    tls internal\n"
-        "    basic_auth /* {\n"
+        f"    {auth_directive} /* {{\n"
         f"        sunshinecloud {password_hash}\n"
         "    }\n"
         f"    {proxy}\n"
@@ -133,6 +162,7 @@ def generate_config(manifest: Manifest) -> Path:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     password = _credentials(manifest)
     password_hash = _password_hash(caddy, password)
+    auth_directive = _auth_directive(caddy)
     path = CONFIG_DIR / f"sunshinecloud-{manifest.id}.caddy"
 
     main_contents = CADDYFILE.read_text(encoding="utf-8")
@@ -143,7 +173,7 @@ def generate_config(manifest: Manifest) -> Path:
     apply_files(
         {
             CADDYFILE: main_contents.encode("utf-8"),
-            path: render_config(manifest, password_hash).encode("utf-8"),
+            path: render_config(manifest, password_hash, auth_directive).encode("utf-8"),
         },
         lambda: validate_config(caddy),
         reload_caddy,
