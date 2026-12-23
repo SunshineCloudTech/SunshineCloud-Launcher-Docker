@@ -12,6 +12,8 @@ _SHA = re.compile(r"^[0-9a-f]{40}$")
 _VERSION = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 _ALLOWED_PLACEHOLDERS = {"application", "environment", "data"}
+PACKAGE_MANIFEST_DIR = Path(__file__).resolve().parent / "manifests"
+SYSTEM_MANIFEST_DIR = Path("/etc/sunshinecloud/apps")
 
 
 @dataclass(frozen=True)
@@ -47,6 +49,7 @@ class Manifest:
     proxy_path: str
     user: str
     launch_command: tuple[str, ...]
+    launch_environment: tuple[tuple[str, str], ...]
     healthcheck_type: str
     healthcheck_path: str
     healthcheck_statuses: tuple[int, ...]
@@ -149,6 +152,15 @@ class Manifest:
             placeholders = _PLACEHOLDER.findall(argument)
             if any(item not in _ALLOWED_PLACEHOLDERS for item in placeholders):
                 raise ValueError(f"unknown launch command placeholder in {argument!r}")
+        launch_environment = _mapping(launch.get("environment", {}), "launch.environment")
+        for name, setting in launch_environment.items():
+            if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+                raise ValueError(f"invalid launch environment variable name: {name!r}")
+            if not isinstance(setting, str):
+                raise ValueError(f"launch.environment.{name} must be a string")
+            placeholders = _PLACEHOLDER.findall(setting)
+            if any(item not in _ALLOWED_PLACEHOLDERS for item in placeholders):
+                raise ValueError(f"unknown launch environment placeholder in {name}")
 
         healthcheck = _mapping(value["healthcheck"], "healthcheck")
         health_type = healthcheck.get("type")
@@ -184,6 +196,7 @@ class Manifest:
             proxy_path=proxy_path,
             user=user,
             launch_command=tuple(launch_command),
+            launch_environment=tuple(launch_environment.items()),
             healthcheck_type=health_type,
             healthcheck_path=health_path,
             healthcheck_statuses=tuple(statuses),
@@ -245,10 +258,10 @@ def _torch_spec(backend: str, value: object) -> TorchSpec:
 
 
 def manifest_dirs(extra_dirs: Iterable[Path] | None = None) -> tuple[Path, ...]:
-    package_dir = Path(__file__).resolve().parent / "manifests"
-    dirs = [package_dir, Path("/etc/sunshinecloud/apps")]
+    dirs = [SYSTEM_MANIFEST_DIR]
     if extra_dirs:
         dirs.extend(extra_dirs)
+    dirs.append(PACKAGE_MANIFEST_DIR)
     return tuple(dict.fromkeys(dirs))
 
 
@@ -257,10 +270,15 @@ def load_manifest(application_id: str, extra_dirs: Iterable[Path] | None = None)
         raise UnsupportedApplicationError(f"invalid application identifier: {application_id!r}")
     for directory in manifest_dirs(extra_dirs):
         path = directory / f"{application_id}.json"
-        if path.is_file():
+        if path.exists() or path.is_symlink():
             try:
-                return Manifest.from_dict(json.loads(path.read_text(encoding="utf-8")))
-            except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+                manifest = Manifest.from_dict(json.loads(path.read_text(encoding="utf-8")))
+                if manifest.id != application_id:
+                    raise ValueError(
+                        f"manifest id {manifest.id!r} does not match filename {path.name}"
+                    )
+                return manifest
+            except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
                 raise ValueError(f"invalid manifest {path}: {exc}") from exc
     raise UnsupportedApplicationError(f"unknown or unregistered application: {application_id}")
 
@@ -273,7 +291,11 @@ def list_manifests(extra_dirs: Iterable[Path] | None = None) -> list[Manifest]:
         for path in sorted(directory.glob("*.json")):
             try:
                 manifest = Manifest.from_dict(json.loads(path.read_text(encoding="utf-8")))
-            except (json.JSONDecodeError, KeyError, TypeError, ValueError):
-                continue
+                if manifest.id != path.stem:
+                    raise ValueError(
+                        f"manifest id {manifest.id!r} does not match filename {path.name}"
+                    )
+            except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+                raise ValueError(f"invalid manifest {path}: {exc}") from exc
             result.setdefault(manifest.id, manifest)
     return [result[key] for key in sorted(result)]

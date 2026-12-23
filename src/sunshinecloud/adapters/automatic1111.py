@@ -1,7 +1,10 @@
-import json
 import grp
+import json
 import os
+import pwd
 import shutil
+import tempfile
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -13,6 +16,8 @@ from ..errors import NotInstalledError, SunshineCloudError
 from ..hardware import validate_backend
 from ..manifest import Manifest
 from ..permissions import (
+    PERSISTENT_ENTRIES,
+    assert_no_symlink_components,
     prepare_user_data,
     require_administrator,
     secure_tree,
@@ -28,6 +33,7 @@ from ..runtime import (
     run,
 )
 from ..services import caddy, supervisor
+from ..services.config_transaction import FileSnapshot
 from .base import ApplicationAdapter
 
 
@@ -63,6 +69,37 @@ def _clone_at_commit(repository: str, commit: str, target: Path) -> None:
         raise
 
 
+def _assert_repository_has_no_local_files(
+    repository: Path, *, allowed_top_level: frozenset[str] = frozenset()
+) -> None:
+    result = run(
+        [
+            "git", "status", "--porcelain=v1", "--untracked-files=all",
+            "--ignored=matching",
+        ],
+        cwd=repository,
+    ).stdout
+    unexpected = []
+    for line in result.splitlines():
+        if len(line) < 4:
+            continue
+        name = line[3:].split(" -> ")[-1].rstrip("/")
+        if name.split("/", 1)[0] not in allowed_top_level:
+            unexpected.append(line[3:])
+    if unexpected:
+        paths = ", ".join(unexpected[:5])
+        extra = f" and {len(unexpected) - 5} more" if len(unexpected) > 5 else ""
+        raise SunshineCloudError(
+            f"repository contains unrecognized tracked, untracked, or ignored files: "
+            f"{repository}: {paths}{extra}; move or back up these paths before upgrading"
+        )
+
+
+def _tracked_repository_paths(repository: Path) -> frozenset[str]:
+    paths = run(["git", "ls-files", "-z"], cwd=repository).stdout
+    return frozenset(path for path in paths.split("\0") if path)
+
+
 @contextmanager
 def _application_source(manifest: Manifest) -> Iterator[Path]:
     application = Path(manifest.application_path)
@@ -73,21 +110,21 @@ def _application_source(manifest: Manifest) -> Iterator[Path]:
     if application.is_symlink():
         raise SunshineCloudError(f"refusing to replace application symlink: {application}")
     if application.exists():
-        if not (application / ".git").is_dir():
-            raise SunshineCloudError(f"refusing to replace non-git application path: {application}")
-        current = run(["git", "rev-parse", "HEAD"], cwd=application).stdout.strip()
-        if current == manifest.commit:
-            yield application
-            return
-        dirty = run(
-            ["git", "status", "--porcelain", "--untracked-files=no"],
-            cwd=application,
-        ).stdout.strip()
-        if dirty:
+        git_dir = application / ".git"
+        if git_dir.is_symlink() or not git_dir.is_dir():
             raise SunshineCloudError(
-                f"application source has tracked local changes: {application}; back them up before upgrading"
+                f"refusing to replace non-git application path: {application}"
             )
-        prepare_user_data(application, Path(manifest.data_path), manifest.user)
+        _assert_repository_has_no_local_files(
+            application,
+            allowed_top_level=frozenset(name for name, _ in PERSISTENT_ENTRIES),
+        )
+        prepare_user_data(
+            application,
+            Path(manifest.data_path),
+            manifest.user,
+            tracked_paths=_tracked_repository_paths(application),
+        )
 
     try:
         _clone_at_commit(manifest.repository, manifest.commit, staging)
@@ -124,20 +161,16 @@ def _install_pinned_repositories(application: Path, manifest: Manifest) -> None:
     repositories.mkdir(parents=True, exist_ok=True)
     for repository in manifest.repositories:
         target = repositories / repository["name"]
-        if target.exists():
-            if target.is_symlink() or not (target / ".git").is_dir():
-                raise SunshineCloudError(f"refusing to replace unmanaged repository directory: {target}")
+        if target.exists() or target.is_symlink():
+            git_dir = target / ".git"
+            if target.is_symlink() or git_dir.is_symlink() or not git_dir.is_dir():
+                raise SunshineCloudError(
+                    f"refusing to replace unmanaged repository directory: {target}"
+                )
+            _assert_repository_has_no_local_files(target)
             current = run(["git", "rev-parse", "HEAD"], cwd=target).stdout.strip()
             if current == repository["commit"]:
                 continue
-            dirty = run(
-                ["git", "status", "--porcelain", "--untracked-files=no"],
-                cwd=target,
-            ).stdout.strip()
-            if dirty:
-                raise SunshineCloudError(
-                    f"pinned upstream repository has local changes: {target}"
-                )
             replacement = target.parent / f".{target.name}.new-{uuid.uuid4().hex}"
             backup = target.parent / f".{target.name}.old-{uuid.uuid4().hex}"
             try:
@@ -183,6 +216,8 @@ class Automatic1111Adapter(ApplicationAdapter):
         path = self._state_path()
         if not path.is_file():
             return None
+        if path.is_symlink():
+            raise SunshineCloudError(f"installation record must not be a symbolic link: {path}")
         try:
             value = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
@@ -191,8 +226,134 @@ class Automatic1111Adapter(ApplicationAdapter):
             raise SunshineCloudError(f"invalid installation record {path}: expected a JSON object")
         return value
 
+    def _installation_report(self) -> dict:
+        record_path = self._state_path()
+        app = Path(self.manifest.application_path)
+        environment = Path(self.manifest.environment_path)
+        data = Path(self.manifest.data_path)
+        supervisor_config = supervisor.CONFIG_DIR / f"{self.manifest.supervisor_program}.conf"
+        caddy_config = caddy.CONFIG_DIR / f"sunshinecloud-{self.manifest.id}.caddy"
+
+        if record_path.is_symlink():
+            return {
+                "state": "incomplete",
+                "issues": [f"installation record must not be a symbolic link: {record_path}"],
+            }
+        if not record_path.exists():
+            managed_paths = (
+                app, environment, supervisor_config, caddy_config,
+            )
+            leftovers = [str(path) for path in managed_paths if path.exists()]
+            if leftovers:
+                return {
+                    "state": "incomplete",
+                    "issues": ["installation record is missing", *[
+                        f"orphaned managed component exists: {path}" for path in leftovers
+                    ]],
+                }
+            return {"state": "not-installed", "issues": []}
+
+        try:
+            record = self._installation_record()
+        except SunshineCloudError as exc:
+            return {"state": "incomplete", "issues": [str(exc)]}
+
+        required = (
+            "application", "version", "commit", "backend", "python",
+            "python_requirement", "pytorch", "dependencies", "conda_packages",
+            "application_path", "environment_path", "data_path", "healthcheck",
+        )
+        issues = [
+            f"installation record is missing required field: {key}"
+            for key in required if key not in record
+        ]
+        if not isinstance(record.get("python"), str):
+            issues.append("installation record Python version is invalid")
+        if not isinstance(record.get("dependencies"), list):
+            issues.append("installation record pip dependency inventory is invalid")
+        if not isinstance(record.get("conda_packages"), list):
+            issues.append("installation record conda package inventory is invalid")
+        if not isinstance(record.get("pytorch"), dict):
+            issues.append("installation record PyTorch configuration is invalid")
+        if record.get("backend") not in self.manifest.compute_backends:
+            issues.append("installation record compute backend is invalid")
+        if record.get("application") != self.manifest.id:
+            issues.append("installation record application id does not match the manifest")
+        if record.get("application_path") != str(app):
+            issues.append("installation record application path does not match the manifest")
+        if record.get("environment_path") != str(environment):
+            issues.append("installation record environment path does not match the manifest")
+        if record.get("data_path") != str(data):
+            issues.append("installation record data path does not match the manifest")
+        if not app.is_dir() or app.is_symlink():
+            issues.append(f"application source directory is missing or unsafe: {app}")
+        else:
+            try:
+                actual_commit = run(["git", "rev-parse", "HEAD"], cwd=app).stdout.strip()
+                if actual_commit != record.get("commit"):
+                    issues.append(
+                        f"application commit mismatch: expected {record.get('commit')}, got {actual_commit}"
+                    )
+            except SunshineCloudError as exc:
+                issues.append(f"cannot verify application commit: {exc}")
+
+        python = environment / "bin" / "python"
+        if not environment.is_dir() or environment.is_symlink() or not python.is_file():
+            issues.append(f"Python environment or interpreter is missing: {environment}")
+        elif isinstance(record.get("python"), str):
+            try:
+                actual_python = run([
+                    str(python), "-c",
+                    "import sys; print('.'.join(map(str, sys.version_info[:3])))",
+                ]).stdout.strip()
+                if actual_python != record["python"]:
+                    issues.append(
+                        f"Python version mismatch: expected {record['python']}, got {actual_python}"
+                    )
+                missing = run([
+                    str(python), "-c",
+                    "import importlib.util, sys; names=('torch','torchvision','gradio',"
+                    "'fastapi','pytorch_lightning','clip','open_clip'); "
+                    "missing=[name for name in names if importlib.util.find_spec(name) is None]; "
+                    "print('\\n'.join(missing)); sys.exit(bool(missing))",
+                ], check=False)
+                if missing.returncode:
+                    issues.append(
+                        "required Python modules are missing: "
+                        + (missing.stdout.strip().replace("\n", ", ") or "unknown")
+                    )
+            except SunshineCloudError as exc:
+                issues.append(f"cannot verify Python runtime: {exc}")
+        if not data.is_dir() or data.is_symlink():
+            issues.append(f"persistent user data directory is missing or unsafe: {data}")
+        if not supervisor_config.is_file() or supervisor_config.is_symlink():
+            issues.append(f"Supervisor configuration is missing or unsafe: {supervisor_config}")
+        if not caddy_config.is_file() or caddy_config.is_symlink():
+            issues.append(f"Caddy configuration is missing or unsafe: {caddy_config}")
+        if issues:
+            return {"state": "incomplete", "issues": issues}
+
+        try:
+            service_status = supervisor.control(
+                self.manifest.supervisor_program, "status", self.manifest.id
+            )
+        except SunshineCloudError as exc:
+            return {"state": "incomplete", "issues": [f"Supervisor status failed: {exc}"]}
+        if "RUNNING" in service_status:
+            if self.healthcheck():
+                return {"state": "running", "issues": []}
+            return {"state": "unhealthy", "issues": ["process is running but HTTP health check failed"]}
+        if "STOPPED" in service_status:
+            return {
+                "state": "installed" if record.get("service_state") == "installed" else "stopped",
+                "issues": [],
+            }
+        return {"state": "unhealthy", "issues": [f"unexpected Supervisor state: {service_status}"]}
+
     def _installed(self) -> bool:
-        return self._installation_record() is not None
+        return self._installation_report()["state"] in {
+            "installed", "stopped", "running", "unhealthy"
+        }
 
     def validate(self, backend: str) -> None:
         if backend not in self.manifest.compute_backends:
@@ -207,29 +368,118 @@ class Automatic1111Adapter(ApplicationAdapter):
             raise SunshineCloudError("Supervisor is required to install AUTOMATIC1111")
         if not shutil.which("caddy"):
             raise SunshineCloudError("Caddy is required to install AUTOMATIC1111")
+        if not supervisor.MAIN_CONFIG.is_file():
+            raise SunshineCloudError(
+                f"Supervisor main configuration is missing: {supervisor.MAIN_CONFIG}"
+            )
+        if not caddy.CADDYFILE.is_file():
+            raise SunshineCloudError(f"Caddy main configuration is missing: {caddy.CADDYFILE}")
         if os.geteuid() != 0:
             require_administrator()
 
     def install(self, backend: str, *, force: bool = False) -> None:
         self.validate(backend)
         with _installation_lock(self.manifest.id):
+            report = self._installation_report()
             existing = self._installation_record()
-            if (existing and not force
-                    and existing.get("commit") == self.manifest.commit
-                    and existing.get("backend") == backend):
-                return
-
+            if report["state"] == "incomplete":
+                raise SunshineCloudError(
+                    f"{self.manifest.id} installation is incomplete: "
+                    + "; ".join(report["issues"])
+                )
             app_path = Path(self.manifest.application_path)
             environment = Path(self.manifest.environment_path)
             data_path = Path(self.manifest.data_path)
             state_path = self._state_path()
-            previous_record = state_path.read_bytes() if state_path.exists() else None
+            for managed_path in (app_path, environment, data_path, state_path):
+                assert_no_symlink_components(managed_path)
+            previous_record = self._record_snapshot(state_path)
+            if existing and not force:
+                if (
+                    report["state"] in ("stopped", "running")
+                    and existing.get("commit") == self.manifest.commit
+                    and existing.get("backend") == backend
+                ):
+                    return
+                if report["state"] in ("running", "unhealthy"):
+                    raise SunshineCloudError(
+                        f"{self.manifest.id} is already installed or running; "
+                        "use sunshinecloud-admin upgrade to replace its source or environment"
+                    )
+                if report["state"] != "not-installed":
+                    raise SunshineCloudError(
+                        f"{self.manifest.id} is already installed; use upgrade to change it"
+                    )
+            if force and report["state"] not in ("stopped", "running", "unhealthy"):
+                raise SunshineCloudError(
+                    f"cannot upgrade {self.manifest.id} from state {report['state']}: "
+                    + "; ".join(report["issues"])
+                )
+
+            supervisor_snapshot = supervisor.config_snapshot(self.manifest)
+            caddy_snapshot = caddy.config_snapshot(self.manifest)
+            was_running = False
+            previous_service_state = (
+                existing.get("service_state", "stopped")
+                if existing is not None else "installed"
+            )
+            if existing is not None:
+                try:
+                    was_running = "RUNNING" in supervisor.control(
+                        self.manifest.supervisor_program, "status", self.manifest.id
+                    )
+                except SunshineCloudError as exc:
+                    if report["state"] != "incomplete":
+                        raise SunshineCloudError(
+                            f"cannot determine pre-install service state: {exc}"
+                        ) from exc
+            if was_running:
+                supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
+
             spec = self.manifest.pytorch[backend]
+            service_changes_started = False
+            service_rollback_attempted = False
+            service_rollback_errors: list[str] = []
+            supervisor_config_path = (
+                supervisor.CONFIG_DIR / f"{self.manifest.supervisor_program}.conf"
+            )
+
+            def restore_service_configs() -> list[str]:
+                failures = []
+                try:
+                    current_status = supervisor.control(
+                        self.manifest.supervisor_program, "status", self.manifest.id
+                    )
+                    if "RUNNING" in current_status:
+                        supervisor.control(
+                            self.manifest.supervisor_program, "stop", self.manifest.id
+                        )
+                except SunshineCloudError as exc:
+                    if supervisor_snapshot.get(supervisor_config_path) is not None:
+                        failures.append(f"Supervisor process state: {exc}")
+                for component, restore in (
+                    ("Supervisor", lambda: supervisor.restore_config(
+                        self.manifest, supervisor_snapshot
+                    )),
+                    ("Caddy", lambda: caddy.restore_config(
+                        self.manifest, caddy_snapshot
+                    )),
+                ):
+                    try:
+                        restore()
+                    except Exception as exc:
+                        failures.append(f"{component}: {exc}")
+                return failures
 
             try:
                 with _application_source(self.manifest) as application:
                     _install_pinned_repositories(application, self.manifest)
-                    prepare_user_data(application, data_path, self.manifest.user)
+                    prepare_user_data(
+                        application,
+                        data_path,
+                        self.manifest.user,
+                        tracked_paths=_tracked_repository_paths(application),
+                    )
 
                     def configure(staging: Path) -> None:
                         requirement_files = [
@@ -250,53 +500,180 @@ class Automatic1111Adapter(ApplicationAdapter):
                         secure_tree(environment)
                         secure_tree(application)
                         verify_application_permissions(application, environment, data_path)
-                        supervisor.generate_config(self.manifest)
-                        caddy.generate_config(self.manifest)
-                        record_install(state_path, {
-                            "application": self.manifest.id,
-                            "name": self.manifest.name,
-                            "version": self.manifest.version,
-                            "commit": self.manifest.commit,
-                            "backend": backend,
-                            "python": transaction.python_version,
-                            "python_requirement": self.manifest.python,
-                            "pytorch": {
-                                "torch": spec.torch,
-                                "torchvision": spec.torchvision,
-                                "torchaudio": spec.torchaudio,
-                                "index_url": spec.index_url,
-                                "cuda": spec.cuda,
-                                "verification": spec.verification,
-                                "note": spec.note,
-                            },
-                            "dependencies": list(transaction.packages),
-                            "conda_packages": list(transaction.conda_packages),
-                            "application_path": str(app_path),
-                            "environment_path": str(environment),
-                            "data_path": str(data_path),
-                            "healthcheck": {
-                                "type": self.manifest.healthcheck_type,
-                                "path": self.manifest.healthcheck_path,
-                            },
-                        })
-                        os.chown(state_path, 0, grp.getgrnam("micromamba").gr_gid)
-                        os.chmod(state_path, 0o640)
-                        if force:
+                        service_changes_started = True
+                        try:
+                            supervisor.generate_config(self.manifest)
+                            caddy.generate_config(self.manifest)
+                            record_install(state_path, {
+                                "application": self.manifest.id,
+                                "name": self.manifest.name,
+                                "version": self.manifest.version,
+                                "commit": self.manifest.commit,
+                                "backend": backend,
+                                "python": transaction.python_version,
+                                "python_requirement": self.manifest.python,
+                                "pytorch": {
+                                    "torch": spec.torch,
+                                    "torchvision": spec.torchvision,
+                                    "torchaudio": spec.torchaudio,
+                                    "index_url": spec.index_url,
+                                    "cuda": spec.cuda,
+                                    "verification": spec.verification,
+                                    "note": spec.note,
+                                },
+                                "dependencies": list(transaction.packages),
+                                "conda_packages": list(transaction.conda_packages),
+                                "application_path": str(app_path),
+                                "environment_path": str(environment),
+                                "data_path": str(data_path),
+                                "healthcheck": {
+                                    "type": self.manifest.healthcheck_type,
+                                    "path": self.manifest.healthcheck_path,
+                                },
+                            })
+                            os.chown(state_path, 0, grp.getgrnam("micromamba").gr_gid)
+                            os.chmod(state_path, 0o640)
                             self.start()
-                            if not self.healthcheck():
-                                try:
-                                    self.stop()
-                                except SunshineCloudError:
-                                    pass
+                            if not self.wait_for_healthcheck():
                                 raise SunshineCloudError(
-                                    f"{self.manifest.id} health check failed after upgrade"
+                                    f"{self.manifest.id} health check failed after activation"
                                 )
-            except Exception:
-                if previous_record is None:
-                    state_path.unlink(missing_ok=True)
-                else:
-                    record_install(state_path, json.loads(previous_record))
+                            if not was_running:
+                                self.stop()
+                                self._set_service_state(
+                                    previous_service_state if force else "installed"
+                                )
+                        except Exception as activation_error:
+                            service_rollback_attempted = True
+                            failures = restore_service_configs()
+                            service_rollback_errors.extend(failures)
+                            if failures:
+                                raise SunshineCloudError(
+                                    f"application activation failed: {activation_error}; "
+                                    f"service configuration rollback failed: {'; '.join(failures)}"
+                                ) from activation_error
+                            raise
+            except Exception as installation_error:
+                rollback_errors = []
+                if service_changes_started and not service_rollback_attempted:
+                    rollback_errors.extend(restore_service_configs())
+                elif service_rollback_errors:
+                    rollback_errors.extend(service_rollback_errors)
+                try:
+                    self._restore_record(state_path, previous_record)
+                except Exception as exc:
+                    rollback_errors.append(f"installation record: {exc}")
+                try:
+                    supervisor_rollback_failed = any(
+                        failure.startswith("Supervisor") for failure in rollback_errors
+                    )
+                    if was_running and not supervisor_rollback_failed:
+                        supervisor.control(
+                            self.manifest.supervisor_program, "start", self.manifest.id
+                        )
+                        if not self.wait_for_healthcheck():
+                            rollback_errors.append("previous application failed its health check after restart")
+                    elif was_running:
+                        rollback_errors.append(
+                            "previous application was not restarted because Supervisor rollback failed"
+                        )
+                    elif existing is not None:
+                        old_status = supervisor.control(
+                            self.manifest.supervisor_program, "status", self.manifest.id
+                        )
+                        if "RUNNING" in old_status:
+                            supervisor.control(
+                                self.manifest.supervisor_program, "stop", self.manifest.id
+                            )
+                    elif supervisor_snapshot and any(
+                        item is not None for item in supervisor_snapshot.values()
+                    ):
+                        rollback_errors.append(
+                            "first-install rollback restored an unexpected Supervisor configuration"
+                        )
+                except Exception as exc:
+                    rollback_errors.append(f"previous service state: {exc}")
+                rollback_errors.extend(self._verify_restored_state(previous_record, was_running))
+                if rollback_errors:
+                    raise SunshineCloudError(
+                        f"installation/upgrade failed: {installation_error}; "
+                        f"rollback failed: {'; '.join(rollback_errors)}"
+                    ) from installation_error
                 raise
+
+    @staticmethod
+    def _record_snapshot(path: Path) -> tuple[bytes, int, int, int] | None:
+        if not path.exists():
+            return None
+        if path.is_symlink() or not path.is_file():
+            raise SunshineCloudError(f"installation record is not a regular file: {path}")
+        metadata = path.stat()
+        return path.read_bytes(), metadata.st_mode & 0o777, metadata.st_uid, metadata.st_gid
+
+    @staticmethod
+    def _restore_record(
+        path: Path, snapshot: tuple[bytes, int, int, int] | None
+    ) -> None:
+        if snapshot is None:
+            path.unlink(missing_ok=True)
+            return
+        contents, mode, uid, gid = snapshot
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{path.name}.rollback-", dir=path.parent
+        )
+        temporary = Path(temporary_name)
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(contents)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.chmod(temporary, mode)
+            os.chown(temporary, uid, gid)
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    def _verify_restored_state(
+        self, previous_record: tuple[bytes, int, int, int] | None, was_running: bool
+    ) -> list[str]:
+        failures = []
+        if previous_record is None:
+            if self._state_path().exists():
+                failures.append("first-install rollback left an installation record")
+            if Path(self.manifest.application_path).exists():
+                failures.append("first-install rollback left application source")
+            if Path(self.manifest.environment_path).exists():
+                failures.append("first-install rollback left an application environment")
+            for path in (
+                supervisor.CONFIG_DIR / f"{self.manifest.supervisor_program}.conf",
+                caddy.CONFIG_DIR / f"sunshinecloud-{self.manifest.id}.caddy",
+            ):
+                if path.exists():
+                    failures.append(f"first-install rollback left service configuration: {path}")
+            try:
+                service_status = supervisor.control(
+                    self.manifest.supervisor_program, "status", self.manifest.id
+                )
+                if "RUNNING" in service_status:
+                    failures.append("first-install rollback left the application process running")
+            except SunshineCloudError as exc:
+                if "no such process" not in str(exc).lower():
+                    failures.append(f"could not verify first-install service state: {exc}")
+            return failures
+
+        try:
+            report = self._installation_report()
+            if report["state"] == "incomplete":
+                failures.extend(f"restored installation: {issue}" for issue in report["issues"])
+            elif was_running and report["state"] != "running":
+                failures.append(f"previous running application restored as {report['state']}")
+            elif not was_running and report["state"] == "running":
+                failures.append("previously stopped application is running after rollback")
+            elif not was_running and report["state"] not in ("installed", "stopped"):
+                failures.append(f"previously stopped application restored as {report['state']}")
+        except Exception as exc:
+            failures.append(f"could not verify restored installation: {exc}")
+        return failures
 
     def start(self) -> None:
         if not self._installed():
@@ -306,6 +683,7 @@ class Automatic1111Adapter(ApplicationAdapter):
         supervisor.control(
             self.manifest.supervisor_program, "start", self.manifest.id
         )
+        self._set_service_state("running")
 
     def stop(self) -> None:
         if not self._installed():
@@ -313,6 +691,7 @@ class Automatic1111Adapter(ApplicationAdapter):
         supervisor.control(
             self.manifest.supervisor_program, "stop", self.manifest.id
         )
+        self._set_service_state("stopped")
 
     def restart(self) -> None:
         if not self._installed():
@@ -320,13 +699,28 @@ class Automatic1111Adapter(ApplicationAdapter):
         supervisor.control(
             self.manifest.supervisor_program, "restart", self.manifest.id
         )
+        self._set_service_state("running")
+
+    def _set_service_state(self, state: str) -> None:
+        if os.geteuid() != 0:
+            return
+        record = self._installation_record()
+        if record is None:
+            return
+        record["service_state"] = state
+        record_install(self._state_path(), record)
+        os.chown(
+            self._state_path(), 0, grp.getgrnam("micromamba").gr_gid
+        )
+        os.chmod(self._state_path(), 0o640)
 
     def status(self) -> str:
-        if not self._installed():
-            return "not installed"
-        return supervisor.control(
-            self.manifest.supervisor_program, "status", self.manifest.id
-        )
+        report = self._installation_report()
+        details = "; ".join(report["issues"])
+        return f"{report['state']}: {details}" if details else report["state"]
+
+    def installation_report(self) -> dict:
+        return self._installation_report()
 
     def logs(self, lines: int = 200) -> str:
         if lines < 1:
@@ -348,38 +742,50 @@ class Automatic1111Adapter(ApplicationAdapter):
         except (OSError, urllib.error.URLError):
             return False
 
+    def wait_for_healthcheck(self, timeout: float = 120, interval: float = 2) -> bool:
+        deadline = time.monotonic() + timeout
+        while True:
+            if self.healthcheck():
+                return True
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            time.sleep(min(interval, remaining))
+
     def upgrade(self, backend: str) -> None:
-        if not self._installed():
-            raise NotInstalledError(f"{self.manifest.id} is not installed")
-        self.validate(backend)
-        previous = self._installation_record()
-        was_running = "RUNNING" in self.status()
-        if was_running:
-            self.stop()
-        try:
-            self.install(backend, force=True)
-        except Exception as exc:
-            if was_running and previous and previous.get("backend") in self.manifest.compute_backends:
-                try:
-                    self.start()
-                except Exception as rollback_error:
-                    raise SunshineCloudError(
-                        f"upgrade failed: {exc}; previous service could not be restarted: {rollback_error}"
-                    ) from exc
-            raise
+        report = self._installation_report()
+        if report["state"] in ("not-installed", "incomplete"):
+            raise NotInstalledError(
+                f"{self.manifest.id} cannot be upgraded from state {report['state']}: "
+                + "; ".join(report["issues"])
+            )
+        self.install(backend, force=True)
 
     def uninstall(self, purge_data: bool = False) -> None:
         require_administrator()
-        if not self._installed() and not Path(self.manifest.application_path).exists():
+        for managed_path in (
+            Path(self.manifest.application_path),
+            Path(self.manifest.environment_path),
+            Path(self.manifest.data_path),
+        ):
+            assert_no_symlink_components(managed_path)
+        if not self._state_path().exists() and not Path(self.manifest.application_path).exists():
             raise NotInstalledError(f"{self.manifest.id} is not installed")
-        if self._installed():
-            status = self.status()
+        supervisor_config = supervisor.CONFIG_DIR / f"{self.manifest.supervisor_program}.conf"
+        if supervisor_config.is_file():
+            status = supervisor.control(
+                self.manifest.supervisor_program, "status", self.manifest.id
+            )
             if "RUNNING" in status:
-                self.stop()
+                supervisor.control(
+                    self.manifest.supervisor_program, "stop", self.manifest.id
+                )
         supervisor.remove_config(self.manifest)
         caddy.remove_config(self.manifest)
         app_path = Path(self.manifest.application_path)
         environment = Path(self.manifest.environment_path)
+        if app_path.is_symlink():
+            raise SunshineCloudError(f"refusing to uninstall application symlink: {app_path}")
         if app_path.exists():
             shutil.rmtree(app_path)
         if environment.exists():
@@ -387,5 +793,8 @@ class Automatic1111Adapter(ApplicationAdapter):
         self._state_path().unlink(missing_ok=True)
         credential = Path("/etc/sunshinecloud/caddy") / f"{self.manifest.id}.credentials"
         credential.unlink(missing_ok=True)
-        if purge_data and Path(self.manifest.data_path).exists():
-            shutil.rmtree(self.manifest.data_path)
+        data_path = Path(self.manifest.data_path)
+        if purge_data and data_path.exists():
+            if data_path.is_symlink():
+                raise SunshineCloudError(f"refusing to purge persistent data symlink: {data_path}")
+            shutil.rmtree(data_path)

@@ -2,9 +2,27 @@
 set -e
 
 case "$1" in
-  remove|upgrade)
+  remove)
+    supervisor_conf=/etc/supervisor/conf.d/sunshinecloud-automatic1111.conf
+    caddy_conf=/etc/caddy/conf.d/sunshinecloud-automatic1111.caddy
     if command -v supervisorctl >/dev/null 2>&1; then
-      supervisorctl stop sunshinecloud-automatic1111 >/dev/null 2>&1 || true
+      status=$(supervisorctl status sunshinecloud-automatic1111 2>/dev/null || true)
+      case "$status" in
+        *RUNNING*) supervisorctl stop sunshinecloud-automatic1111 ;;
+      esac
+    fi
+    rm -f "$supervisor_conf"
+    if command -v supervisorctl >/dev/null 2>&1; then
+      supervisorctl reread
+      supervisorctl update
+    fi
+    rm -f "$caddy_conf"
+    if command -v caddy >/dev/null 2>&1 && [ -f /etc/caddy/Caddyfile ]; then
+      caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      if command -v systemctl >/dev/null 2>&1 &&
+        systemctl is-active --quiet caddy; then
+        systemctl reload caddy
+      fi
     fi
     ;;
 esac

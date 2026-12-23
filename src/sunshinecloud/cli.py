@@ -151,8 +151,11 @@ def doctor() -> int:
     for gpu_name in gpu["gpus"]:
         print(f"  {gpu_name}")
     for manifest in list_manifests():
-        state = Path("/var/lib/sunshinecloud/apps") / f"{manifest.id}.json"
-        print(f"{manifest.id}: {'installed' if state.is_file() else 'not installed'}")
+        adapter = adapter_for(manifest.id)
+        report = adapter.installation_report()
+        print(f"{manifest.id}: {report['state']}")
+        for issue in report["issues"]:
+            print(f"  {issue}")
     return 0
 
 
@@ -234,7 +237,7 @@ def internal_run_entry() -> int:
         return 1
     manifest = adapter.manifest
     if os.geteuid() == 0:
-        print("AUTOMATIC1111 must not run as root", file=sys.stderr)
+        print("application processes must not run as root", file=sys.stderr)
         return 1
     try:
         current_user = pwd.getpwuid(os.geteuid()).pw_name
@@ -243,7 +246,7 @@ def internal_run_entry() -> int:
         return 1
     if current_user != manifest.user:
         print(
-            f"AUTOMATIC1111 must run as {manifest.user}, not {current_user}",
+            f"{manifest.name} must run as {manifest.user}, not {current_user}",
             file=sys.stderr,
         )
         return 1
@@ -256,16 +259,21 @@ def internal_run_entry() -> int:
         token.format_map(replacements)
         for token in manifest.launch_command
     ]
-    if not Path(command[0]).is_file() or not Path(command[1]).is_file():
-        print("AUTOMATIC1111 installation is incomplete", file=sys.stderr)
+    executable = command[0]
+    if (("/" in executable and not Path(executable).is_file())
+            or ("/" not in executable and shutil.which(executable) is None)):
+        print(f"application launch executable is missing: {executable}", file=sys.stderr)
+        return 1
+    working_directory = Path(manifest.application_path)
+    if not working_directory.is_dir():
+        print(f"application working directory is missing: {working_directory}", file=sys.stderr)
         return 1
     env = os.environ.copy()
-    env["PYTHONNOUSERSITE"] = "1"
-    env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
-    env["GRADIO_ANALYTICS_ENABLED"] = "False"
-    env["DO_NOT_TRACK"] = "1"
+    for name, setting in manifest.launch_environment:
+        env[name] = setting.format_map(replacements)
     try:
-        os.execvpe(command[0], command, env)
+        os.chdir(working_directory)
+        os.execvpe(executable, command, env)
     except OSError as exc:
         print(str(exc), file=sys.stderr)
         return 1

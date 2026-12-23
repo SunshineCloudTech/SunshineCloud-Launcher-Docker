@@ -1,4 +1,5 @@
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -75,6 +76,193 @@ class PermissionTest(unittest.TestCase):
             (data / "models" / "same.bin").touch()
             with self.assertRaisesRegex(SunshineCloudError, "merge these files manually"):
                 prepare_user_data(app, data, "sdwebui")
+
+    @patch("sunshinecloud.permissions.pwd.getpwnam")
+    @patch("sunshinecloud.permissions.os.chown")
+    def test_identical_tracked_template_is_deduplicated_during_reinstall(
+        self, _chown_mock, user_mock
+    ):
+        user_mock.return_value = SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "app"
+            data = root / "data"
+            placeholder = app / "extensions" / "put extensions here.txt"
+            placeholder.parent.mkdir(parents=True)
+            placeholder.write_text("upstream template\n", encoding="utf-8")
+            data_placeholder = data / "extensions" / placeholder.name
+            data_placeholder.parent.mkdir(parents=True)
+            data_placeholder.write_text("upstream template\n", encoding="utf-8")
+            prepare_user_data(
+                app,
+                data,
+                "sdwebui",
+                tracked_paths=frozenset({"extensions/put extensions here.txt"}),
+            )
+            self.assertTrue((app / "extensions").is_symlink())
+            self.assertEqual(data_placeholder.read_text(encoding="utf-8"), "upstream template\n")
+
+    @patch("sunshinecloud.permissions.pwd.getpwnam")
+    @patch("sunshinecloud.permissions.os.chown")
+    def test_tracked_file_conflicting_with_user_data_aborts_without_mutation(
+        self, _chown_mock, user_mock
+    ):
+        user_mock.return_value = SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "app"
+            data = root / "data"
+            placeholder = app / "models" / "upstream.bin"
+            placeholder.parent.mkdir(parents=True)
+            placeholder.write_text("upstream", encoding="utf-8")
+            destination = data / "models" / placeholder.name
+            destination.parent.mkdir(parents=True)
+            destination.write_text("user version", encoding="utf-8")
+            with self.assertRaisesRegex(SunshineCloudError, "merge these files manually"):
+                prepare_user_data(
+                    app,
+                    data,
+                    "sdwebui",
+                    tracked_paths=frozenset({"models/upstream.bin"}),
+                )
+            self.assertEqual(placeholder.read_text(encoding="utf-8"), "upstream")
+            self.assertEqual(destination.read_text(encoding="utf-8"), "user version")
+
+    @patch("sunshinecloud.permissions.pwd.getpwnam")
+    @patch("sunshinecloud.permissions.os.chown")
+    def test_prepare_user_data_rejects_symlink_that_escapes_data_root(
+        self, _chown_mock, user_mock
+    ):
+        user_mock.return_value = SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "app"
+            data = root / "data"
+            outside = root / "outside"
+            app.mkdir()
+            outside.mkdir()
+            data.mkdir()
+            (app / "models").symlink_to(outside, target_is_directory=True)
+            with self.assertRaisesRegex(SunshineCloudError, "unexpected application data symlink"):
+                prepare_user_data(app, data, "sdwebui")
+
+    @patch("sunshinecloud.permissions.pwd.getpwnam")
+    @patch("sunshinecloud.permissions.os.chown")
+    def test_prepare_user_data_rejects_nested_symlink_escape(
+        self, _chown_mock, user_mock
+    ):
+        user_mock.return_value = SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "app"
+            data = root / "data"
+            (app / "models").mkdir(parents=True)
+            outside = root / "private.bin"
+            outside.touch()
+            (app / "models" / "external.bin").symlink_to(outside)
+            with self.assertRaisesRegex(SunshineCloudError, "symlink escapes"):
+                prepare_user_data(app, data, "sdwebui")
+            self.assertTrue(outside.exists())
+            self.assertFalse((data / "models").exists())
+
+    @patch("sunshinecloud.permissions.pwd.getpwnam")
+    @patch(
+        "sunshinecloud.permissions.os.chown",
+        side_effect=[None, OSError("injected ownership failure"), None, None],
+    )
+    def test_failed_data_migration_restores_source_file_and_removes_link(
+        self, _chown_mock, user_mock
+    ):
+        user_mock.return_value = SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "app"
+            data = root / "data"
+            (app / "models").mkdir(parents=True)
+            checkpoint = app / "models" / "checkpoint.bin"
+            checkpoint.write_text("preserve", encoding="utf-8")
+            with self.assertRaisesRegex(SunshineCloudError, "migration failed"):
+                prepare_user_data(app, data, "sdwebui")
+            self.assertEqual(checkpoint.read_text(encoding="utf-8"), "preserve")
+            self.assertFalse((app / "models").is_symlink())
+            self.assertFalse((data / "models").exists())
+
+    @patch("sunshinecloud.permissions.pwd.getpwnam")
+    @patch(
+        "sunshinecloud.permissions.os.chown",
+        side_effect=[None, OSError("injected link ownership failure"), None, None, None],
+    )
+    def test_failed_merge_restores_source_directory_mode(
+        self, _chown_mock, user_mock
+    ):
+        user_mock.return_value = SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "app"
+            data = root / "data"
+            source_directory = app / "models"
+            source_directory.mkdir(parents=True)
+            source_directory.chmod(0o710)
+            (source_directory / "checkpoint.bin").write_text("preserve", encoding="utf-8")
+            (data / "models").mkdir(parents=True)
+            with self.assertRaisesRegex(SunshineCloudError, "migration failed"):
+                prepare_user_data(app, data, "sdwebui")
+            self.assertFalse(source_directory.is_symlink())
+            self.assertEqual(source_directory.stat().st_mode & 0o777, 0o710)
+            self.assertEqual(
+                (source_directory / "checkpoint.bin").read_text(encoding="utf-8"),
+                "preserve",
+            )
+
+    def test_repository_upgrade_guard_detects_untracked_files(self):
+        from sunshinecloud.adapters.automatic1111 import _assert_repository_has_no_local_files
+
+        with tempfile.TemporaryDirectory() as directory:
+            repository = Path(directory)
+            subprocess.run(["git", "init", "-q", str(repository)], check=True)
+            subprocess.run(
+                ["git", "-C", str(repository), "config", "user.email", "test@example.invalid"],
+                check=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(repository), "config", "user.name", "Test"],
+                check=True,
+            )
+            (repository / "tracked.txt").write_text("tracked\n", encoding="utf-8")
+            subprocess.run(
+                ["git", "-C", str(repository), "add", "tracked.txt"], check=True
+            )
+            subprocess.run(
+                ["git", "-C", str(repository), "commit", "-qm", "initial"], check=True
+            )
+            (repository / "user-file.txt").write_text("preserve\n", encoding="utf-8")
+            with self.assertRaisesRegex(SunshineCloudError, "user-file.txt"):
+                _assert_repository_has_no_local_files(repository)
+
+    def test_repository_upgrade_guard_detects_ignored_files(self):
+        from sunshinecloud.adapters.automatic1111 import _assert_repository_has_no_local_files
+
+        with tempfile.TemporaryDirectory() as directory:
+            repository = Path(directory)
+            subprocess.run(["git", "init", "-q", str(repository)], check=True)
+            subprocess.run(
+                ["git", "-C", str(repository), "config", "user.email", "test@example.invalid"],
+                check=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(repository), "config", "user.name", "Test"],
+                check=True,
+            )
+            (repository / ".gitignore").write_text("local-cache/\n", encoding="utf-8")
+            (repository / "tracked.txt").write_text("tracked\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repository), "add", "."], check=True)
+            subprocess.run(
+                ["git", "-C", str(repository), "commit", "-qm", "initial"], check=True
+            )
+            (repository / "local-cache").mkdir()
+            (repository / "local-cache" / "user.bin").write_text("preserve", encoding="utf-8")
+            with self.assertRaisesRegex(SunshineCloudError, "local-cache"):
+                _assert_repository_has_no_local_files(repository)
 
     def test_verify_rejects_group_writable_production_files(self):
         with tempfile.TemporaryDirectory() as directory:

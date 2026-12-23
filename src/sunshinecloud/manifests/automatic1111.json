@@ -98,7 +98,13 @@
       "7860",
       "--data-dir",
       "{data}"
-    ]
+    ],
+    "environment": {
+      "PYTHONNOUSERSITE": "1",
+      "PIP_DISABLE_PIP_VERSION_CHECK": "1",
+      "GRADIO_ANALYTICS_ENABLED": "False",
+      "DO_NOT_TRACK": "1"
+    }
   },
   "healthcheck": {
     "type": "http",

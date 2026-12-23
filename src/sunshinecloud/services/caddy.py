@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ..errors import SunshineCloudError
 from ..manifest import Manifest
-from .config_transaction import apply_files
+from .config_transaction import FileSnapshot, apply_files, capture_files, restore_files
 
 
 CONFIG_DIR = Path("/etc/caddy/conf.d")
@@ -149,6 +149,18 @@ def generate_config(manifest: Manifest) -> Path:
         reload_caddy,
     )
     return path
+
+
+def config_snapshot(manifest: Manifest) -> FileSnapshot:
+    return capture_files([
+        CADDYFILE,
+        CONFIG_DIR / f"sunshinecloud-{manifest.id}.caddy",
+        CREDENTIAL_DIR / f"{manifest.id}.credentials",
+    ])
+
+
+def restore_config(manifest: Manifest, snapshot: FileSnapshot) -> None:
+    restore_files(snapshot, validate_config, reload_caddy)
 
 
 def remove_config(manifest: Manifest) -> None:

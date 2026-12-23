@@ -1,7 +1,9 @@
+import filecmp
 import grp
 import os
 import pwd
 import shutil
+import stat
 from pathlib import Path
 
 from .errors import SunshineCloudError
@@ -9,6 +11,16 @@ from .errors import SunshineCloudError
 
 USE_GROUPS = ("micromamba", "micromamba-admin")
 ADMIN_GROUP = "micromamba-admin"
+PERSISTENT_ENTRIES = (
+    ("models", True),
+    ("outputs", True),
+    ("embeddings", True),
+    ("extensions", True),
+    ("config", True),
+    ("config.json", False),
+    ("ui-config.json", False),
+    ("styles.csv", False),
+)
 
 
 def _in_group(name: str) -> bool:
@@ -67,70 +79,268 @@ def secure_tree(path: Path, group_name: str = "micromamba") -> None:
             os.chmod(entry, 0o750 if mode & 0o111 else 0o640)
 
 
-def _merge_existing_path(source: Path, destination: Path) -> None:
-    if source.is_dir() and not source.is_symlink() and destination.is_dir() and not destination.is_symlink():
-        source_children = list(source.iterdir())
-        destination_names = {child.name for child in destination.iterdir()}
-        collisions = [child.name for child in source_children if child.name in destination_names]
-        if collisions:
-            raise SunshineCloudError(
-                f"both application and persistent data contain {source.name}/{collisions[0]}; "
-                "merge these files manually before reinstalling"
+def assert_no_symlink_components(path: Path) -> None:
+    current = Path(path.anchor)
+    for component in path.parts[1:]:
+        current = current / component
+        if current.is_symlink():
+            raise SunshineCloudError(f"refusing path containing a symbolic link: {current}")
+
+
+def _validate_persistent_tree_symlinks(
+    root: Path, data_root: Path, *, future_root: Path | None = None
+) -> None:
+    data_root = data_root.resolve(strict=False)
+    for current, directories, files in os.walk(root, followlinks=False):
+        current_path = Path(current)
+        for name in tuple(directories) + tuple(files):
+            path = current_path / name
+            if not path.is_symlink():
+                continue
+            relative = path.relative_to(root)
+            relocated = (future_root or root) / relative
+            target = Path(os.readlink(path))
+            resolved = (
+                target.resolve(strict=False)
+                if target.is_absolute()
+                else (relocated.parent / target).resolve(strict=False)
             )
-        for child in source_children:
-            shutil.move(str(child), str(destination / child.name))
-        source.rmdir()
+            try:
+                resolved.relative_to(data_root)
+            except ValueError as exc:
+                raise SunshineCloudError(
+                    f"persistent data symlink escapes its data root: {path} -> {target}"
+                ) from exc
+            if path.is_dir():
+                directories.remove(name)
+
+
+def _plan_persistent_merge(
+    source: Path,
+    destination: Path,
+    application: Path,
+    tracked_paths: frozenset[str],
+    moves: list[tuple[Path, Path]],
+    duplicates: list[tuple[Path, Path]],
+    source_directories: list[tuple[Path, os.stat_result]],
+) -> None:
+    source_present = source.exists() or source.is_symlink()
+    destination_present = destination.exists() or destination.is_symlink()
+    if not source_present:
+        return
+    if not destination_present:
+        moves.append((source, destination))
+        return
+    if source.is_symlink() or destination.is_symlink():
+        raise SunshineCloudError(
+            f"persistent data migration conflict: {source} and {destination}; "
+            "symbolic-link collisions must be resolved manually"
+        )
+    if source.is_dir() and destination.is_dir():
+        source_directories.append((source, source.stat(follow_symlinks=False)))
+        for child in sorted(source.iterdir()):
+            _plan_persistent_merge(
+                child,
+                destination / child.name,
+                application,
+                tracked_paths,
+                moves,
+                duplicates,
+                source_directories,
+            )
+        return
+    relative = source.relative_to(application).as_posix()
+    if (
+        source.is_file()
+        and destination.is_file()
+        and relative in tracked_paths
+        and filecmp.cmp(source, destination, shallow=False)
+    ):
+        duplicates.append((source, destination))
         return
     raise SunshineCloudError(
-        f"application data path already exists in both locations: {source} and {destination}"
+        f"persistent data migration conflict: {source} and {destination} both exist; "
+        "merge these files manually before retrying"
     )
 
 
-def prepare_user_data(application: Path, data: Path, username: str) -> None:
+def prepare_user_data(
+    application: Path,
+    data: Path,
+    username: str,
+    *,
+    tracked_paths: frozenset[str] = frozenset(),
+) -> None:
     application = Path(application)
     data = Path(data)
+    assert_no_symlink_components(application)
+    assert_no_symlink_components(data)
+    if application.is_symlink() or data.is_symlink():
+        raise SunshineCloudError("application and persistent data roots cannot be symbolic links")
     try:
         account = pwd.getpwnam(username)
     except KeyError as exc:
         raise SunshineCloudError(f"application user does not exist: {username}") from exc
-    data.mkdir(parents=True, exist_ok=True)
-    os.chown(data, account.pw_uid, account.pw_gid)
-    os.chmod(data, 0o750)
-
-    persistent_paths = {
-        "models": True,
-        "outputs": True,
-        "embeddings": True,
-        "extensions": True,
-        "config": True,
-        "config.json": False,
-        "ui-config.json": False,
-        "styles.csv": False,
-    }
-    for name, is_directory in persistent_paths.items():
+    entries: list[tuple[Path, Path, bool]] = []
+    moves: list[tuple[Path, Path]] = []
+    duplicates: list[tuple[Path, Path]] = []
+    source_directories: list[tuple[Path, os.stat_result]] = []
+    created_data_directories: list[Path] = []
+    for name, is_directory in PERSISTENT_ENTRIES:
         source = application / name
         destination = data / name
         if destination.is_symlink():
             raise SunshineCloudError(f"refusing persistent data symlink: {destination}")
         if source.is_symlink():
-            if source.resolve(strict=False) != destination.resolve(strict=False):
+            if (destination.is_symlink()
+                    or source.resolve(strict=False) != destination.resolve(strict=False)):
                 raise SunshineCloudError(f"refusing unexpected application data symlink: {source}")
-        elif source.exists() and destination.exists():
-            _merge_existing_path(source, destination)
-        elif source.exists():
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(source), str(destination))
-        elif is_directory:
-            destination.mkdir(parents=True, exist_ok=True)
+            if destination.exists() and destination.is_dir():
+                _validate_persistent_tree_symlinks(destination, data)
+            elif is_directory and not destination.exists():
+                created_data_directories.append(destination)
+            continue
+        if source.is_dir():
+            _validate_persistent_tree_symlinks(
+                source, data, future_root=destination
+            )
+        elif destination.is_dir():
+            _validate_persistent_tree_symlinks(destination, data)
+        if source.exists() and destination.exists():
+            _plan_persistent_merge(
+                source,
+                destination,
+                application,
+                tracked_paths,
+                moves,
+                duplicates,
+                source_directories,
+            )
+        elif source.exists() or source.is_symlink():
+            moves.append((source, destination))
+        elif is_directory and not destination.exists():
+            created_data_directories.append(destination)
+        entries.append((source, destination, is_directory))
 
-        if not source.is_symlink():
-            source.symlink_to(destination, target_is_directory=is_directory)
-        if destination.exists():
-            os.chown(destination, account.pw_uid, account.pw_gid, follow_symlinks=False)
-            if destination.is_dir() and not destination.is_symlink():
-                os.chmod(destination, 0o750)
+    data_existed = data.exists()
+    data_metadata = data.stat() if data_existed else None
+    try:
+        data.mkdir(parents=True, exist_ok=True)
+        os.chown(data, account.pw_uid, account.pw_gid)
+        os.chmod(data, 0o750)
+    except OSError as exc:
+        rollback_error = None
+        if not data_existed:
+            try:
+                data.rmdir()
+            except OSError as error:
+                rollback_error = error
+        elif data_metadata is not None:
+            try:
+                os.chown(data, data_metadata.st_uid, data_metadata.st_gid)
+                os.chmod(data, stat.S_IMODE(data_metadata.st_mode))
+            except OSError as error:
+                rollback_error = error
+        suffix = f"; could not restore prior data root metadata: {rollback_error}" if rollback_error else ""
+        raise SunshineCloudError(
+            f"could not prepare persistent data root {data}: {exc}{suffix}"
+        ) from exc
+
+    migrated: list[tuple[Path, Path, os.stat_result]] = []
+    removed_duplicates: list[tuple[Path, Path, os.stat_result]] = []
+    removed_source_directories: list[tuple[Path, os.stat_result]] = []
+    created_links: list[Path] = []
+    try:
+        for source, destination in moves:
+            source_metadata = source.lstat()
+            if source.is_dir() and not source.is_symlink():
+                destination.parent.mkdir(parents=True, exist_ok=True)
             else:
-                os.chmod(destination, 0o640)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(source), str(destination))
+            migrated.append((source, destination, source_metadata))
+        for source, destination in duplicates:
+            source_metadata = source.stat()
+            source.unlink()
+            removed_duplicates.append((source, destination, source_metadata))
+        source_directory_metadata = dict(source_directories)
+        for source_directory in sorted(
+            source_directory_metadata, key=lambda path: len(path.parts), reverse=True
+        ):
+            source_directory.rmdir()
+            removed_source_directories.append(
+                (source_directory, source_directory_metadata[source_directory])
+            )
+        for destination in created_data_directories:
+            destination.mkdir(parents=True, exist_ok=True)
+        for source, destination, is_directory in entries:
+            if not source.is_symlink():
+                source.symlink_to(destination, target_is_directory=is_directory)
+                created_links.append(source)
+            if destination.exists():
+                os.chown(destination, account.pw_uid, account.pw_gid, follow_symlinks=False)
+                if destination.is_dir() and not destination.is_symlink():
+                    os.chmod(destination, 0o750)
+                else:
+                    os.chmod(destination, 0o640)
+    except Exception as exc:
+        rollback_errors = []
+        for link in reversed(created_links):
+            try:
+                link.unlink(missing_ok=True)
+            except OSError as rollback_error:
+                rollback_errors.append(f"remove link {link}: {rollback_error}")
+        for source_directory, source_metadata in sorted(
+            removed_source_directories, key=lambda item: len(item[0].parts)
+        ):
+            try:
+                source_directory.mkdir(parents=True, exist_ok=True)
+                os.chown(source_directory, source_metadata.st_uid, source_metadata.st_gid)
+                os.chmod(source_directory, stat.S_IMODE(source_metadata.st_mode))
+            except OSError as rollback_error:
+                rollback_errors.append(f"restore directory {source_directory}: {rollback_error}")
+        for source, destination, source_metadata in reversed(removed_duplicates):
+            try:
+                source.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(destination, source)
+                os.chown(source, source_metadata.st_uid, source_metadata.st_gid)
+                os.chmod(source, stat.S_IMODE(source_metadata.st_mode))
+                os.utime(
+                    source,
+                    ns=(source_metadata.st_atime_ns, source_metadata.st_mtime_ns),
+                )
+            except OSError as rollback_error:
+                rollback_errors.append(f"restore duplicate {source} from {destination}: {rollback_error}")
+        for source, destination, source_metadata in reversed(migrated):
+            try:
+                if destination.exists() and not source.exists():
+                    shutil.move(str(destination), str(source))
+                    os.chown(source, source_metadata.st_uid, source_metadata.st_gid)
+                    os.chmod(source, stat.S_IMODE(source_metadata.st_mode))
+                    os.utime(
+                        source,
+                        ns=(source_metadata.st_atime_ns, source_metadata.st_mtime_ns),
+                    )
+            except OSError as rollback_error:
+                rollback_errors.append(f"restore {source} from {destination}: {rollback_error}")
+        for directory in reversed(created_data_directories):
+            try:
+                directory.rmdir()
+            except OSError:
+                pass
+        if data_metadata is not None and data.exists():
+            try:
+                os.chown(data, data_metadata.st_uid, data_metadata.st_gid)
+                os.chmod(data, stat.S_IMODE(data_metadata.st_mode))
+            except OSError as rollback_error:
+                rollback_errors.append(f"restore data root {data}: {rollback_error}")
+        elif not data_existed:
+            try:
+                data.rmdir()
+            except OSError:
+                pass
+        suffix = f"; migration rollback failed: {'; '.join(rollback_errors)}" if rollback_errors else ""
+        raise SunshineCloudError(f"persistent data migration failed: {exc}{suffix}") from exc
 
 
 def verify_application_permissions(application: Path, environment: Path, data: Path) -> None:

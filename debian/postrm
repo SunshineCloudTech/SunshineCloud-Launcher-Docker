@@ -5,6 +5,7 @@ case "$1" in
   purge)
     rm -f /etc/supervisor/conf.d/sunshinecloud-automatic1111.conf
     rm -f /etc/caddy/conf.d/sunshinecloud-automatic1111.caddy
+    rm -f /etc/sunshinecloud/caddy/automatic1111.credentials
     rm -f /etc/sudoers.d/sunshinecloud
     ;;
 esac

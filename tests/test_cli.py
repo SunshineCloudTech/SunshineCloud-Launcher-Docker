@@ -1,7 +1,13 @@
 import unittest
+import tempfile
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
+from sunshinecloud import cli
 from sunshinecloud.cli import application_lifecycle
+from sunshinecloud.manifest import load_manifest
 
 
 class CliTest(unittest.TestCase):
@@ -13,6 +19,28 @@ class CliTest(unittest.TestCase):
     def test_list_outputs_manifest(self):
         with patch("sys.stdout") as stdout:
             self.assertEqual(application_lifecycle(["list"]), 0)
+
+    def test_internal_runner_accepts_manifest_command_without_second_file_argument(self):
+        with tempfile.TemporaryDirectory() as directory:
+            application = Path(directory)
+            manifest = replace(
+                load_manifest("automatic1111"),
+                application_path=str(application),
+                launch_command=("/usr/bin/env",),
+                launch_environment=(("SUNSHINECLOUD_TEST", "enabled"),),
+            )
+            with patch.object(cli, "adapter_for", return_value=SimpleNamespace(manifest=manifest)), \
+                    patch("sys.argv", ["sunshinecloud-internal-run", "automatic1111"]), \
+                    patch("sunshinecloud.cli.os.geteuid", return_value=1000), \
+                    patch("sunshinecloud.cli.pwd.getpwuid", return_value=SimpleNamespace(pw_name=manifest.user)), \
+                    patch("sunshinecloud.cli.os.chdir") as chdir, \
+                    patch("sunshinecloud.cli.os.execvpe", side_effect=OSError("exec sentinel")) as execute:
+                self.assertEqual(cli.internal_run_entry(), 1)
+            chdir.assert_called_once_with(application)
+            command, args, environment = execute.call_args.args
+            self.assertEqual(command, "/usr/bin/env")
+            self.assertEqual(args, ["/usr/bin/env"])
+            self.assertEqual(environment["SUNSHINECLOUD_TEST"], "enabled")
 
 
 if __name__ == "__main__":

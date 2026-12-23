@@ -1,14 +1,18 @@
 import json
+import os
 import tempfile
 import unittest
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from sunshinecloud.adapters.automatic1111 import Automatic1111Adapter
+from sunshinecloud.adapters.automatic1111 import _application_source
 from sunshinecloud.errors import SunshineCloudError
 from sunshinecloud.manifest import load_manifest
+from sunshinecloud.services import caddy, supervisor
 
 
 class AdapterLifecycleTest(unittest.TestCase):
@@ -83,16 +87,343 @@ class AdapterLifecycleTest(unittest.TestCase):
 
             with patch("sunshinecloud.adapters.automatic1111.STATE_DIR", state_dir), \
                     patch.object(adapter, "validate"), \
+                    patch.object(adapter, "_installation_report", return_value={"state": "stopped", "issues": []}), \
+                    patch.object(adapter, "_installation_record", return_value={"commit": "old", "backend": "cpu"}), \
+                    patch.object(adapter, "_verify_restored_state", return_value=[]), \
                     patch("sunshinecloud.adapters.automatic1111.ensure_core_tools"), \
                     patch("sunshinecloud.adapters.automatic1111._installation_lock", source_context), \
                     patch("sunshinecloud.adapters.automatic1111._application_source", source_context), \
                     patch("sunshinecloud.adapters.automatic1111._install_pinned_repositories"), \
+                    patch("sunshinecloud.adapters.automatic1111._tracked_repository_paths", return_value=frozenset()), \
                     patch("sunshinecloud.adapters.automatic1111.prepare_user_data"), \
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.config_snapshot", return_value={}), \
+                    patch("sunshinecloud.adapters.automatic1111.caddy.config_snapshot", return_value={}), \
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.control", return_value="STOPPED"), \
+                    patch("sunshinecloud.adapters.automatic1111.os.chown"), \
                     patch("sunshinecloud.adapters.automatic1111.create_environment", failing_environment):
                 with self.assertRaisesRegex(SunshineCloudError, "simulated"):
                     adapter.install("cpu", force=True)
 
             self.assertEqual(json.loads(state_path.read_text()), json.loads(previous))
+
+    @contextmanager
+    def _source(self, app, events):
+        try:
+            yield app
+        except Exception:
+            events.append("source-rollback")
+            raise
+
+    @contextmanager
+    def _environment(self, events):
+        try:
+            yield SimpleNamespace(
+                python_version="3.10.6",
+                packages=("torch==2.7.1",),
+                conda_packages=({"name": "python", "version": "3.10.6"},),
+            )
+        except Exception:
+            events.append("environment-rollback")
+            raise
+
+    def _install_patches(self, stack, adapter, root, events, report_state="not-installed"):
+        app = root / "app"
+        app.mkdir(parents=True, exist_ok=True)
+        state_dir = root / "state"
+        state_dir.mkdir(exist_ok=True)
+        stack.enter_context(patch("sunshinecloud.adapters.automatic1111.STATE_DIR", state_dir))
+        stack.enter_context(patch.object(adapter, "validate"))
+        stack.enter_context(patch.object(
+            adapter, "_installation_report",
+            return_value={"state": report_state, "issues": []},
+        ))
+        previous = {"commit": "old", "backend": "cpu"} if report_state != "not-installed" else None
+        stack.enter_context(patch.object(adapter, "_installation_record", return_value=previous))
+        stack.enter_context(patch.object(adapter, "_verify_restored_state", return_value=[]))
+        stack.enter_context(patch(
+            "sunshinecloud.adapters.automatic1111._installation_lock",
+            lambda *_args: self._source(app, events),
+        ))
+        stack.enter_context(patch(
+            "sunshinecloud.adapters.automatic1111._application_source",
+            lambda *_args: self._source(app, events),
+        ))
+        stack.enter_context(patch("sunshinecloud.adapters.automatic1111._install_pinned_repositories"))
+        stack.enter_context(patch(
+            "sunshinecloud.adapters.automatic1111._tracked_repository_paths",
+            return_value=frozenset(),
+        ))
+        stack.enter_context(patch("sunshinecloud.adapters.automatic1111.prepare_user_data"))
+        stack.enter_context(patch("sunshinecloud.adapters.automatic1111.install_python_requirements"))
+        stack.enter_context(patch("sunshinecloud.adapters.automatic1111.install_python_packages"))
+        stack.enter_context(patch("sunshinecloud.adapters.automatic1111.install_pytorch"))
+        stack.enter_context(patch("sunshinecloud.adapters.automatic1111.ensure_core_tools"))
+        stack.enter_context(patch("sunshinecloud.adapters.automatic1111.secure_tree"))
+        stack.enter_context(patch("sunshinecloud.adapters.automatic1111.verify_application_permissions"))
+        stack.enter_context(patch("sunshinecloud.adapters.automatic1111.os.chown"))
+        stack.enter_context(patch(
+            "sunshinecloud.adapters.automatic1111.grp.getgrnam",
+            return_value=SimpleNamespace(gr_gid=os.getgid()),
+        ))
+        stack.enter_context(patch(
+            "sunshinecloud.adapters.automatic1111.create_environment",
+            lambda *_args, **_kwargs: self._environment(events),
+        ))
+        stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.config_snapshot", return_value={}))
+        stack.enter_context(patch("sunshinecloud.adapters.automatic1111.caddy.config_snapshot", return_value={}))
+        stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.control", return_value="STOPPED"))
+        stack.enter_context(patch.object(adapter, "start"))
+        stack.enter_context(patch.object(adapter, "stop"))
+
+    def test_supervisor_update_then_caddy_failure_restores_both_and_allows_source_env_rollback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            events = []
+            adapter = Automatic1111Adapter(self._manifest(root))
+            with ExitStack() as stack:
+                self._install_patches(stack, adapter, root, events)
+                supervisor_path = (
+                    supervisor.CONFIG_DIR
+                    / f"{adapter.manifest.supervisor_program}.conf"
+                )
+                caddy_path = (
+                    caddy.CONFIG_DIR
+                    / f"sunshinecloud-{adapter.manifest.id}.caddy"
+                )
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.supervisor.config_snapshot",
+                    return_value={supervisor_path: None},
+                ))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.caddy.config_snapshot",
+                    return_value={
+                        caddy.CADDYFILE: (b"old Caddyfile", 0o644),
+                        caddy_path: None,
+                        caddy.CREDENTIAL_DIR
+                        / f"{adapter.manifest.id}.credentials": None,
+                    },
+                ))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.supervisor.generate_config",
+                    side_effect=lambda _manifest: events.append("supervisor-updated"),
+                ))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.caddy.generate_config",
+                    side_effect=SunshineCloudError("injected Caddy activation failure"),
+                ))
+                supervisor_restore = stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.supervisor.restore_config",
+                    side_effect=lambda *_args: events.append("supervisor-restored"),
+                ))
+                caddy_restore = stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.caddy.restore_config",
+                    side_effect=lambda *_args: events.append("caddy-restored"),
+                ))
+                stack.enter_context(patch.object(adapter, "wait_for_healthcheck", return_value=True))
+                with self.assertRaisesRegex(SunshineCloudError, "injected Caddy"):
+                    adapter.install("cpu")
+            supervisor_restore.assert_called_once()
+            caddy_restore.assert_called_once()
+            self.assertIsNone(supervisor_restore.call_args.args[1][supervisor_path])
+            self.assertIsNone(caddy_restore.call_args.args[1][caddy_path])
+            self.assertIn("supervisor-restored", events)
+            self.assertIn("caddy-restored", events)
+            self.assertIn("environment-rollback", events)
+            self.assertIn("source-rollback", events)
+
+    def test_caddy_activation_then_failed_health_check_rolls_back_all_components(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            events = []
+            adapter = Automatic1111Adapter(self._manifest(root))
+            with ExitStack() as stack:
+                self._install_patches(stack, adapter, root, events)
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.caddy.generate_config"))
+                supervisor_restore = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.restore_config"))
+                caddy_restore = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.caddy.restore_config"))
+                stack.enter_context(patch.object(adapter, "wait_for_healthcheck", return_value=False))
+                with self.assertRaisesRegex(SunshineCloudError, "health check failed"):
+                    adapter.install("cpu")
+            supervisor_restore.assert_called_once()
+            caddy_restore.assert_called_once()
+            self.assertIn("environment-rollback", events)
+            self.assertIn("source-rollback", events)
+
+    def test_service_rollback_error_names_the_component_and_reason(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            adapter = Automatic1111Adapter(self._manifest(root))
+            with ExitStack() as stack:
+                self._install_patches(stack, adapter, root, [])
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.caddy.generate_config",
+                    side_effect=SunshineCloudError("new proxy rejected"),
+                ))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.restore_config"))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.caddy.restore_config",
+                    side_effect=SunshineCloudError("old proxy also rejected"),
+                ))
+                stack.enter_context(patch.object(adapter, "wait_for_healthcheck", return_value=True))
+                with self.assertRaisesRegex(
+                    SunshineCloudError, "Caddy: old proxy also rejected"
+                ):
+                    adapter.install("cpu")
+
+    def test_install_running_application_is_idempotent_without_source_replacement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            adapter = Automatic1111Adapter(self._manifest(root))
+            with patch.object(adapter, "validate"), \
+                    patch.object(adapter, "_installation_report", return_value={"state": "running", "issues": []}), \
+                    patch.object(adapter, "_installation_record", return_value={
+                        "commit": adapter.manifest.commit, "backend": "cpu"
+                    }), \
+                    patch("sunshinecloud.adapters.automatic1111._installation_lock"), \
+                    patch("sunshinecloud.adapters.automatic1111._application_source") as source:
+                adapter.install("cpu")
+            source.assert_not_called()
+
+    def test_install_running_application_requires_upgrade_before_replacement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            adapter = Automatic1111Adapter(self._manifest(root))
+            with patch.object(adapter, "validate"), \
+                    patch.object(adapter, "_installation_report", return_value={"state": "running", "issues": []}), \
+                    patch.object(adapter, "_installation_record", return_value={
+                        "commit": "old", "backend": "cpu"
+                    }), \
+                    patch("sunshinecloud.adapters.automatic1111._installation_lock"):
+                with self.assertRaisesRegex(SunshineCloudError, "use sunshinecloud-admin upgrade"):
+                    adapter.install("cpu")
+
+    def test_upgrade_uses_transactional_install_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            adapter = Automatic1111Adapter(self._manifest(Path(directory)))
+            with patch.object(adapter, "_installation_report", return_value={"state": "running", "issues": []}), \
+                    patch.object(adapter, "install") as install:
+                adapter.upgrade("cpu")
+            install.assert_called_once_with("cpu", force=True)
+
+    def test_running_upgrade_failure_restarts_the_previous_service(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            events = []
+            adapter = Automatic1111Adapter(self._manifest(root))
+            with ExitStack() as stack:
+                self._install_patches(stack, adapter, root, events, report_state="running")
+                state_dir = root / "state"
+                (state_dir / "automatic1111.json").write_text(
+                    json.dumps({
+                        "application": "automatic1111",
+                        "commit": "old",
+                        "backend": "cpu",
+                        "service_state": "running",
+                    }),
+                    encoding="utf-8",
+                )
+                control = stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.supervisor.control",
+                    side_effect=["RUNNING", "STOPPED", "RUNNING"],
+                ))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.create_environment",
+                    side_effect=SunshineCloudError("injected upgrade environment failure"),
+                ))
+                stack.enter_context(patch.object(
+                    adapter, "wait_for_healthcheck", return_value=True
+                ))
+                with self.assertRaisesRegex(SunshineCloudError, "upgrade environment failure"):
+                    adapter.install("cpu", force=True)
+            self.assertEqual(control.call_args_list[-1].args[1], "start")
+
+    def test_install_record_without_environment_is_reported_incomplete(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            adapter = Automatic1111Adapter(self._manifest(root))
+            state_dir = root / "state"
+            state_dir.mkdir()
+            (state_dir / "automatic1111.json").write_text(
+                json.dumps({"application": "automatic1111"}), encoding="utf-8"
+            )
+            with patch("sunshinecloud.adapters.automatic1111.STATE_DIR", state_dir), \
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.CONFIG_DIR", root / "supervisor"), \
+                    patch("sunshinecloud.adapters.automatic1111.caddy.CONFIG_DIR", root / "caddy"):
+                report = adapter.installation_report()
+            self.assertEqual(report["state"], "incomplete")
+            self.assertTrue(any("environment or interpreter is missing" in issue for issue in report["issues"]))
+
+    def test_failed_source_staging_rolls_back_without_creating_services(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            adapter = Automatic1111Adapter(self._manifest(root))
+            events = []
+            with ExitStack() as stack:
+                self._install_patches(stack, adapter, root, events)
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111._application_source",
+                    side_effect=SunshineCloudError("injected source switch failure"),
+                ))
+                supervisor_generate = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
+                with self.assertRaisesRegex(SunshineCloudError, "source switch failure"):
+                    adapter.install("cpu")
+            supervisor_generate.assert_not_called()
+
+    def test_environment_switch_failure_does_not_leave_service_configuration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            adapter = Automatic1111Adapter(self._manifest(root))
+            events = []
+            with ExitStack() as stack:
+                self._install_patches(stack, adapter, root, events)
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.create_environment",
+                    side_effect=SunshineCloudError("injected environment switch failure"),
+                ))
+                supervisor_generate = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
+                with self.assertRaisesRegex(SunshineCloudError, "environment switch failure"):
+                    adapter.install("cpu")
+            supervisor_generate.assert_not_called()
+
+    def test_source_switch_failure_restores_previous_checkout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = self._manifest(root)
+            application = Path(manifest.application_path)
+            application.mkdir(parents=True)
+            (application / ".git").mkdir()
+            marker = application / "upstream-marker"
+            marker.write_text("old source", encoding="utf-8")
+            events = []
+
+            def clone(_repository, _commit, target):
+                target.mkdir()
+                (target / ".git").mkdir()
+                (target / "upstream-marker").write_text("new source", encoding="utf-8")
+
+            with patch(
+                "sunshinecloud.adapters.automatic1111._assert_repository_has_no_local_files"
+            ), patch(
+                "sunshinecloud.adapters.automatic1111._tracked_repository_paths",
+                return_value=frozenset(),
+            ), patch(
+                "sunshinecloud.adapters.automatic1111.prepare_user_data"
+            ), patch(
+                "sunshinecloud.adapters.automatic1111._clone_at_commit", side_effect=clone
+            ):
+                with self.assertRaisesRegex(RuntimeError, "injected post-switch failure"):
+                    with _application_source(manifest) as staged:
+                        self.assertEqual(
+                            (staged / "upstream-marker").read_text(encoding="utf-8"),
+                            "new source",
+                        )
+                        raise RuntimeError("injected post-switch failure")
+            self.assertEqual(marker.read_text(encoding="utf-8"), "old source")
+            self.assertEqual(
+                list(application.parent.glob(".automatic1111.backup-*")), []
+            )
 
 
 if __name__ == "__main__":

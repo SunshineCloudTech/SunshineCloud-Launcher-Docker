@@ -1,7 +1,9 @@
 import copy
 import json
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from sunshinecloud.manifest import Manifest, load_manifest, list_manifests
 
@@ -67,6 +69,68 @@ class ManifestTest(unittest.TestCase):
         document["paths"]["data"] = "/var/lib/sunshinecloud/automatic1111/../other"
         with self.assertRaisesRegex(ValueError, "normalized absolute"):
             Manifest.from_dict(document)
+
+    def test_external_manifest_overrides_package_manifest_for_load_and_list(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            packaged = root / "package"
+            external = root / "etc"
+            packaged.mkdir()
+            external.mkdir()
+            (packaged / "automatic1111.json").write_text(
+                json.dumps(self.document), encoding="utf-8"
+            )
+            override = copy.deepcopy(self.document)
+            override["name"] = "External A1111"
+            (external / "automatic1111.json").write_text(
+                json.dumps(override), encoding="utf-8"
+            )
+            with patch("sunshinecloud.manifest.PACKAGE_MANIFEST_DIR", packaged), \
+                    patch("sunshinecloud.manifest.SYSTEM_MANIFEST_DIR", external):
+                self.assertEqual(load_manifest("automatic1111").name, "External A1111")
+                self.assertEqual(list_manifests()[0].name, "External A1111")
+
+    def test_invalid_external_manifest_fails_instead_of_falling_back(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            packaged = root / "package"
+            external = root / "etc"
+            packaged.mkdir()
+            external.mkdir()
+            (packaged / "automatic1111.json").write_text(
+                json.dumps(self.document), encoding="utf-8"
+            )
+            (external / "automatic1111.json").write_text("{invalid", encoding="utf-8")
+            with patch("sunshinecloud.manifest.PACKAGE_MANIFEST_DIR", packaged), \
+                    patch("sunshinecloud.manifest.SYSTEM_MANIFEST_DIR", external):
+                with self.assertRaisesRegex(ValueError, "invalid manifest"):
+                    load_manifest("automatic1111")
+                with self.assertRaisesRegex(ValueError, "invalid manifest"):
+                    list_manifests()
+
+    def test_manifest_listing_discovers_distinct_external_application(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            packaged = root / "package"
+            external = root / "etc"
+            packaged.mkdir()
+            external.mkdir()
+            (packaged / "automatic1111.json").write_text(
+                json.dumps(self.document), encoding="utf-8"
+            )
+            other = copy.deepcopy(self.document)
+            other["id"] = "example_app"
+            other["paths"]["application"] = "/apps/example_app"
+            other["paths"]["environment"] = "/opt/sunshinecloud/runtimes/environments/example_app"
+            other["paths"]["data"] = "/var/lib/sunshinecloud/example_app"
+            other["name"] = "Example app"
+            (external / "example_app.json").write_text(json.dumps(other), encoding="utf-8")
+            with patch("sunshinecloud.manifest.PACKAGE_MANIFEST_DIR", packaged), \
+                    patch("sunshinecloud.manifest.SYSTEM_MANIFEST_DIR", external):
+                self.assertEqual(
+                    [item.id for item in list_manifests()],
+                    ["automatic1111", "example_app"],
+                )
 
 
 if __name__ == "__main__":

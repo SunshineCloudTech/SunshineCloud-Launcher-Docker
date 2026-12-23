@@ -6,19 +6,30 @@ from typing import Callable
 from ..errors import SunshineCloudError
 
 
+FileSnapshot = dict[Path, tuple[bytes, int] | None]
+
+
+def capture_files(paths: list[Path]) -> FileSnapshot:
+    snapshot: FileSnapshot = {}
+    for item in paths:
+        path = Path(item)
+        if path.is_symlink():
+            raise SunshineCloudError(f"refusing to snapshot configuration symlink: {path}")
+        snapshot[path] = (path.read_bytes(), path.stat().st_mode & 0o777) if path.exists() else None
+    return snapshot
+
+
 def apply_files(
     changes: dict[Path, bytes | None],
     validate: Callable[[], None],
     activate: Callable[[], None],
+    modes: dict[Path, int] | None = None,
 ) -> None:
-    original: dict[Path, tuple[bytes, int] | None] = {}
+    original = capture_files(list(changes))
     try:
         for path, contents in changes.items():
             path = Path(path)
             path.parent.mkdir(parents=True, exist_ok=True)
-            if path.is_symlink():
-                raise SunshineCloudError(f"refusing to replace service configuration symlink: {path}")
-            original[path] = (path.read_bytes(), path.stat().st_mode & 0o777) if path.exists() else None
             if contents is None:
                 path.unlink(missing_ok=True)
                 continue
@@ -31,7 +42,7 @@ def apply_files(
                     stream.write(contents)
                     stream.flush()
                     os.fsync(stream.fileno())
-                os.chmod(temporary, 0o644)
+                os.chmod(temporary, (modes or {}).get(path, 0o644))
                 os.replace(temporary, path)
             finally:
                 temporary.unlink(missing_ok=True)
@@ -69,3 +80,20 @@ def apply_files(
         if rollback_errors:
             suffix = "; rollback errors: " + "; ".join(rollback_errors)
         raise SunshineCloudError(f"service configuration update failed: {exc}{suffix}") from exc
+
+
+def restore_files(
+    snapshot: FileSnapshot,
+    validate: Callable[[], None],
+    activate: Callable[[], None],
+) -> None:
+    changes = {
+        path: previous[0] if previous is not None else None
+        for path, previous in snapshot.items()
+    }
+    modes = {
+        path: previous[1]
+        for path, previous in snapshot.items()
+        if previous is not None
+    }
+    apply_files(changes, validate, activate, modes)

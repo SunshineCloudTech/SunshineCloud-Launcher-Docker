@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ..errors import SunshineCloudError
 from ..manifest import Manifest
-from .config_transaction import apply_files
+from .config_transaction import FileSnapshot, apply_files, capture_files, restore_files
 
 
 CONFIG_DIR = Path("/etc/supervisor/conf.d")
@@ -84,6 +84,14 @@ def generate_config(manifest: Manifest) -> Path:
         reload_supervisor,
     )
     return path
+
+
+def config_snapshot(manifest: Manifest) -> FileSnapshot:
+    return capture_files([CONFIG_DIR / f"{manifest.supervisor_program}.conf"])
+
+
+def restore_config(manifest: Manifest, snapshot: FileSnapshot) -> None:
+    restore_files(snapshot, validate_config, reload_supervisor)
 
 
 def remove_config(manifest: Manifest) -> None:
