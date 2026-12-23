@@ -82,7 +82,7 @@ jobs:
       - name: Install Debian package and verify bundled runtime tools
         run: |
           apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends sudo supervisor
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends adduser sudo supervisor
           package="$(find . -maxdepth 1 -type f -name 'sunshinecloud-core_*_amd64.deb' -print -quit)"
           test -n "$package"
           dpkg -i "$package"
