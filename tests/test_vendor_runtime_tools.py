@@ -27,9 +27,10 @@ class VendorRuntimeToolsTest(unittest.TestCase):
         self.assertIn("override_dh_auto_build:", rules)
         self.assertIn("python3 tools/vendor_runtime_tools.py", rules)
         self.assertIn("dh_auto_build", rules)
+        commands = [line.strip() for line in rules.splitlines() if line.startswith("\t")]
         self.assertLess(
-            rules.index("python3 tools/vendor_runtime_tools.py"),
-            rules.index("dh_auto_build"),
+            commands.index("python3 tools/vendor_runtime_tools.py"),
+            commands.index("dh_auto_build"),
         )
         self.assertIn("dh_strip -Xmicromamba -Xruntime-tools/uv", rules)
 
