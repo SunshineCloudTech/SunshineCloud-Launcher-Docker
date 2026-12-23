@@ -213,6 +213,36 @@ def _application_source(manifest: Manifest) -> Iterator[Path]:
             shutil.rmtree(staging, ignore_errors=True)
 
 
+def _has_checkpoint(manifest: Manifest) -> bool:
+    """Check whether a user-provided Stable Diffusion checkpoint is available."""
+    candidates = [
+        Path(manifest.data_path) / "models" / "Stable-diffusion",
+        Path(manifest.application_path) / "models" / "Stable-diffusion",
+    ]
+    root_checkpoint = Path(manifest.application_path) / "model.ckpt"
+    if root_checkpoint.is_file():
+        return True
+    for directory in candidates:
+        if directory.is_dir() and any(
+            item.is_file() and item.suffix.lower() in {".safetensors", ".ckpt"}
+            for item in directory.iterdir()
+        ):
+            return True
+    return False
+
+
+def _require_checkpoint(manifest: Manifest) -> None:
+    if _has_checkpoint(manifest):
+        return
+    expected = Path(manifest.data_path) / "models" / "Stable-diffusion"
+    raise SunshineCloudError(
+        "AUTOMATIC1111 has no Stable Diffusion checkpoint and cannot start. "
+        f"Place a trusted .safetensors or .ckpt model in {expected}. "
+        "The application and Python environment may be installed successfully; "
+        "model files are user-provided and are not downloaded by SunshineCloud."
+    )
+
+
 def _patch_torch_load_compatibility(application: Path) -> None:
     """Keep A1111's restricted checkpoint validation compatible with PyTorch 2.6+."""
     safe_module = application / "modules" / "safe.py"
@@ -672,6 +702,7 @@ class Automatic1111Adapter(ApplicationAdapter):
                                 "application_path": str(app_path),
                                 "environment_path": str(environment),
                                 "data_path": str(data_path),
+                                "model_state": "ready" if _has_checkpoint(self.manifest) else "missing",
                                 "healthcheck": {
                                     "type": self.manifest.healthcheck_type,
                                     "path": self.manifest.healthcheck_path,
@@ -679,15 +710,23 @@ class Automatic1111Adapter(ApplicationAdapter):
                             })
                             os.chown(state_path, 0, grp.getgrnam("micromamba").gr_gid)
                             os.chmod(state_path, 0o640)
-                            self.start()
-                            if not self.wait_for_healthcheck():
-                                raise SunshineCloudError(
-                                    f"{self.manifest.id} health check failed after activation"
-                                )
-                            if not was_running:
-                                self.stop()
-                                self._set_service_state(
-                                    previous_service_state if force else "installed"
+                            if _has_checkpoint(self.manifest):
+                                self.start()
+                                if not self.wait_for_healthcheck():
+                                    raise SunshineCloudError(
+                                        f"{self.manifest.id} health check failed after activation"
+                                    )
+                                if not was_running:
+                                    self.stop()
+                                    self._set_service_state(
+                                        previous_service_state if force else "installed"
+                                    )
+                            else:
+                                self._set_service_state("installed")
+                                print(
+                                    "AUTOMATIC1111 is installed, but no checkpoint was found; "
+                                    "the service remains stopped. Add a .safetensors or .ckpt "
+                                    "model and run sunshinecloud-start automatic1111."
                                 )
                         except Exception as activation_error:
                             service_rollback_attempted = True
@@ -826,6 +865,7 @@ class Automatic1111Adapter(ApplicationAdapter):
             raise NotInstalledError(
                 f"{self.manifest.id} is not installed; run sunshinecloud-admin install {self.manifest.id}"
             )
+        _require_checkpoint(self.manifest)
         supervisor.control(
             self.manifest.supervisor_program, "start", self.manifest.id
         )
@@ -842,6 +882,7 @@ class Automatic1111Adapter(ApplicationAdapter):
     def restart(self) -> None:
         if not self._installed():
             raise NotInstalledError(f"{self.manifest.id} is not installed")
+        _require_checkpoint(self.manifest)
         current = supervisor.control(
             self.manifest.supervisor_program, "status", self.manifest.id
         )
