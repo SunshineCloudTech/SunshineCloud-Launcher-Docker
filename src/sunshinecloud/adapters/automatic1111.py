@@ -955,6 +955,7 @@ class Automatic1111Adapter(ApplicationAdapter):
         if record is None:
             return
         record["service_state"] = state
+        record["model_state"] = "ready" if _has_checkpoint(self.manifest) else "missing"
         record_install(self._state_path(), record)
         os.chown(
             self._state_path(), 0, grp.getgrnam("micromamba").gr_gid
