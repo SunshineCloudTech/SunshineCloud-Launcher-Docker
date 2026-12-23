@@ -169,31 +169,48 @@ def main() -> int:
     if platform.system() != "Linux" or platform.machine().lower() not in ("x86_64", "amd64"):
         fail("this package currently supports only Linux amd64")
     lock = read_lock()
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    if OUTPUT_DIR.is_symlink() or not OUTPUT_DIR.is_dir():
+    if OUTPUT_DIR.is_symlink() or (OUTPUT_DIR.exists() and not OUTPUT_DIR.is_dir()):
         fail(f"refusing unsafe staging path: {OUTPUT_DIR}")
 
-    staged = {
-        "micromamba": stage_micromamba(lock["tools"]["micromamba"], OUTPUT_DIR),
-        "uv": stage_uv(lock["tools"]["uv"], OUTPUT_DIR),
-    }
-    manifest = {
-        "schema_version": 1,
-        "architecture": "amd64",
-        "tools": staged,
-    }
-    temporary_manifest = OUTPUT_DIR / ".manifest.json.tmp"
-    temporary_manifest.write_text(
-        json.dumps(manifest, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
-    temporary_manifest.chmod(0o644)
-    os.replace(temporary_manifest, OUTPUT_DIR / "manifest.json")
+    temporary_root = Path(tempfile.mkdtemp(prefix=".vendor-runtime-tools-staging-", dir=ROOT))
+    backup_dir = ROOT / f".vendor-runtime-tools-backup-{os.getpid()}"
+    try:
+        staged = {
+            "micromamba": stage_micromamba(lock["tools"]["micromamba"], temporary_root),
+            "uv": stage_uv(lock["tools"]["uv"], temporary_root),
+        }
+        manifest = {
+            "schema_version": 1,
+            "architecture": "amd64",
+            "tools": staged,
+        }
+        manifest_path = temporary_root / "manifest.json"
+        manifest_path.write_text(
+            json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+        manifest_path.chmod(0o644)
 
-    print(f"Staged pinned micromamba {staged['micromamba']['version']}")
-    print(f"Staged pinned uv {staged['uv']['version']}")
-    print(f"Package payload directory: {OUTPUT_DIR}")
-    return 0
+        if backup_dir.exists():
+            fail(f"refusing stale staging backup: {backup_dir}")
+        if OUTPUT_DIR.exists():
+            os.replace(OUTPUT_DIR, backup_dir)
+        try:
+            os.replace(temporary_root, OUTPUT_DIR)
+        except Exception:
+            if backup_dir.exists():
+                os.replace(backup_dir, OUTPUT_DIR)
+            raise
+        if backup_dir.exists():
+            shutil.rmtree(backup_dir)
+
+        print(f"Staged pinned micromamba {staged['micromamba']['version']}")
+        print(f"Staged pinned uv {staged['uv']['version']}")
+        print(f"Package payload directory: {OUTPUT_DIR}")
+        return 0
+    finally:
+        if temporary_root.exists():
+            shutil.rmtree(temporary_root, ignore_errors=True)
 
 
 if __name__ == "__main__":
