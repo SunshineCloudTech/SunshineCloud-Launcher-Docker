@@ -1,4 +1,3 @@
-import json
 import re
 import unittest
 from pathlib import Path
@@ -22,7 +21,7 @@ class OfficialInstallerScriptsTest(unittest.TestCase):
         self.assertIn("set -Eeuo pipefail", self.debian)
 
     def test_installer_requires_supported_checkout_and_amd64(self):
-        self.assertIn('[[ "$(dpkg --print-architecture)" == "amd64" ]]', self.common)
+        self.assertIn('if [[ "$(dpkg --print-architecture)" != "amd64" ]]', self.common)
         self.assertIn('debian/control', self.common)
         self.assertIn('debian/runtime-tools.lock.json', self.common)
         self.assertIn('tools/vendor_runtime_tools.py', self.common)
