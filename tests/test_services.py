@@ -54,6 +54,37 @@ class SupervisorTest(unittest.TestCase):
     def _result(command, returncode=0, stdout="", stderr=""):
         return subprocess.CompletedProcess(command, returncode, stdout, stderr)
 
+    def test_explicit_stopped_status_exit_three_is_accepted(self):
+        command = [supervisor.SUPERVISORCTL, "status", "sunshinecloud-automatic1111"]
+        result = self._result(
+            command,
+            3,
+            stdout="sunshinecloud-automatic1111 STOPPED Not started\\n",
+        )
+        with patch("sunshinecloud.services.supervisor._run", return_value=result):
+            output = supervisor._execute(
+                command, stopped_program="sunshinecloud-automatic1111"
+            )
+        self.assertIn("STOPPED", output)
+
+    def test_stopped_status_does_not_mask_missing_program_or_rpc_errors(self):
+        command = [supervisor.SUPERVISORCTL, "status", "sunshinecloud-automatic1111"]
+        invalid_results = (
+            self._result(command, 3, stderr="ERROR (no such process)"),
+            self._result(command, 3, stdout="unrelated-program STOPPED Not started\\n"),
+            self._result(command, 3, stdout="sunshinecloud-automatic1111 STOPPED\\n",
+                         stderr="permission denied"),
+            self._result(command, 1, stdout="sunshinecloud-automatic1111 STOPPED\\n"),
+            self._result(command, 3, stdout=""),
+        )
+        for result in invalid_results:
+            with self.subTest(result=result):
+                with patch("sunshinecloud.services.supervisor._run", return_value=result):
+                    with self.assertRaises(SunshineCloudError):
+                        supervisor._execute(
+                            command, stopped_program="sunshinecloud-automatic1111"
+                        )
+
     def test_config_has_non_root_user_and_process_group_cleanup(self):
         manifest = load_manifest("automatic1111")
         rendered = supervisor.render_config(manifest)
