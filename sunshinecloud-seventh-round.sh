@@ -134,6 +134,21 @@ ACTUAL_COMMIT="$(git -C "$SOURCE_DIR" rev-parse HEAD)"
 [[ -z "$(git -C "$SOURCE_DIR" status --porcelain)" ]] || die "源码工作区不干净"
 log "固定 Commit：$ACTUAL_COMMIT"
 
+TARGET_MANIFEST="$SOURCE_DIR/src/sunshinecloud/manifests/automatic1111.json"
+python3 - "$TARGET_MANIFEST" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as manifest_file:
+    manifest = json.load(manifest_file)
+if "--no-download-sd-model" not in manifest["launch"]["command"]:
+    raise SystemExit(
+        "refusing deployment: pinned AUTOMATIC1111 manifest may download a model at startup"
+    )
+PY
+grep -Fq '("config_states", True)' "$SOURCE_DIR/src/sunshinecloud/permissions.py" ||
+  die "固定 Commit 未将 A1111 config_states 放入持久化数据目录；服务启动会因权限失败"
+
 phase "4/14 检查 Debian 构建依赖"
 (
   cd "$SOURCE_DIR"

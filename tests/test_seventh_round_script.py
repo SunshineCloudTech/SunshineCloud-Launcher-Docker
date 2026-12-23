@@ -32,6 +32,8 @@ class SeventhRoundScriptTest(unittest.TestCase):
             'git -C "$SOURCE_DIR" checkout --detach "$TARGET_COMMIT"',
             self.script,
         )
+        self.assertIn('"--no-download-sd-model"', self.script)
+        self.assertIn('("config_states", True)', self.script)
 
     def test_package_build_is_detected_and_removed_before_local_install(self):
         self.assertIn("build-essential", self.script)
