@@ -22,7 +22,7 @@ class ManifestTest(unittest.TestCase):
         self.document = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
 
     def test_automatic1111_manifest_is_registered_with_fixed_commit(self):
-        manifest = load_manifest("automatic1111")
+        manifest = Manifest.from_dict(self.document)
         self.assertEqual(manifest.version, "1.10.1")
         self.assertEqual(
             manifest.commit,
@@ -56,6 +56,15 @@ class ManifestTest(unittest.TestCase):
         self.assertNotIn("Stability-AI/stablediffusion.git", json.dumps(self.document))
         clip = manifest.python_packages[0]
         self.assertEqual(clip["build_constraints"], ["setuptools==80.9.0"])
+
+    def test_package_manifest_loader_preserves_clip_build_constraints(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("sunshinecloud.manifest.SYSTEM_MANIFEST_DIR", Path(directory)):
+                manifest = load_manifest("automatic1111")
+        self.assertEqual(
+            manifest.python_packages[0]["build_constraints"],
+            ["setuptools==80.9.0"],
+        )
 
     def test_manifest_list_is_deterministic(self):
         manifests = list_manifests()

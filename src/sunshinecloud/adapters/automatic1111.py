@@ -856,7 +856,7 @@ class Automatic1111Adapter(ApplicationAdapter):
         if environment.exists():
             shutil.rmtree(environment)
         self._state_path().unlink(missing_ok=True)
-        credential = Path("/etc/sunshinecloud/caddy") / f"{self.manifest.id}.credentials"
+        credential = caddy.CREDENTIAL_DIR / f"{self.manifest.id}.credentials"
         credential.unlink(missing_ok=True)
         data_path = Path(self.manifest.data_path)
         if purge_data and data_path.exists():

@@ -17,6 +17,18 @@ from sunshinecloud.permissions import (
 
 
 class PermissionTest(unittest.TestCase):
+    @staticmethod
+    def _production_stat_as(root: Path, uid: int):
+        original_stat = Path.stat
+
+        def stat(path, *args, **kwargs):
+            result = original_stat(path, *args, **kwargs)
+            if path == root or root in path.parents:
+                return SimpleNamespace(st_uid=uid, st_mode=result.st_mode)
+            return result
+
+        return patch.object(Path, "stat", autospec=True, side_effect=stat)
+
     @patch("sunshinecloud.permissions.os.chown")
     @patch("sunshinecloud.permissions.grp.getgrnam")
     def test_secure_tree_removes_write_access_from_group_and_others(
@@ -275,8 +287,40 @@ class PermissionTest(unittest.TestCase):
             data.mkdir()
             (app / "writable").write_text("unsafe", encoding="utf-8")
             (app / "writable").chmod(0o660)
-            with self.assertRaisesRegex(SunshineCloudError, "group/world writable"):
-                verify_application_permissions(app, environment, data)
+            with self._production_stat_as(root, 0):
+                with self.assertRaisesRegex(SunshineCloudError, "group/world writable"):
+                    verify_application_permissions(app, environment, data)
+
+    def test_verify_rejects_world_writable_production_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "app"
+            environment = root / "environment"
+            data = root / "data"
+            app.mkdir(mode=0o757)
+            app.chmod(0o757)
+            environment.mkdir(mode=0o750)
+            data.mkdir()
+            with self._production_stat_as(root, 0):
+                with self.assertRaisesRegex(
+                    SunshineCloudError, "production directory is group/world writable"
+                ):
+                    verify_application_permissions(app, environment, data)
+
+    def test_verify_rejects_non_root_owned_production_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "app"
+            environment = root / "environment"
+            data = root / "data"
+            app.mkdir(mode=0o750)
+            environment.mkdir(mode=0o750)
+            data.mkdir()
+            with self._production_stat_as(root, os.getuid() or 1234):
+                with self.assertRaisesRegex(
+                    SunshineCloudError, "production directory is not root-owned"
+                ):
+                    verify_application_permissions(app, environment, data)
 
     @patch("sunshinecloud.permissions.os.geteuid", return_value=1000)
     def test_admin_operations_require_root(self, _euid):

@@ -37,6 +37,10 @@ class AdapterLifecycleTest(unittest.TestCase):
             data = Path(manifest.data_path)
             app.mkdir(parents=True)
             environment.mkdir(parents=True)
+            credentials = root / "etc" / "sunshinecloud" / "caddy"
+            credentials.mkdir(parents=True)
+            credential = credentials / "automatic1111.credentials"
+            credential.write_text("test credential", encoding="utf-8")
             (data / "models").mkdir(parents=True)
             (data / "models" / "user-model.bin").write_text("preserve", encoding="utf-8")
             (data / "outputs").mkdir()
@@ -52,19 +56,56 @@ class AdapterLifecycleTest(unittest.TestCase):
             )
             with patch("sunshinecloud.adapters.automatic1111.STATE_DIR", state_dir), \
                     patch("sunshinecloud.adapters.automatic1111.require_administrator"), \
-                    patch("sunshinecloud.adapters.automatic1111.supervisor.remove_config"), \
-                    patch("sunshinecloud.adapters.automatic1111.caddy.remove_config"), \
+                    patch("sunshinecloud.adapters.automatic1111.caddy.CREDENTIAL_DIR", credentials), \
+                    patch(
+                        "sunshinecloud.adapters.automatic1111.supervisor.remove_config"
+                    ) as supervisor_remove, \
+                    patch(
+                        "sunshinecloud.adapters.automatic1111.caddy.remove_config"
+                    ) as caddy_remove, \
                     patch.object(adapter, "status", return_value="STOPPED"):
                 adapter.uninstall()
 
+            supervisor_remove.assert_called_once_with(manifest)
+            caddy_remove.assert_called_once_with(manifest)
             self.assertFalse(app.exists())
             self.assertFalse(environment.exists())
             self.assertFalse((state_dir / "automatic1111.json").exists())
+            self.assertFalse(credential.exists())
             self.assertEqual(
                 (data / "models" / "user-model.bin").read_text(), "preserve"
             )
             self.assertEqual((data / "outputs" / "image.png").read_text(), "preserve")
             self.assertEqual((data / "config" / "ui.json").read_text(), "preserve")
+
+    def test_uninstall_requires_administrator_before_removing_managed_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = self._manifest(root)
+            app = Path(manifest.application_path)
+            environment = Path(manifest.environment_path)
+            app.mkdir(parents=True)
+            environment.mkdir(parents=True)
+            credentials = root / "credentials"
+            credentials.mkdir()
+            credential = credentials / "automatic1111.credentials"
+            credential.write_text("preserve until authorized", encoding="utf-8")
+            adapter = Automatic1111Adapter(manifest)
+            with patch(
+                "sunshinecloud.adapters.automatic1111.require_administrator",
+                side_effect=SunshineCloudError("administrator privileges are required"),
+            ), patch(
+                "sunshinecloud.adapters.automatic1111.caddy.CREDENTIAL_DIR",
+                credentials,
+            ):
+                with self.assertRaisesRegex(SunshineCloudError, "administrator privileges"):
+                    adapter.uninstall()
+            self.assertTrue(app.is_dir())
+            self.assertTrue(environment.is_dir())
+            self.assertEqual(
+                credential.read_text(encoding="utf-8"),
+                "preserve until authorized",
+            )
 
     def test_manifest_launch_repository_must_match_installed_dependency_pin(self):
         with tempfile.TemporaryDirectory() as directory:
