@@ -1,0 +1,68 @@
+name: Seventh-round acceptance script
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - sunshinecloud-seventh-round.sh
+      - tests/test_seventh_round_script.py
+      - tests/run_seventh_round_ci.sh
+      - .github/workflows/seventh-round-script.yml
+
+permissions:
+  contents: read
+
+jobs:
+  static-validation:
+    name: Script static checks (Ubuntu 26.04)
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:26.04
+    steps:
+      - name: Install static-check tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates git python3 shellcheck
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Bash syntax check
+        run: bash -n sunshinecloud-seventh-round.sh tests/run_seventh_round_ci.sh
+
+      - name: ShellCheck errors and warnings
+        run: shellcheck --severity=warning sunshinecloud-seventh-round.sh tests/run_seventh_round_ci.sh
+
+      - name: Report ShellCheck style suggestions separately
+        run: |
+          style_output="$(shellcheck --severity=style sunshinecloud-seventh-round.sh tests/run_seventh_round_ci.sh 2>&1 || true)"
+          if [[ -n "$style_output" ]]; then
+            echo "ShellCheck style-only suggestions (non-blocking):"
+            printf '%s\n' "$style_output"
+          else
+            echo "No ShellCheck style suggestions."
+          fi
+
+      - name: Acceptance-script flow and safety assertions
+        run: python3 tests/test_seventh_round_script.py -v
+
+  isolated-package-lifecycle:
+    name: Isolated package and Supervisor simulation (Ubuntu 26.04)
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:26.04
+    steps:
+      - name: Prepare isolated container and checkout dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates git
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build same-version seed and simulate the acceptance lifecycle
+        run: bash tests/run_seventh_round_ci.sh

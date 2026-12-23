@@ -1,0 +1,108 @@
+import json
+import re
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "sunshinecloud-seventh-round.sh"
+
+
+class SeventhRoundScriptTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.script = SCRIPT.read_text(encoding="utf-8")
+        cls.manifest = json.loads(
+            (ROOT / "src/sunshinecloud/manifests/automatic1111.json").read_text(
+                encoding="utf-8"
+            )
+        )
+
+    def test_script_targets_the_required_fixed_commit(self):
+        self.assertIn(
+            'TARGET_COMMIT="98e5859f5817d0a738af5144e275fe74c7b84115"',
+            self.script,
+        )
+        self.assertIn(
+            'git -C "$SOURCE_DIR" fetch --depth 1 origin "$TARGET_COMMIT"',
+            self.script,
+        )
+        self.assertIn(
+            'git -C "$SOURCE_DIR" checkout --detach "$TARGET_COMMIT"',
+            self.script,
+        )
+
+    def test_package_build_is_detected_and_removed_before_local_install(self):
+        self.assertIn("build-essential", self.script)
+        self.assertIn(
+            "-name 'sunshinecloud-core_*_amd64.deb'",
+            self.script,
+        )
+        self.assertIn('[[ "${#DEB_FILES[@]}" -eq 1 ]]', self.script)
+        self.assertIn('run sudo apt-get remove -y "$PACKAGE_NAME"', self.script)
+        self.assertIn('run sudo apt-get install -y "$DEB_FILE"', self.script)
+        self.assertNotIn("apt-get purge", self.script)
+        self.assertLess(
+            self.script.index('run sudo apt-get remove -y "$PACKAGE_NAME"'),
+            self.script.index('run sudo apt-get install -y "$DEB_FILE"'),
+        )
+        self.assertIn('[[ "$INSTALLED_VERSION" == "$DEB_VERSION" ]]', self.script)
+
+    def test_runtime_and_user_data_paths_are_explicitly_preserved(self):
+        expected_paths = (
+            "/opt/sunshinecloud/bin/micromamba",
+            "/opt/sunshinecloud/bin/uv",
+            "/opt/sunshinecloud/runtimes/base",
+            "/opt/sunshinecloud/runtimes/python",
+            "/opt/sunshinecloud/runtimes/environments/automatic1111",
+            "/apps/automatic1111",
+            "/var/lib/sunshinecloud/automatic1111",
+            "/var/lib/sunshinecloud/apps",
+            "/etc/sunshinecloud",
+        )
+        for path in expected_paths:
+            with self.subTest(path=path):
+                self.assertIn(path, self.script)
+        self.assertIn('sha256sum "$MAMBA_BIN"', self.script)
+        self.assertIn('sha256sum "$UV_BIN"', self.script)
+        self.assertIn('trap cleanup EXIT', self.script)
+        self.assertIn('rm -rf -- "$WORK_DIR"', self.script)
+        self.assertIn('WORK_DIR="$(mktemp -d /tmp/sunshinecloud-seventh-round.', self.script)
+
+    def test_script_does_not_mutate_nvidia_or_disable_tls_validation(self):
+        self.assertNotRegex(
+            self.script,
+            re.compile(
+                r"(?im)^\s*(?:sudo\s+)?(?:apt-get|apt|dpkg)\s+"
+                r"(?:install|remove|purge|upgrade|downgrade).*\bnvidia",
+            ),
+        )
+        self.assertNotRegex(self.script, re.compile(r"(?i)(?:curl|wget)\s+[^\n]*\s-k(?:\s|$)"))
+        self.assertNotIn("--insecure", self.script)
+        self.assertNotIn("PYTHONHTTPSVERIFY=0", self.script)
+
+    def test_supervisor_group_matches_manifest_and_other_groups_are_compared(self):
+        program = self.manifest["service"]["supervisor_program"]
+        self.assertEqual(program, "sunshinecloud-automatic1111")
+        self.assertIn(f"update {program}", self.script)
+        self.assertIn(f"status {program}", self.script)
+        self.assertIn("SUPERVISOR_OTHER_BEFORE", self.script)
+        self.assertIn("SUPERVISOR_OTHER_AFTER", self.script)
+        self.assertIn('awk \'$1 != "sunshinecloud-automatic1111"\'', self.script)
+        self.assertIn("capture_other_supervisor_programs", self.script)
+        self.assertIn("拒绝继续", self.script)
+        self.assertIn(
+            'diff -u "$SUPERVISOR_OTHER_BEFORE" "$SUPERVISOR_OTHER_AFTER"',
+            self.script,
+        )
+
+    def test_failures_report_phase_and_command_and_exit_cleanup_runs(self):
+        self.assertIn("trap on_error ERR", self.script)
+        self.assertIn("trap cleanup EXIT", self.script)
+        self.assertIn('log "失败阶段：$PHASE"', self.script)
+        self.assertIn('log "失败命令：$FAILED_COMMAND"', self.script)
+        self.assertIn('log "日志文件：$LOG_FILE"', self.script)
+
+
+if __name__ == "__main__":
+    unittest.main()
