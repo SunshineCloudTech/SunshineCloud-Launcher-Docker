@@ -4,7 +4,7 @@ SunshineCloud is a Debian AI application lifecycle framework. The first implemen
 
 ## System layout
 
-- `/opt/sunshinecloud/bin/micromamba` and `uv`: shared framework tools.
+- `/opt/sunshinecloud/bin/micromamba` and `uv`: persistent shared framework tools, installed from the package-bundled, checksum-pinned payload under `/usr/lib/sunshinecloud/runtime-tools/`.
 - `/opt/sunshinecloud/runtimes/environments/<app>`: per-application micromamba environment.
 - `/apps/<app>`: replaceable application source.
 - `/var/lib/sunshinecloud/<app>`: persistent application data.
@@ -16,7 +16,6 @@ The NVIDIA driver is not installed or modified. CPU mode does not require NVIDIA
 ## Core commands
 
 ```bash
-sudo sunshinecloud-admin init-runtime
 sudo sunshinecloud-admin launch automatic1111 --backend cpu
 # or, after installing a preconfigured NVIDIA driver:
 sudo sunshinecloud-admin launch automatic1111 --backend cuda-12.8
@@ -35,8 +34,8 @@ sunshinecloud-version
 ## Installation
 
 ```bash
+python3 tools/vendor_runtime_tools.py
 dpkg-buildpackage -us -uc -b
 sudo apt install ./sunshinecloud-core_*.deb
-sudo sunshinecloud-admin init-runtime
 sudo sunshinecloud-admin install automatic1111 --backend cpu
 ```
