@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -81,9 +82,11 @@ def check_version(binary: Path, expected: str, tool: str) -> str:
     except (OSError, subprocess.SubprocessError) as exc:
         fail(f"cannot execute staged {tool}: {exc}")
     output = result.stdout.strip()
-    actual = output.removeprefix("uv ").strip() if tool == "uv" else output
+    pattern = r"^uv\\s+(\\d+\\.\\d+\\.\\d+)(?:\\s|$)" if tool == "uv" else r"^(\\d+\\.\\d+\\.\\d+)(?:\\s|$)"
+    match = re.match(pattern, output)
+    actual = match.group(1) if match else ""
     if actual != expected:
-        fail(f"staged {tool} reports version {output!r}; expected {expected!r}")
+        fail(f"staged {tool} reports version {output!r}; expected release {expected!r}")
     return output
 
 
