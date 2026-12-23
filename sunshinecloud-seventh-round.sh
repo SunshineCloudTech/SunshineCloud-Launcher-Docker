@@ -373,8 +373,8 @@ if (( SUPERVISOR_WAS_ACTIVE )); then
 fi
 
 # 再次确认 Runtime 和数据目录没有被安装过程替换或删除。
-for path in "\${PRESERVE_PATHS[@]}"; do
-  if [[ "\${PRESERVE_EXISTED[$path]}" == "1" ]]; then
+for path in "${PRESERVE_PATHS[@]}"; do
+  if [[ "${PRESERVE_EXISTED[$path]}" == "1" ]]; then
     sudo test -e "$path" || die "安装过程意外删除了原有保护对象：$path"
   fi
 done
