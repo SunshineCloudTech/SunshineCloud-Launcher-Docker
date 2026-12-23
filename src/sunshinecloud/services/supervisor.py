@@ -77,6 +77,8 @@ def _is_stopped_status_result(
         rf"{re.escape(program)}(?::[A-Za-z0-9_.-]+)?[ \t]+STOPPED(?:[ \t].*)?"
     )
     return all(expected.fullmatch(line) is not None for line in lines)
+
+
 def _execute(command: list[str], *, stopped_program: str | None = None) -> str:
     result = _run(command)
     if result.returncode:
