@@ -28,6 +28,51 @@ class AdapterLifecycleTest(unittest.TestCase):
             data_path=str(root / "data" / "automatic1111"),
         )
 
+    def test_start_accepts_installed_application_in_stopped_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            adapter = Automatic1111Adapter(self._manifest(Path(directory)))
+            with patch.object(adapter, "_installed", return_value=True), \
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.control",
+                          return_value="sunshinecloud-automatic1111: started") as control, \
+                    patch.object(adapter, "_set_service_state") as set_state:
+                adapter.start()
+            control.assert_called_once_with(
+                adapter.manifest.supervisor_program, "start", adapter.manifest.id
+            )
+            set_state.assert_called_once_with("running")
+
+    def test_restart_of_stopped_application_uses_start_transition(self):
+        with tempfile.TemporaryDirectory() as directory:
+            adapter = Automatic1111Adapter(self._manifest(Path(directory)))
+            with patch.object(adapter, "_installed", return_value=True), \
+                    patch(
+                        "sunshinecloud.adapters.automatic1111.supervisor.control",
+                        side_effect=("STOPPED", "started"),
+                    ) as control, \
+                    patch.object(adapter, "_set_service_state") as set_state:
+                adapter.restart()
+            self.assertEqual(
+                [call.args[1] for call in control.call_args_list],
+                ["status", "start"],
+            )
+            set_state.assert_called_once_with("running")
+
+    def test_restart_of_running_application_uses_supervisor_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            adapter = Automatic1111Adapter(self._manifest(Path(directory)))
+            with patch.object(adapter, "_installed", return_value=True), \
+                    patch(
+                        "sunshinecloud.adapters.automatic1111.supervisor.control",
+                        side_effect=("RUNNING pid 1234", "restarted"),
+                    ) as control, \
+                    patch.object(adapter, "_set_service_state") as set_state:
+                adapter.restart()
+            self.assertEqual(
+                [call.args[1] for call in control.call_args_list],
+                ["status", "restart"],
+            )
+            set_state.assert_called_once_with("running")
+
     def test_uninstall_preserves_models_outputs_and_user_configuration(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
