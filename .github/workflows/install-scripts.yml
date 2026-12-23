@@ -33,10 +33,10 @@ jobs:
           sudo apt-get install -y --no-install-recommends shellcheck
       - name: Bash syntax
         run: |
-          bash -n scripts/install-common.sh
+          bash -n scripts/lib/install-common.sh
           bash -n scripts/install-ubuntu.sh
           bash -n scripts/install-debian.sh
       - name: ShellCheck
-        run: shellcheck --severity=warning scripts/install-common.sh scripts/install-ubuntu.sh scripts/install-debian.sh
+        run: shellcheck --severity=warning scripts/lib/install-common.sh scripts/install-ubuntu.sh scripts/install-debian.sh
       - name: Installer safety tests
         run: python3 tests/test_install_scripts.py -v
