@@ -159,10 +159,10 @@ jobs:
           cat > RELEASE_NOTES.md <<EOF
           ## SunshineCloud $version
 
-          - Debian package: `sunshinecloud-core_${version}_amd64.deb` (built and installation-verified on Debian 12 and Debian 13).
+          - Debian package: sunshinecloud-core_${version}_amd64.deb (built and installation-verified on Debian 12 and Debian 13).
           - Ubuntu and Debian installer entrypoints are attached separately.
-          - The source archive contains the complete tagged source tree and the official `scripts/` directory.
-          - Verify downloaded assets with `sha256sum -c SHA256SUMS`.
+          - The source archive contains the complete tagged source tree and the official scripts directory.
+          - Verify downloaded assets with: sha256sum -c SHA256SUMS.
 
           The installation scripts are intended to be run from the root of the matching complete source checkout. See the repository installation guide for supported platforms and options.
           EOF
