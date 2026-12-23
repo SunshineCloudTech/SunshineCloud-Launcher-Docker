@@ -94,6 +94,8 @@ class SupervisorTest(unittest.TestCase):
         self.assertIn("killasgroup=true", rendered)
         self.assertIn("stdout_logfile_maxbytes=50MB", rendered)
         self.assertIn("stdout_logfile_backups=5", rendered)
+        self.assertIn('environment=HOME="/var/lib/sunshinecloud/automatic1111"', rendered)
+        self.assertIn('XDG_CACHE_HOME="/var/lib/sunshinecloud/automatic1111/.cache"', rendered)
         self.assertNotIn("user=root", rendered)
 
     def test_running_supervisor_rereads_and_updates_only_sunshinecloud_group(self):
