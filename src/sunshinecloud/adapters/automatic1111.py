@@ -229,7 +229,7 @@ def _patch_torch_load_compatibility(application: Path) -> None:
         "    # RestrictedUnpickler has already validated the checkpoint globals.\n"
         "    # PyTorch 2.6+ otherwise defaults to weights_only=True and rejects\n"
         "    # legacy globals explicitly allowed by AUTOMATIC1111's safe loader.\n"
-        "    kwargs.setdefault(\\\"weights_only\\\", False)\n"
+        "    kwargs.setdefault('weights_only', False)\n"
         "    return _original_torch_load(filename, *args, **kwargs)"
     )
     if patched in source:
