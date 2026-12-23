@@ -82,7 +82,10 @@ def _clone_at_commit(
 
 
 def _assert_repository_has_no_local_files(
-    repository: Path, *, allowed_top_level: frozenset[str] = frozenset()
+    repository: Path,
+    *,
+    allowed_top_level: frozenset[str] = frozenset(),
+    allowed_paths: frozenset[str] = frozenset(),
 ) -> None:
     result = run(
         [
@@ -96,6 +99,8 @@ def _assert_repository_has_no_local_files(
         if len(line) < 4:
             continue
         name = line[3:].split(" -> ")[-1].rstrip("/")
+        if name in allowed_paths:
+            continue
         if name.split("/", 1)[0] not in allowed_top_level:
             unexpected.append(line[3:])
     if unexpected:
@@ -183,9 +188,15 @@ def _application_source(manifest: Manifest) -> Iterator[Path]:
             raise SunshineCloudError(
                 f"refusing to replace non-git application path: {application}"
             )
+        managed_patch_paths = (
+            frozenset({"modules/safe.py"})
+            if _is_managed_torch_load_patch(application)
+            else frozenset()
+        )
         _assert_repository_has_no_local_files(
             application,
             allowed_top_level=frozenset(name for name, _ in PERSISTENT_ENTRIES),
+            allowed_paths=managed_patch_paths,
         )
         prepare_user_data(
             application,
@@ -256,6 +267,41 @@ def _require_checkpoint(manifest: Manifest) -> None:
     )
 
 
+def _patched_safe_source(source: str) -> str | None:
+    """Return the one expected managed patch, or None if upstream has drifted."""
+    original = "unsafe_torch_load = torch.load"
+    patched = (
+        "_original_torch_load = torch.load\\n"
+        "\\ndef unsafe_torch_load(filename, *args, **kwargs):\\n"
+        "    # RestrictedUnpickler has already validated the checkpoint globals.\\n"
+        "    # PyTorch 2.6+ otherwise defaults to weights_only=True and rejects\\n"
+        "    # legacy globals explicitly allowed by AUTOMATIC1111's safe loader.\\n"
+        "    kwargs.setdefault('weights_only', False)\\n"
+        "    return _original_torch_load(filename, *args, **kwargs)"
+    )
+    if patched in source:
+        return source
+    if source.count(original) != 1:
+        return None
+    return source.replace(original, patched, 1)
+
+
+def _is_managed_torch_load_patch(repository: Path) -> bool:
+    """Recognize only the exact safe.py change derived from this checkout's HEAD."""
+    safe_module = repository / "modules" / "safe.py"
+    if safe_module.is_symlink() or not safe_module.is_file():
+        return False
+    try:
+        current = safe_module.read_text(encoding="utf-8")
+        upstream = run(
+            ["git", "show", "HEAD:modules/safe.py"], cwd=repository
+        ).stdout
+    except (OSError, SunshineCloudError):
+        return False
+    expected = _patched_safe_source(upstream)
+    return expected is not None and current == expected and current != upstream
+
+
 def _patch_torch_load_compatibility(application: Path) -> None:
     """Keep A1111's restricted checkpoint validation compatible with PyTorch 2.6+."""
     safe_module = application / "modules" / "safe.py"
@@ -265,24 +311,15 @@ def _patch_torch_load_compatibility(application: Path) -> None:
         )
 
     source = safe_module.read_text(encoding="utf-8")
-    original = "unsafe_torch_load = torch.load"
-    patched = (
-        "_original_torch_load = torch.load\n"
-        "\ndef unsafe_torch_load(filename, *args, **kwargs):\n"
-        "    # RestrictedUnpickler has already validated the checkpoint globals.\n"
-        "    # PyTorch 2.6+ otherwise defaults to weights_only=True and rejects\n"
-        "    # legacy globals explicitly allowed by AUTOMATIC1111's safe loader.\n"
-        "    kwargs.setdefault('weights_only', False)\n"
-        "    return _original_torch_load(filename, *args, **kwargs)"
-    )
-    if patched in source:
-        return
-    if source.count(original) != 1:
+    updated = _patched_safe_source(source)
+    if updated is None:
         raise SunshineCloudError(
             "AUTOMATIC1111 safe.py no longer matches the expected upstream torch.load "
             "hook; refusing to apply an unreviewed compatibility patch"
         )
-    updated = source.replace(original, patched, 1)
+    if updated == source:
+        return
+
     temporary = safe_module.with_name(f".{safe_module.name}.sunshinecloud-tmp")
     try:
         temporary.write_text(updated, encoding="utf-8")
