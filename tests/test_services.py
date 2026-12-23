@@ -409,7 +409,7 @@ class CaddyTest(unittest.TestCase):
             )
             main = root / "Caddyfile"
             main.write_text(
-                "{\\n    admin off\\n}\\nimport " + str(root / "site.caddy") + "\\n",
+                "{\n    admin off\n}\nimport " + str(root / "site.caddy") + "\n",
                 encoding="utf-8",
             )
             result = subprocess.run(
