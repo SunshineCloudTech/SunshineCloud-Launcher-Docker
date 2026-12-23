@@ -45,10 +45,12 @@ class EnvironmentTransaction:
 
 def _tool_version(binary: Path, tool: str, expected: str) -> str:
     output = run([str(binary), "--version"]).stdout.strip()
-    actual = output.removeprefix("uv ").strip() if tool == "uv" else output
+    pattern = r"^uv\\s+(\\d+\\.\\d+\\.\\d+)(?:\\s|$)" if tool == "uv" else r"^(\\d+\\.\\d+\\.\\d+)(?:\\s|$)"
+    match = re.match(pattern, output)
+    actual = match.group(1) if match else ""
     if actual != expected:
         raise SunshineCloudError(
-            f"bundled {tool} reports version {output!r}; expected {expected!r}"
+            f"bundled {tool} reports version {output!r}; expected release {expected!r}"
         )
     return output
 
