@@ -58,8 +58,8 @@ class SupervisorTest(unittest.TestCase):
         program = "sunshinecloud-automatic1111"
         command = [supervisor.SUPERVISORCTL, "status", program]
         outputs = (
-            f"{program}      STOPPED   Dec 23 11:47 AM\\n",
-            f"{program}\\tSTOPPED\\tNot started\\n",
+            f"{program}      STOPPED   Dec 23 11:47 AM\n",
+            f"{program}\tSTOPPED\tNot started\n",
         )
         for stdout in outputs:
             with self.subTest(stdout=stdout):
