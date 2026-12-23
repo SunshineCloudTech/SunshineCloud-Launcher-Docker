@@ -10,8 +10,6 @@ WORKFLOW = ROOT / ".github/workflows/seventh-round-script.yml"
 
 
 class SeventhRoundScriptTest(unittest.TestCase):
-    TARGET_COMMIT = "c4e8ebc1586d5590e44142dfc2cbaa97c58cd912"
-
     @classmethod
     def setUpClass(cls):
         cls.script = SCRIPT.read_text(encoding="utf-8")
@@ -96,7 +94,7 @@ class SeventhRoundScriptTest(unittest.TestCase):
         self.assertIn('sudo sunshinecloud-status "$APP_ID"', self.script)
         self.assertNotRegex(
             self.script,
-            re.compile(r"(?m)^\\s*sudo\\s+supervisorctl[^\\n]*\\b(update|start|stop|restart)\\b"),
+            re.compile(r"(?m)^\s*sudo\s+supervisorctl[^\n]*\b(update|start|stop|restart)\b"),
         )
         self.assertIn("SUPERVISOR_OTHER_BEFORE", self.script)
         self.assertIn("SUPERVISOR_OTHER_AFTER", self.script)
@@ -173,7 +171,7 @@ class SeventhRoundScriptTest(unittest.TestCase):
         self.assertNotIn("using Supervisor directly", self.script)
         self.assertNotRegex(
             self.script,
-            re.compile(r"(?m)^\\s*sudo\\s+supervisorctl[^\\n]*\\b(start|stop|restart)\\b"),
+            re.compile(r"(?m)^\s*sudo\s+supervisorctl[^\n]*\b(start|stop|restart)\b"),
         )
 
 
