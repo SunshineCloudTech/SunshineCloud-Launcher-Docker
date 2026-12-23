@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-    tags:
-      - "v*"
   pull_request:
   workflow_dispatch:
 
@@ -105,7 +103,7 @@ jobs:
   
   release:
     name: Publish versioned GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -122,11 +120,11 @@ jobs:
 
       - name: Prepare release assets and checksums
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
           SOURCE_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version="${RELEASE_TAG#v}"
+          version="$(dpkg-parsechangelog -S Version)"
           package="$(find release -maxdepth 1 -type f -name 'sunshinecloud-core_*.deb' -print -quit)"
           test -n "$package"
           package_version="$(dpkg-deb -f "$package" Version)"
@@ -149,6 +147,12 @@ jobs:
             sha256sum *.deb *.sh *.tar.gz > SHA256SUMS
           )
 
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; refusing to overwrite published assets."
+            exit 0
+          fi
+
           cat > RELEASE_NOTES.md <<EOF
           ## SunshineCloud $version
 
@@ -161,13 +165,13 @@ jobs:
           EOF
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: SunshineCloud ${{ github.ref_name }}
-          body_path: RELEASE_NOTES.md
-          files: release/*
-          fail_on_unmatched_files: true
-          draft: false
-          prerelease: false
-          make_latest: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(dpkg-parsechangelog -S Version)"
+          tag="v$version"
+          gh release create "$tag" release/* \
+            --title "SunshineCloud $version" \
+            --notes-file RELEASE_NOTES.md \
+            --target "$GITHUB_SHA"
