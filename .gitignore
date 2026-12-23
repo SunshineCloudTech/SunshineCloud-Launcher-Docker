@@ -11,3 +11,4 @@ debian/debhelper-build-stamp
 debian/files
 debian/*.substvars
 debian/sunshinecloud-core/
+/.vendor-runtime-tools/
