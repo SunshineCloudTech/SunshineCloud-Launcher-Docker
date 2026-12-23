@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 env:
-  TARGET_COMMIT: c4e8ebc1586d5590e44142dfc2cbaa97c58cd912
+  TARGET_COMMIT: ${{ github.sha }}
 
 jobs:
   static-validation:
@@ -135,7 +135,7 @@ jobs:
             pybuild-plugin-pyproject python3 python3-setuptools
           SEED_ROOT="$(mktemp -d "${RUNNER_TEMP}/sunshinecloud-seed.XXXXXX")"
           trap 'rm -rf -- "$SEED_ROOT"' EXIT
-          git fetch --no-tags origin "$TARGET_COMMIT"
+          echo "Acceptance source commit: $TARGET_COMMIT"\n          git fetch --no-tags origin "$TARGET_COMMIT"
           mkdir -p "$SEED_ROOT/source"
           git archive "$TARGET_COMMIT" | tar -x -C "$SEED_ROOT/source"
           (
