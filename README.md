@@ -1,4 +1,4 @@
-# SunshineCloud
+# SunshineCloud-Launcher-Docker
 
 SunshineCloud is a Debian AI application lifecycle framework. The first implementation manages AUTOMATIC1111 v1.10.1 at the fixed upstream commit documented in `src/sunshinecloud/manifests/automatic1111.json`.
 
