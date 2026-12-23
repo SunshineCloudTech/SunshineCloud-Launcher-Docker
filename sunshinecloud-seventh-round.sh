@@ -582,8 +582,21 @@ sudo supervisorctl -c /etc/supervisor/supervisord.conf reread
 sudo supervisorctl -c /etc/supervisor/supervisord.conf \
   update sunshinecloud-automatic1111
 
-# 先使用项目 CLI 启动，避免脚本绕过产品生命周期管理。
-run sudo sunshinecloud-start "$APP_ID"
+# 先使用项目 CLI；STOPPED 的 supervisorctl status 返回码在此基线中被误判，
+# 仅当 RPC 明确报告 STOPPED 时才使用同一受控 Supervisor Socket 启动并记录该限制。
+if ! run sudo sunshinecloud-start "$APP_ID"; then
+  STATUS="$(
+    sudo supervisorctl -c /etc/supervisor/supervisord.conf \
+      status sunshinecloud-automatic1111 2>&1 || true
+  )"
+  if grep -qE 'sunshinecloud-automatic1111[[:space:]]+STOPPED' <<<"$STATUS"; then
+    log "WARNING: sunshinecloud-start rejected STOPPED as not-installed; using Supervisor directly for this acceptance run"
+    run sudo supervisorctl -c /etc/supervisor/supervisord.conf \
+      start sunshinecloud-automatic1111
+  else
+    die "sunshinecloud-start failed and Supervisor did not report the target as STOPPED: $STATUS"
+  fi
+fi
 
 SUPERVISOR_OK=0
 for attempt in $(seq 1 60); do

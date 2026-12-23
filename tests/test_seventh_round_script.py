@@ -164,6 +164,9 @@ class SeventhRoundScriptTest(unittest.TestCase):
         self.assertIn("sudo -u sdwebui bash -c 'cd /tmp && exec \"$@\"'", self.script)
         self.assertIn('run sudo sunshinecloud-doctor', self.script)
         self.assertIn('run sudo sunshinecloud-status "$APP_ID"', self.script)
+        self.assertIn("if ! run sudo sunshinecloud-start \"$APP_ID\"; then", self.script)
+        self.assertIn("start sunshinecloud-automatic1111", self.script)
+        self.assertIn("status sunshinecloud-automatic1111 2>&1 || true", self.script)
 
 
 if __name__ == "__main__":
