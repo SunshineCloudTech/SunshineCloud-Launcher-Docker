@@ -65,8 +65,8 @@ run() {
 capture_other_supervisor_programs() {
   local destination=$1
   local raw_output=$2
-  if ! sudo supervisorctl -c /etc/supervisor/supervisord.conf status \
-    >"$raw_output" 2>&1; then
+  if ! sudo supervisorctl -c /etc/supervisor/supervisord.conf status 2>&1 |
+    tee "$raw_output" >/dev/null; then
     cat "$raw_output"
     die "无法读取 Supervisor 程序组状态，拒绝继续"
   fi

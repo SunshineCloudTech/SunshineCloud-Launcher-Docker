@@ -237,10 +237,11 @@ dpkg-deb --build "$CI_ROOT/caddy" "$CI_ROOT/sunshinecloud-caddy.deb"
 dpkg -i "$CI_ROOT/sunshinecloud-caddy.deb"
 
 TARGET_COMMIT="98e5859f5817d0a738af5144e275fe74c7b84115"
-git -C "$ROOT" fetch --depth 1 origin "$TARGET_COMMIT"
+git -c safe.directory="$ROOT" -C "$ROOT" fetch --depth 1 origin "$TARGET_COMMIT"
 SEED_SOURCE="$CI_ROOT/seed-source"
 mkdir -p "$SEED_SOURCE"
-git -C "$ROOT" archive "$TARGET_COMMIT" | tar -x -C "$SEED_SOURCE"
+git -c safe.directory="$ROOT" -C "$ROOT" archive "$TARGET_COMMIT" |
+  tar -x -C "$SEED_SOURCE"
 (
   cd "$SEED_SOURCE"
   DEB_BUILD_OPTIONS=nocheck dpkg-buildpackage -us -uc -b
