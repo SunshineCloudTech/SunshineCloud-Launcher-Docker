@@ -1,29 +1,51 @@
 # Installation
 
-SunshineCloud supports Debian 12 and Debian 13 on amd64.
+SunshineCloud provides separate official installer entrypoints for Ubuntu and Debian. Run the matching script from the root of a complete source checkout as a normal user with sudo access.
 
-1. Build the package with its pinned micromamba and uv tools, or install the published package.
-2. Install AUTOMATIC1111 with the selected compute backend. The package installs the shared tools automatically; no first-run tool download is required.
+## Supported platforms
 
-```bash
-sudo apt update
-sudo apt install ./sunshinecloud-core_*.deb
-sudo sunshinecloud-admin install automatic1111 --backend cpu
-```
+| Installer | Supported releases | Architecture |
+| --- | --- | --- |
+| `scripts/install-ubuntu.sh` | Ubuntu 24.04, 26.04 | amd64 |
+| `scripts/install-debian.sh` | Debian 12, 13 | amd64 |
 
-To rebuild the Debian package from source, first fetch and verify the pinned tool artifacts, then build:
+## Install the core framework
 
-```bash
-dpkg-buildpackage -us -uc -b
-```
-
-`sunshinecloud-admin init-runtime` remains available as an idempotent repair/verification command. It uses the binaries bundled in the installed package and does not download moving upstream releases.
-
-For NVIDIA GPU mode, install and configure the NVIDIA driver before SunshineCloud. SunshineCloud will refuse GPU installation if `nvidia-smi` is unavailable or no GPU is detected.
+Ubuntu:
 
 ```bash
-sudo sunshinecloud-admin install automatic1111 --backend cuda-12.8
+./scripts/install-ubuntu.sh
 ```
+
+Debian:
+
+```bash
+./scripts/install-debian.sh
+```
+
+The default operation installs or upgrades only `sunshinecloud-core`. The script installs build dependencies, checks the declared Debian build dependencies, and runs the standard `dpkg-buildpackage -us -uc -b` flow. The `debian/rules` build hook stages the pinned micromamba and uv binaries into the package. Before installing the package, the script verifies the package payload manifest, executable bits, versions, and SHA-256 digests.
+
+The local package is installed with APT, which performs an in-place install/upgrade. The installer does not run `apt remove`, `apt purge`, or `dpkg --purge`. It does not delete `/opt/sunshinecloud/bin`, application environments, models, outputs, or configuration. The post-install Runtime check is idempotent and uses the binaries bundled in the installed package; it does not download moving upstream releases.
+
+## Install AUTOMATIC1111
+
+Install with the CPU backend:
+
+```bash
+./scripts/install-ubuntu.sh --with-automatic1111
+# or
+./scripts/install-debian.sh --backend cpu
+```
+
+For a machine with an already-installed and working NVIDIA driver:
+
+```bash
+./scripts/install-ubuntu.sh --backend cuda-12.8
+# or
+./scripts/install-debian.sh --backend cuda-12.8
+```
+
+SunshineCloud does not install, update, downgrade, or remove NVIDIA drivers, DKMS packages, or kernel modules. GPU mode requires a working preinstalled driver and `nvidia-smi`. Application installation is invoked only through `sudo sunshinecloud-admin install`; the regular service lifecycle remains controlled by the SunshineCloud CLI.
 
 The application listens only on `127.0.0.1:7860`. Caddy listens on HTTPS port 8443 and uses its Internal CA by default. After the first Caddy start, copy its root certificate from the server to each authorized client over a trusted administrative channel:
 
