@@ -124,7 +124,8 @@ grep -qiE 'microsoft|WSL' /proc/sys/kernel/osrelease ||
 [[ "${VERSION_ID:-}" == "26.04" ]] ||
   log "WARNING: 当前 Ubuntu 版本为 ${VERSION_ID:-unknown}，目标验收版本为 26.04"
 log "当前用户：$(id -un)"
-log "日志：$LOG_FILE"\nlog "验收源码 Commit：$TARGET_COMMIT"
+log "日志：$LOG_FILE"
+log "验收源码 Commit：$TARGET_COMMIT"
 
 phase "2/14 安装构建依赖"
 run sudo apt-get -o Acquire::http::Timeout=30 \
