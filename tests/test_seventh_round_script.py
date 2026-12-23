@@ -72,7 +72,6 @@ class SeventhRoundScriptTest(unittest.TestCase):
         self.assertIn("/usr/lib/sunshinecloud/runtime-tools/micromamba", self.script)
         self.assertIn("/usr/lib/sunshinecloud/runtime-tools/uv", self.script)
         self.assertIn("installed Runtime tool does not match package payload", self.script)
-        self.assertIn("安装后 micromamba 文件内容变化", self.script) if False else None
         self.assertIn('trap cleanup EXIT', self.script)
         self.assertIn('rm -rf -- "$WORK_DIR"', self.script)
         self.assertIn('WORK_DIR="$(mktemp -d /tmp/sunshinecloud-seventh-round.', self.script)
