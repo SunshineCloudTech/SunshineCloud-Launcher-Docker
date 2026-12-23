@@ -161,6 +161,7 @@ class SeventhRoundScriptTest(unittest.TestCase):
         self.assertIn("check_model_downloads\n  STATUS=", self.script)
         self.assertIn('grep -Eiq', self.script)
         self.assertIn('sudo -u sdwebui "$APP_PYTHON"', self.script)
+        self.assertIn("sudo -u sdwebui bash -c 'cd /tmp && exec \"$@\"'", self.script)
 
 
 if __name__ == "__main__":

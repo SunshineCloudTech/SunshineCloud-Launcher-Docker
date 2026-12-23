@@ -548,7 +548,8 @@ print("clip:", getattr(clip, "__version__", "imported"))
 print("CUDA available:", torch.cuda.is_available())
 PY
 
-run sudo -u sdwebui "$UV_BIN" pip check --python "$APP_PYTHON"
+run sudo -u sdwebui bash -c 'cd /tmp && exec "$@"' _ \
+  "$UV_BIN" pip check --python "$APP_PYTHON"
 
 SD_REPO=""
 for candidate in \
