@@ -328,10 +328,26 @@ def install_python_packages(environment: Path, packages: Iterable[dict]) -> None
     python = _python(Path(environment))
     for package in packages:
         command = [UV, "pip", "install", "--python", str(python)]
-        if package.get("no_dependencies", False):
-            command.append("--no-deps")
-        command.append(package["url"])
-        run(command)
+        constraints = package.get("build_constraints", [])
+        if constraints:
+            with tempfile.TemporaryDirectory(
+                prefix="sunshinecloud-build-constraints-"
+            ) as temporary_directory:
+                constraints_file = Path(temporary_directory) / "constraints.txt"
+                constraints_file.write_text(
+                    "\n".join(constraints) + "\n",
+                    encoding="utf-8",
+                )
+                command.extend(["--build-constraints", str(constraints_file)])
+                if package.get("no_dependencies", False):
+                    command.append("--no-deps")
+                command.append(package["url"])
+                run(command)
+        else:
+            if package.get("no_dependencies", False):
+                command.append("--no-deps")
+            command.append(package["url"])
+            run(command)
 
 
 def install_pytorch(environment: Path, spec: TorchSpec) -> None:

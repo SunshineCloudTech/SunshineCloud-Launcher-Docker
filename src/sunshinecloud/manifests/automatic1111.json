@@ -44,7 +44,8 @@
       "python_packages": [
         {
           "url": "https://github.com/openai/CLIP/archive/d50d76daa670286dd6cacf3bcd80b5e4823fc8e1.zip",
-          "no_dependencies": true
+          "no_dependencies": true,
+          "build_constraints": ["setuptools==80.9.0"]
         }
       ],
       "repositories": [

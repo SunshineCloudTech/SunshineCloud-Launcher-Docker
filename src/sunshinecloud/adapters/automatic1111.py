@@ -547,12 +547,12 @@ class Automatic1111Adapter(ApplicationAdapter):
                     )
 
                     def configure(staging: Path) -> None:
+                        install_pytorch(staging, spec)
                         requirement_files = [
                             application / name for name in self.manifest.requirements
                         ]
                         install_python_requirements(staging, requirement_files)
                         install_python_packages(staging, self.manifest.python_packages)
-                        install_pytorch(staging, spec)
 
                     with create_environment(
                         environment,

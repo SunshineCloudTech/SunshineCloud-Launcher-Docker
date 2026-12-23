@@ -409,6 +409,100 @@ class AdapterLifecycleTest(unittest.TestCase):
             self.assertFalse((root / "state" / "automatic1111.json").exists())
             self.assertIn("source-rollback", events)
 
+    def test_clip_build_failure_rolls_back_staging_without_success_record_or_data_loss(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            adapter = Automatic1111Adapter(self._manifest(root))
+            events = []
+            user_data = Path(adapter.manifest.data_path) / "models" / "keep.safetensors"
+            user_data.parent.mkdir(parents=True)
+            user_data.write_text("user model", encoding="utf-8")
+
+            @contextmanager
+            def environment_with_configure(*_args, **kwargs):
+                try:
+                    kwargs["configure"](root / "temporary-environment")
+                    yield SimpleNamespace(
+                        python_version="3.10.22",
+                        packages=("clip==1.0",),
+                        conda_packages=(),
+                    )
+                except Exception:
+                    events.append("environment-rollback")
+                    raise
+
+            with ExitStack() as stack:
+                self._install_patches(stack, adapter, root, events)
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.create_environment",
+                    side_effect=environment_with_configure,
+                ))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.install_python_packages",
+                    side_effect=SunshineCloudError(
+                        "command failed (uv pip install --build-constraints ...): "
+                        "ModuleNotFoundError: No module named 'pkg_resources'"
+                    ),
+                ))
+                supervisor_generate = stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.supervisor.generate_config"
+                ))
+                with self.assertRaisesRegex(SunshineCloudError, "pkg_resources"):
+                    adapter.install("cpu")
+            supervisor_generate.assert_not_called()
+            self.assertFalse((root / "state" / "automatic1111.json").exists())
+            self.assertEqual(user_data.read_text(encoding="utf-8"), "user model")
+            self.assertIn("environment-rollback", events)
+            self.assertIn("source-rollback", events)
+
+    def test_backend_pytorch_installs_before_requirements_can_pull_transitive_torch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            adapter = Automatic1111Adapter(self._manifest(root))
+            events = []
+
+            @contextmanager
+            def configured_environment(_path, _python, *, configure, validate):
+                configure(root / "staging")
+                yield SimpleNamespace(
+                    python_version="3.10.22",
+                    packages=("torch==2.7.1",),
+                    conda_packages=(),
+                )
+
+            with ExitStack() as stack:
+                self._install_patches(stack, adapter, root, events)
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.create_environment",
+                    side_effect=configured_environment,
+                ))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.install_pytorch",
+                    side_effect=lambda *_args: events.append("pytorch"),
+                ))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.install_python_requirements",
+                    side_effect=lambda *_args: events.append("requirements"),
+                ))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.install_python_packages",
+                    side_effect=lambda *_args: events.append("python-packages"),
+                ))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.supervisor.generate_config"
+                ))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.caddy.generate_config"
+                ))
+                stack.enter_context(patch.object(
+                    adapter, "wait_for_healthcheck", return_value=True
+                ))
+                adapter.install("cpu")
+            self.assertEqual(
+                events[:3],
+                ["pytorch", "requirements", "python-packages"],
+            )
+
     def test_pinned_dependency_clone_failure_names_repository_url_commit_and_cleans_staging(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

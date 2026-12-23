@@ -76,6 +76,69 @@ class RuntimeTest(unittest.TestCase):
         self.assertIn("resolver output", str(error.exception))
         self.assertIn("last line", str(error.exception))
 
+    def test_python_package_build_constraints_use_scoped_uv_option(self):
+        with tempfile.TemporaryDirectory() as directory:
+            python = Path(directory) / "bin" / "python"
+            python.parent.mkdir()
+            python.touch()
+            observed = {}
+
+            def capture(command):
+                observed["command"] = command
+                constraints_path = Path(
+                    command[command.index("--build-constraints") + 1]
+                )
+                observed["constraints_path"] = constraints_path
+                observed["constraints"] = constraints_path.read_text(encoding="utf-8")
+                self.assertTrue(constraints_path.exists())
+                return subprocess.CompletedProcess(command, 0, "")
+
+            with patch("sunshinecloud.runtime.UV", "uv"), patch(
+                "sunshinecloud.runtime.run", side_effect=capture
+            ):
+                runtime.install_python_packages(
+                    Path(directory),
+                    [{
+                        "url": "https://example.invalid/clip.zip",
+                        "no_dependencies": True,
+                        "build_constraints": ["setuptools==80.9.0"],
+                    }],
+                )
+            command = observed["command"]
+            self.assertEqual(observed["constraints"], "setuptools==80.9.0\n")
+            self.assertLess(
+                command.index("--build-constraints"),
+                command.index("--no-deps"),
+            )
+            self.assertEqual(command[-1], "https://example.invalid/clip.zip")
+            self.assertFalse(observed["constraints_path"].parent.exists())
+
+    def test_python_package_build_failure_cleans_constraints_and_preserves_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            python = Path(directory) / "bin" / "python"
+            python.parent.mkdir()
+            python.touch()
+            observed = {}
+
+            def fail(command):
+                observed["constraints_path"] = Path(
+                    command[command.index("--build-constraints") + 1]
+                )
+                raise SunshineCloudError("CLIP backend failed: pkg_resources missing")
+
+            with patch("sunshinecloud.runtime.UV", "uv"), patch(
+                "sunshinecloud.runtime.run", side_effect=fail
+            ):
+                with self.assertRaisesRegex(SunshineCloudError, "pkg_resources missing"):
+                    runtime.install_python_packages(
+                        Path(directory),
+                        [{
+                            "url": "https://example.invalid/clip.zip",
+                            "build_constraints": ["setuptools==80.9.0"],
+                        }],
+                    )
+            self.assertFalse(observed["constraints_path"].parent.exists())
+
     @patch("sunshinecloud.runtime.ensure_core_tools")
     @patch("sunshinecloud.runtime.run")
     def test_failed_create_keeps_existing_environment(self, run_mock, _ensure_mock):
@@ -182,6 +245,59 @@ class RuntimeTest(unittest.TestCase):
                         raise RuntimeError("service configuration failed")
             self.assertEqual((environment / "old.marker").read_text(), "old")
             self.assertEqual(list(Path(directory).glob(".env.backup-*")), [])
+
+    @patch("sunshinecloud.runtime.ensure_core_tools")
+    @patch("sunshinecloud.runtime.run")
+    def test_failed_package_configuration_cleans_stage_and_retry_replaces_atomically(
+        self, run_mock, _ensure_mock
+    ):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            environment = root / "env"
+            environment.mkdir()
+            (environment / "old.marker").write_text("preserve", encoding="utf-8")
+            attempts = 0
+
+            def fake_run(command, **_kwargs):
+                if command[0] == "micromamba" and command[1] == "create":
+                    staging = Path(command[command.index("-p") + 1])
+                    python = staging / "bin" / "python"
+                    python.parent.mkdir(parents=True)
+                    python.touch()
+                if command[0] == "micromamba" and command[1] == "list":
+                    return subprocess.CompletedProcess(command, 0, "[]")
+                if command[0].endswith("/python"):
+                    return subprocess.CompletedProcess(command, 0, "3.10.22\n")
+                if command[0] == "uv" and "freeze" in command:
+                    return subprocess.CompletedProcess(command, 0, "clip==1.0\n")
+                return subprocess.CompletedProcess(command, 0, "")
+
+            run_mock.side_effect = fake_run
+
+            def configure(_staging):
+                nonlocal attempts
+                attempts += 1
+                if attempts == 1:
+                    raise SunshineCloudError("CLIP build failed: pkg_resources missing")
+
+            with patch("sunshinecloud.runtime.MICROMAMBA", "micromamba"), patch(
+                "sunshinecloud.runtime.UV", "uv"
+            ):
+                with self.assertRaisesRegex(SunshineCloudError, "pkg_resources missing"):
+                    with runtime.create_environment(
+                        environment, "3.10", configure=configure
+                    ):
+                        self.fail("failed package configuration cannot activate")
+                self.assertEqual((environment / "old.marker").read_text(), "preserve")
+                self.assertEqual(list(root.glob(".env.staging-*")), [])
+
+                with runtime.create_environment(
+                    environment, "3.10", configure=configure
+                ) as transaction:
+                    self.assertFalse((environment / "old.marker").exists())
+                    self.assertEqual(transaction.python_version, "3.10.22")
+                self.assertEqual(list(root.glob(".env.staging-*")), [])
+                self.assertEqual(list(root.glob(".env.backup-*")), [])
 
     def test_download_rejects_untrusted_mismatched_checksum(self):
         payload = b"binary data"

@@ -24,6 +24,8 @@ sudo sunshinecloud-admin upgrade automatic1111 --backend cpu
 
 The AUTOMATIC1111 v1.10.1 Stable Diffusion dependency is pinned to commit `cf1d67a6fd5ea1aa600c4df58e5b47da45f6bdbf` from `https://github.com/w-e-w/stablediffusion.git`. The adapter validates that exact commit during installation, and the launch environment passes the same repository URL and commit to AUTOMATIC1111 so startup cannot fall back to the unavailable Stability-AI URL or a floating branch.
 
+OpenAI CLIP is built with PEP 517 isolation intact. Its manifest entry constrains only that build to `setuptools==80.9.0`; that version was verified to provide `pkg_resources`, while setuptools 82.0.0 does not. Other application packages retain uv's normal isolated build dependency resolution. The selected backend's PyTorch wheels are installed before application requirements, preventing transitive dependencies such as `open-clip-torch` from selecting an unrelated PyTorch release.
+
 Persistent models, outputs, and configuration remain in `/var/lib/sunshinecloud/automatic1111`.
 
 During source replacement, tracked upstream files are taken from the pinned commit. The only existing application-root paths automatically migrated are `models/`, `outputs/`, `embeddings/`, `extensions/`, `config/`, `config.json`, `ui-config.json`, and `styles.csv`. Untracked or ignored files outside that allowlist, or collisions with existing persistent data, abort the operation with paths to review; move or manually merge them before retrying. Files in pinned component repositories are never migrated automatically and block replacement if modified, untracked, or ignored.

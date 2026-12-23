@@ -116,6 +116,21 @@ class Manifest:
             _https_url(package.get("url"), "runtime.dependencies.python_packages[].url")
             if not isinstance(package.get("no_dependencies", False), bool):
                 raise ValueError("python package no_dependencies must be boolean")
+            build_constraints = package.get("build_constraints", [])
+            if (
+                not isinstance(build_constraints, list)
+                or any(
+                    not isinstance(constraint, str)
+                    or not re.fullmatch(
+                        r"[A-Za-z0-9][A-Za-z0-9._-]*==[A-Za-z0-9][A-Za-z0-9.+!_-]*",
+                        constraint,
+                    )
+                    for constraint in build_constraints
+                )
+            ):
+                raise ValueError(
+                    "python package build_constraints must contain exact package==version pins"
+                )
         if not isinstance(repositories, list) or any(not isinstance(item, dict) for item in repositories):
             raise ValueError("runtime.dependencies.repositories must be a list of repository objects")
         repository_names: set[str] = set()

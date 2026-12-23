@@ -54,6 +54,8 @@ class ManifestTest(unittest.TestCase):
             sd_repository["commit"],
         )
         self.assertNotIn("Stability-AI/stablediffusion.git", json.dumps(self.document))
+        clip = manifest.python_packages[0]
+        self.assertEqual(clip["build_constraints"], ["setuptools==80.9.0"])
 
     def test_manifest_list_is_deterministic(self):
         manifests = list_manifests()
@@ -107,6 +109,14 @@ class ManifestTest(unittest.TestCase):
         duplicate = copy.deepcopy(document["runtime"]["dependencies"]["repositories"][0])
         document["runtime"]["dependencies"]["repositories"].append(duplicate)
         with self.assertRaisesRegex(ValueError, "duplicate dependency repository name"):
+            Manifest.from_dict(document)
+
+    def test_manifest_requires_exact_build_dependency_constraints(self):
+        document = copy.deepcopy(self.document)
+        document["runtime"]["dependencies"]["python_packages"][0][
+            "build_constraints"
+        ] = ["setuptools>=80"]
+        with self.assertRaisesRegex(ValueError, "exact package==version pins"):
             Manifest.from_dict(document)
 
     def test_external_manifest_overrides_package_manifest_for_load_and_list(self):

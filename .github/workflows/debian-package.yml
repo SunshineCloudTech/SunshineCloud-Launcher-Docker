@@ -41,7 +41,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Run unit tests
-        run: PYTHONPATH=src python3 -m unittest discover -s tests -v
+        run: make test
 
       - name: Build Debian package
         run: |

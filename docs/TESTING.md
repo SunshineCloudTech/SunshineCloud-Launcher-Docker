@@ -4,13 +4,15 @@ The test suite keeps the following categories separate:
 
 ## Unit tests
 
-Run with:
+Run the project unit suite with:
 
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests -v
+make test
 ```
 
 These tests cover manifest validation and override precedence, package ordering and filtering, PyTorch configuration, checksums, environment/source transactions, injected lifecycle failures and rollback, Git tracked/untracked/ignored-file guards, persistent-data collision/symlink protection, Supervisor/Caddy rendering and restoration, and Debian remove/upgrade/purge maintainer-script behavior.
+
+`make test` is the canonical local test entry point. Debian packaging invokes that same suite through `override_dh_auto_test`; it does not rely on pybuild discovering tests inside the built package directory.
 
 ## Simulated integration tests
 
@@ -18,7 +20,7 @@ Service process execution, configuration validation/reload, package-manager call
 
 ## Debian build tests
 
-GitHub Actions runs the unit/simulated suite and builds the `.deb` in Debian 12 and Debian 13 amd64 containers. The generated packages are stored as Actions artifacts. This does not install the package into a clean Debian host or validate maintainer-script behavior end-to-end.
+GitHub Actions runs `make test` and builds the `.deb` in Debian 12 and Debian 13 amd64 containers. Package construction repeats the suite via `dh_auto_test`. The generated packages are stored as Actions artifacts. This does not install the package into a clean Debian host or validate maintainer-script behavior end-to-end.
 
 ## Real application and GPU tests
 
