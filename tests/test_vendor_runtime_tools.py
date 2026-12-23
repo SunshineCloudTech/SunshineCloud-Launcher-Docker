@@ -22,6 +22,17 @@ class VendorRuntimeToolsTest(unittest.TestCase):
         path.chmod(0o755)
         return path
 
+    def test_debian_rules_vendor_runtime_assets_during_standard_build(self):
+        rules = (ROOT / "debian" / "rules").read_text(encoding="utf-8")
+        self.assertIn("override_dh_auto_build:", rules)
+        self.assertIn("python3 tools/vendor_runtime_tools.py", rules)
+        self.assertIn("dh_auto_build", rules)
+        self.assertLess(
+            rules.index("python3 tools/vendor_runtime_tools.py"),
+            rules.index("dh_auto_build"),
+        )
+        self.assertIn("dh_strip -Xmicromamba -Xruntime-tools/uv", rules)
+
     def test_lock_pins_amd64_release_assets_and_sha256(self):
         lock = vendor.read_lock()
         self.assertEqual(lock["architecture"], "amd64")
