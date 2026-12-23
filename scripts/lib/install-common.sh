@@ -114,6 +114,7 @@ HELP
     debhelper
     dh-python
     dpkg-dev
+    git
     pybuild-plugin-pyproject
     python3
     python3-setuptools
