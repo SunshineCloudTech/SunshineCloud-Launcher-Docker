@@ -3,3 +3,4 @@ debian/sunshinecloud etc/sudoers.d/
 .vendor-runtime-tools/micromamba usr/lib/sunshinecloud/runtime-tools/
 .vendor-runtime-tools/uv usr/lib/sunshinecloud/runtime-tools/
 .vendor-runtime-tools/manifest.json usr/lib/sunshinecloud/runtime-tools/
+debian/third-party-runtime-licenses.md usr/share/doc/sunshinecloud-core/
