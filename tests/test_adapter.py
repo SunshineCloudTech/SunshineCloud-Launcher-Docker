@@ -85,9 +85,9 @@ class AdapterLifecycleTest(unittest.TestCase):
                 return SimpleNamespace(returncode=0, stdout="")
 
             with patch("sunshinecloud.adapters.automatic1111.pwd.getpwnam",
-                       return_value=SimpleNamespace(pw_uid=os.stat(home).st_uid)), \\
+                       return_value=SimpleNamespace(pw_uid=os.stat(home).st_uid)), \
                     patch("sunshinecloud.adapters.automatic1111.shutil.which",
-                          return_value="/usr/sbin/runuser"), \\
+                          return_value="/usr/sbin/runuser"), \
                     patch("sunshinecloud.adapters.automatic1111.run", side_effect=fake_run):
                 from sunshinecloud.adapters.automatic1111 import _configure_git_safe_directory
                 _configure_git_safe_directory(manifest)
@@ -120,9 +120,9 @@ class AdapterLifecycleTest(unittest.TestCase):
                 )
 
             with patch("sunshinecloud.adapters.automatic1111.pwd.getpwnam",
-                       return_value=SimpleNamespace(pw_uid=os.stat(home).st_uid)), \\
+                       return_value=SimpleNamespace(pw_uid=os.stat(home).st_uid)), \
                     patch("sunshinecloud.adapters.automatic1111.shutil.which",
-                          return_value="/usr/sbin/runuser"), \\
+                          return_value="/usr/sbin/runuser"), \
                     patch("sunshinecloud.adapters.automatic1111.run", side_effect=fake_run):
                 from sunshinecloud.adapters.automatic1111 import _configure_git_safe_directory
                 _configure_git_safe_directory(manifest)
