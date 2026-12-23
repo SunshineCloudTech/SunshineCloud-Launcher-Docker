@@ -28,6 +28,43 @@ class AdapterLifecycleTest(unittest.TestCase):
             data_path=str(root / "data" / "automatic1111"),
         )
 
+    def test_torch_load_compatibility_patch_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            application = Path(directory)
+            modules = application / "modules"
+            modules.mkdir()
+            safe_module = modules / "safe.py"
+            safe_module.write_text(
+                "import torch\\nunsafe_torch_load = torch.load\\n",
+                encoding="utf-8",
+            )
+            from sunshinecloud.adapters.automatic1111 import _patch_torch_load_compatibility
+
+            _patch_torch_load_compatibility(application)
+            patched = safe_module.read_text(encoding="utf-8")
+            self.assertIn("_original_torch_load = torch.load", patched)
+            self.assertIn("kwargs.setdefault('weights_only', False)", patched)
+            compile(patched, str(safe_module), "exec")
+
+            _patch_torch_load_compatibility(application)
+            self.assertEqual(safe_module.read_text(encoding="utf-8"), patched)
+
+    def test_torch_load_compatibility_patch_refuses_unknown_upstream_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            application = Path(directory)
+            modules = application / "modules"
+            modules.mkdir()
+            safe_module = modules / "safe.py"
+            safe_module.write_text("unsafe_torch_load = custom_loader\\n", encoding="utf-8")
+            from sunshinecloud.adapters.automatic1111 import _patch_torch_load_compatibility
+
+            with self.assertRaisesRegex(SunshineCloudError, "no longer matches"):
+                _patch_torch_load_compatibility(application)
+            self.assertEqual(
+                safe_module.read_text(encoding="utf-8"),
+                "unsafe_torch_load = custom_loader\\n",
+            )
+
     def test_git_safe_directory_is_added_for_service_user(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
