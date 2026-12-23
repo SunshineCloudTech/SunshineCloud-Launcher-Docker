@@ -121,6 +121,7 @@ case "$command:$target" in
     ;;
 esac
 STUB
+install -m 0755 /usr/local/bin/supervisorctl /usr/bin/supervisorctl
 
 write_stub /usr/local/bin/curl <<'STUB'
 #!/bin/sh
