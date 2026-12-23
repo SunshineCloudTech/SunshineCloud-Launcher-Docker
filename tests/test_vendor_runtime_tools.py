@@ -18,7 +18,7 @@ SPEC.loader.exec_module(vendor)
 
 class VendorRuntimeToolsTest(unittest.TestCase):
     def _executable(self, path: Path, output: str) -> Path:
-        path.write_text(f"#!/bin/sh\nprintf '%s\\\\n' {output!r}\n", encoding="utf-8")
+        path.write_text(f"#!/bin/sh\nprintf '%s\\\n' {output!r}\n", encoding="utf-8")
         path.chmod(0o755)
         return path
 
@@ -138,7 +138,7 @@ class VendorRuntimeToolsTest(unittest.TestCase):
             self.assertEqual(sentinel.read_text(encoding="utf-8"), "old payload")
             self.assertFalse((output / "micromamba").exists())
             self.assertEqual(list(root.glob(".vendor-runtime-tools-staging-*")), [])
-            self.assertFalse((root / ".vendor-runtime-tools-backup-").exists())
+            self.assertEqual(list(root.glob(".vendor-runtime-tools-backup-*")), [])
 
 
 if __name__ == "__main__":
