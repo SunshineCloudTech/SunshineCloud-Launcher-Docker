@@ -219,6 +219,20 @@ class AdapterLifecycleTest(unittest.TestCase):
             healthcheck.assert_not_called()
             set_state.assert_called_once_with("installed")
 
+    def test_status_reports_missing_checkpoint_without_marking_install_incomplete(self):
+        with tempfile.TemporaryDirectory() as directory:
+            adapter = Automatic1111Adapter(self._manifest(Path(directory)))
+            report = {"state": "installed", "issues": []}
+            with patch.object(adapter, "_installation_report", return_value=report), \\
+                    patch("sunshinecloud.adapters.automatic1111._has_checkpoint",
+                          return_value=False):
+                details = adapter.installation_report()
+                status = adapter.status()
+            self.assertEqual(details["state"], "installed")
+            self.assertEqual(details["model_state"], "missing")
+            self.assertIn("installed:", status)
+            self.assertIn("no Stable Diffusion checkpoint", status)
+
     def test_start_requires_a_user_provided_checkpoint(self):
         with tempfile.TemporaryDirectory() as directory:
             adapter = Automatic1111Adapter(self._manifest(Path(directory)))
