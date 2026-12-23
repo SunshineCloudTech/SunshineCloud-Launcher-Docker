@@ -33,6 +33,7 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             build-essential \
             ca-certificates \
+            caddy \
             debhelper \
             dh-python \
             dpkg-dev \
