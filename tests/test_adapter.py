@@ -145,6 +145,36 @@ class AdapterLifecycleTest(unittest.TestCase):
                 with self.assertRaisesRegex(SunshineCloudError, "symlink"):
                     _configure_git_safe_directory(manifest)
 
+    def test_install_without_checkpoint_succeeds_and_leaves_service_stopped(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            adapter = Automatic1111Adapter(self._manifest(root))
+            events = []
+            with ExitStack() as stack:
+                self._install_patches(stack, adapter, root, events)
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111._has_checkpoint",
+                    return_value=False,
+                ))
+                start = stack.enter_context(patch.object(adapter, "start"))
+                set_state = stack.enter_context(patch.object(adapter, "_set_service_state"))
+                healthcheck = stack.enter_context(patch.object(adapter, "wait_for_healthcheck"))
+                adapter.install("cpu")
+            start.assert_not_called()
+            healthcheck.assert_not_called()
+            set_state.assert_called_once_with("installed")
+
+    def test_start_requires_a_user_provided_checkpoint(self):
+        with tempfile.TemporaryDirectory() as directory:
+            adapter = Automatic1111Adapter(self._manifest(Path(directory)))
+            with patch.object(adapter, "_installed", return_value=True), \\
+                    patch("sunshinecloud.adapters.automatic1111._has_checkpoint",
+                          return_value=False), \\
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.control") as control:
+                with self.assertRaisesRegex(SunshineCloudError, "no Stable Diffusion checkpoint"):
+                    adapter.start()
+            control.assert_not_called()
+
     def test_start_accepts_installed_application_in_stopped_state(self):
         with tempfile.TemporaryDirectory() as directory:
             adapter = Automatic1111Adapter(self._manifest(Path(directory)))
@@ -378,6 +408,7 @@ class AdapterLifecycleTest(unittest.TestCase):
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.install_pytorch"))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.ensure_core_tools"))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.secure_tree"))
+        stack.enter_context(patch("sunshinecloud.adapters.automatic1111._has_checkpoint", return_value=True))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111._configure_git_safe_directory"))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.verify_application_permissions"))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.os.chown"))
