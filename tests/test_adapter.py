@@ -179,6 +179,7 @@ class AdapterLifecycleTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             adapter = Automatic1111Adapter(self._manifest(Path(directory)))
             with patch.object(adapter, "_installed", return_value=True), \
+                    patch("sunshinecloud.adapters.automatic1111._has_checkpoint", return_value=True), \
                     patch("sunshinecloud.adapters.automatic1111.supervisor.control",
                           return_value="sunshinecloud-automatic1111: started") as control, \
                     patch.object(adapter, "_set_service_state") as set_state:
@@ -192,6 +193,7 @@ class AdapterLifecycleTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             adapter = Automatic1111Adapter(self._manifest(Path(directory)))
             with patch.object(adapter, "_installed", return_value=True), \
+                    patch("sunshinecloud.adapters.automatic1111._has_checkpoint", return_value=True), \
                     patch(
                         "sunshinecloud.adapters.automatic1111.supervisor.control",
                         side_effect=("STOPPED", "started"),
