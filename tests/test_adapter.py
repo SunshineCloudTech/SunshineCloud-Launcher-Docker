@@ -55,7 +55,7 @@ class AdapterLifecycleTest(unittest.TestCase):
             modules = application / "modules"
             modules.mkdir()
             safe_module = modules / "safe.py"
-            original = "import torch\\nunsafe_torch_load = torch.load\\n"
+            original = "import torch\nunsafe_torch_load = torch.load\n"
             safe_module.write_text(original, encoding="utf-8")
             from sunshinecloud.adapters.automatic1111 import (
                 _is_managed_torch_load_patch,
@@ -70,7 +70,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                 self.assertTrue(_is_managed_torch_load_patch(application))
 
             safe_module.write_text(
-                safe_module.read_text(encoding="utf-8") + "# unrelated local edit\\n",
+                safe_module.read_text(encoding="utf-8") + "# unrelated local edit\n",
                 encoding="utf-8",
             )
             with patch(
@@ -83,7 +83,7 @@ class AdapterLifecycleTest(unittest.TestCase):
         from sunshinecloud.adapters.automatic1111 import _assert_repository_has_no_local_files
 
         repository = Path("/apps/automatic1111")
-        status = SimpleNamespace(stdout=" M modules/safe.py\\n")
+        status = SimpleNamespace(stdout=" M modules/safe.py\n")
         with patch(
             "sunshinecloud.adapters.automatic1111.run",
             return_value=status,
