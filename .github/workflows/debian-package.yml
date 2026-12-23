@@ -104,6 +104,9 @@ jobs:
   release:
     name: Publish versioned GitHub Release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: sunshinecloud-release-${{ github.repository }}
+      cancel-in-progress: false
     needs: build
     runs-on: ubuntu-latest
     permissions:
