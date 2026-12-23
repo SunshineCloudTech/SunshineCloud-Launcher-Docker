@@ -1,7 +1,10 @@
+import configparser
 import grp
 import os
+import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 from ..errors import SunshineCloudError
@@ -14,6 +17,8 @@ MAIN_CONFIG = Path("/etc/supervisor/supervisord.conf")
 LOG_DIR = Path("/var/log/sunshinecloud")
 SUPERVISORCTL = "/usr/bin/supervisorctl"
 SUPERVISORD = "/usr/bin/supervisord"
+_NO_CHANGES = "no config updates to processes"
+_REREAD_LINE = re.compile(r"^([^:]+): (available|changed|disappeared)$")
 
 
 def render_config(manifest: Manifest) -> str:
@@ -38,38 +43,275 @@ def render_config(manifest: Manifest) -> str:
     )
 
 
-def _execute(command: list[str]) -> str:
+def _run(command: list[str]) -> subprocess.CompletedProcess[str]:
     try:
-        result = subprocess.run(
+        return subprocess.run(
             command,
             text=True,
             stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            check=True,
+            stderr=subprocess.PIPE,
+            check=False,
         )
-        return result.stdout.strip()
     except FileNotFoundError as exc:
         raise SunshineCloudError(f"required service command not found: {command[0]}") from exc
-    except subprocess.CalledProcessError as exc:
+    except OSError as exc:
         raise SunshineCloudError(
-            f"service command failed ({' '.join(command)}):\n{exc.stdout.rstrip()}"
+            f"could not execute service command {' '.join(command)}: {exc}"
         ) from exc
 
 
+def _output(result: subprocess.CompletedProcess[str]) -> str:
+    return "\n".join(part.strip() for part in (result.stdout, result.stderr) if part and part.strip())
+
+
+def _execute(command: list[str]) -> str:
+    result = _run(command)
+    if result.returncode:
+        details = []
+        if result.stdout and result.stdout.strip():
+            details.append(f"stdout:\n{result.stdout.rstrip()}")
+        if result.stderr and result.stderr.strip():
+            details.append(f"stderr:\n{result.stderr.rstrip()}")
+        output = "\n".join(details) or "(no command output)"
+        raise SunshineCloudError(
+            f"service command failed (exit code {result.returncode}; "
+            f"{' '.join(command)}):\n{output}"
+        )
+    return _output(result)
+
+
+def _main_config_parser() -> configparser.RawConfigParser:
+    parser = configparser.RawConfigParser()
+    try:
+        with MAIN_CONFIG.open(encoding="utf-8") as stream:
+            parser.read_file(stream)
+    except (OSError, configparser.Error) as exc:
+        raise SunshineCloudError(f"could not parse Supervisor main configuration {MAIN_CONFIG}: {exc}") from exc
+    return parser
+
+
+def _path_from_config(value: str, default: Path) -> Path:
+    expanded = value.replace("%(here)s", str(MAIN_CONFIG.parent)).strip()
+    return Path(os.path.expandvars(expanded)) if expanded else default
+
+
+def _require_root() -> None:
+    if os.geteuid() != 0:
+        raise SunshineCloudError(
+            "Supervisor configuration management requires root; use the "
+            "sunshinecloud-admin entrypoint"
+        )
+
+
+def _supervisor_process_is_alive() -> bool:
+    try:
+        parser = _main_config_parser()
+    except SunshineCloudError:
+        return False
+    pid_path = _path_from_config(
+        parser.get("supervisord", "pidfile", fallback="/var/run/supervisord.pid"),
+        Path("/var/run/supervisord.pid"),
+    )
+    try:
+        pid = int(pid_path.read_text(encoding="ascii").strip())
+    except (OSError, ValueError):
+        pid = None
+    if pid is not None:
+        try:
+            os.kill(pid, 0)
+            return True
+        except PermissionError:
+            return True
+        except ProcessLookupError:
+            pass
+    socket_path = parser.get("unix_http_server", "file", fallback="").strip()
+    if socket_path:
+        return _path_from_config(socket_path, Path(socket_path)).exists()
+    return False
+
+
+def _parse_reread_output(output: str) -> dict[str, str]:
+    changes: dict[str, str] = {}
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    if len(lines) == 1 and lines[0].lower() == _NO_CHANGES:
+        return changes
+    if not lines:
+        raise SunshineCloudError("Supervisor reread succeeded without reporting configuration state")
+    for line in lines:
+        match = _REREAD_LINE.fullmatch(line)
+        if not match:
+            raise SunshineCloudError(f"unrecognized Supervisor reread response: {line}")
+        changes[match.group(1)] = match.group(2)
+    return changes
+
+
+def _validate_isolated() -> None:
+    if not Path(SUPERVISORD).is_file():
+        raise SunshineCloudError("supervisord is not installed")
+    parser = _main_config_parser()
+    with tempfile.TemporaryDirectory(prefix="sunshinecloud-supervisor-check-") as directory:
+        temporary_dir = Path(directory)
+        socket_path = temporary_dir / "supervisor.sock"
+        for section in parser.sections():
+            for key, value in parser.items(section, raw=True):
+                if key != "files":
+                    parser.set(
+                        section,
+                        key,
+                        value.replace("%(here)s", str(MAIN_CONFIG.parent)),
+                    )
+        if not parser.has_section("unix_http_server"):
+            parser.add_section("unix_http_server")
+        parser.set("unix_http_server", "file", str(socket_path))
+        parser.set("unix_http_server", "chmod", "0700")
+        if not parser.has_section("supervisord"):
+            parser.add_section("supervisord")
+        parser.set("supervisord", "logfile", str(temporary_dir / "supervisord.log"))
+        parser.set("supervisord", "pidfile", str(temporary_dir / "supervisord.pid"))
+        parser.set("supervisord", "childlogdir", str(temporary_dir / "childlogs"))
+        (temporary_dir / "childlogs").mkdir()
+        if not parser.has_section("supervisorctl"):
+            parser.add_section("supervisorctl")
+        parser.set("supervisorctl", "serverurl", f"unix://{socket_path}")
+        if parser.has_section("include"):
+            include_files = parser.get("include", "files", fallback="", raw=True)
+            patterns = []
+            for pattern in include_files.split():
+                expanded = pattern.replace("%(here)s", str(MAIN_CONFIG.parent))
+                path = Path(expanded)
+                patterns.append(str(path if path.is_absolute() else MAIN_CONFIG.parent / path))
+            if patterns:
+                parser.set("include", "files", " ".join(patterns))
+        temporary_config = temporary_dir / "supervisord.conf"
+        with temporary_config.open("w", encoding="utf-8") as stream:
+            parser.write(stream)
+        _execute([SUPERVISORD, "-t", "-c", str(temporary_config)])
+
+
+class _SupervisorConfigActivation:
+    def __init__(
+        self,
+        program: str,
+        expected_present: bool,
+        config_path: Path | None = None,
+    ):
+        self.program = program
+        self.expected_present = expected_present
+        self.config_path = config_path
+        self.manager_running = False
+        self.changes: dict[str, str] = {}
+
+    def validate(self) -> None:
+        if self.config_path is not None:
+            self.expected_present = self.config_path.is_file()
+        if not Path(SUPERVISORCTL).is_file():
+            raise SunshineCloudError("supervisorctl is not installed")
+        if not MAIN_CONFIG.is_file():
+            raise SunshineCloudError(
+                f"Supervisor main configuration is missing: {MAIN_CONFIG}"
+            )
+        _require_root()
+
+        result = _run([SUPERVISORCTL, "-c", str(MAIN_CONFIG), "pid"])
+        if result.returncode == 0:
+            if not (result.stdout or "").strip().isdigit():
+                raise SunshineCloudError(
+                    f"Supervisor RPC returned an invalid pid: {_output(result) or '(empty)'}"
+                )
+            self.manager_running = True
+            reread = _execute([SUPERVISORCTL, "-c", str(MAIN_CONFIG), "reread"])
+            self.changes = _parse_reread_output(reread)
+            return
+
+        if _supervisor_process_is_alive():
+            output = _output(result) or "(no command output)"
+            raise SunshineCloudError(
+                "Supervisor appears to be running, but its RPC interface is "
+                f"unavailable (exit code {result.returncode}): {output}"
+            )
+        self.manager_running = False
+        self.changes = {}
+        _validate_isolated()
+
+    def activate(self) -> None:
+        if not self.manager_running:
+            if self.expected_present:
+                raise SunshineCloudError(
+                    "Supervisor is not running; configuration passed isolated validation "
+                    "but could not be activated"
+                )
+            return
+
+        state = self.changes.get(self.program)
+        if self.expected_present:
+            if state == "disappeared":
+                raise SunshineCloudError(
+                    f"Supervisor reread reports the required program {self.program} disappeared"
+                )
+            if state in ("available", "changed"):
+                _execute([
+                    SUPERVISORCTL, "-c", str(MAIN_CONFIG), "update", self.program
+                ])
+            self._verify_program_present()
+            return
+
+        if state in ("available", "changed"):
+            raise SunshineCloudError(
+                f"Supervisor reread reports unexpected {state} program {self.program}"
+            )
+        if state == "disappeared":
+            _execute([SUPERVISORCTL, "-c", str(MAIN_CONFIG), "update", self.program])
+        self._verify_program_absent()
+
+    def _verify_program_present(self) -> None:
+        command = [SUPERVISORCTL, "-c", str(MAIN_CONFIG), "status", self.program]
+        result = _run(command)
+        output = _output(result)
+        if result.returncode:
+            raise SunshineCloudError(
+                f"Supervisor did not load program {self.program} "
+                f"(exit code {result.returncode}): {output or '(no command output)'}"
+            )
+        if not output or not any(
+            line.split(maxsplit=1)[0] == self.program for line in output.splitlines()
+        ):
+            raise SunshineCloudError(
+                f"Supervisor status did not confirm program {self.program}: "
+                f"{output or '(empty response)'}"
+            )
+
+    def _verify_program_absent(self) -> None:
+        command = [SUPERVISORCTL, "-c", str(MAIN_CONFIG), "status", self.program]
+        result = _run(command)
+        output = _output(result)
+        if result.returncode and "no such process" in output.lower():
+            return
+        if result.returncode:
+            raise SunshineCloudError(
+                f"could not verify removal of Supervisor program {self.program} "
+                f"(exit code {result.returncode}): {output or '(no command output)'}"
+            )
+        raise SunshineCloudError(
+            f"Supervisor still reports removed program {self.program}: "
+            f"{output or '(empty response)'}"
+        )
+
+
 def validate_config() -> None:
-    if not Path(SUPERVISORD).is_file() or not MAIN_CONFIG.is_file():
-        raise SunshineCloudError("Supervisor is not installed or its main configuration is missing")
-    _execute([SUPERVISORD, "-t", "-c", str(MAIN_CONFIG)])
+    if not Path(SUPERVISORD).is_file():
+        raise SunshineCloudError("supervisord is not installed")
+    activation = _SupervisorConfigActivation("", expected_present=False)
+    activation.validate()
 
 
-def reload_supervisor() -> None:
-    if not Path(SUPERVISORCTL).is_file():
-        raise SunshineCloudError("supervisorctl is not installed")
-    _execute([SUPERVISORCTL, "reread"])
-    _execute([SUPERVISORCTL, "update"])
+def reload_supervisor(program: str, expected_present: bool = True) -> None:
+    activation = _SupervisorConfigActivation(program, expected_present)
+    activation.validate()
+    activation.activate()
 
 
 def generate_config(manifest: Manifest) -> Path:
+    _require_root()
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     try:
@@ -78,10 +320,15 @@ def generate_config(manifest: Manifest) -> Path:
     except KeyError as exc:
         raise SunshineCloudError("micromamba group is missing; reinstall SunshineCloud core") from exc
     path = CONFIG_DIR / f"{manifest.supervisor_program}.conf"
+    activation = _SupervisorConfigActivation(
+        manifest.supervisor_program,
+        expected_present=True,
+        config_path=path,
+    )
     apply_files(
         {path: render_config(manifest).encode("utf-8")},
-        validate_config,
-        reload_supervisor,
+        activation.validate,
+        activation.activate,
     )
     return path
 
@@ -91,21 +338,34 @@ def config_snapshot(manifest: Manifest) -> FileSnapshot:
 
 
 def restore_config(manifest: Manifest, snapshot: FileSnapshot) -> None:
-    restore_files(snapshot, validate_config, reload_supervisor)
+    _require_root()
+    config_path = CONFIG_DIR / f"{manifest.supervisor_program}.conf"
+    activation = _SupervisorConfigActivation(
+        manifest.supervisor_program,
+        expected_present=snapshot.get(config_path) is not None,
+        config_path=config_path,
+    )
+    restore_files(snapshot, activation.validate, activation.activate)
 
 
 def remove_config(manifest: Manifest) -> None:
+    _require_root()
     path = CONFIG_DIR / f"{manifest.supervisor_program}.conf"
     if not path.exists():
         return
-    apply_files({path: None}, validate_config, reload_supervisor)
+    activation = _SupervisorConfigActivation(
+        manifest.supervisor_program,
+        expected_present=False,
+        config_path=path,
+    )
+    apply_files({path: None}, activation.validate, activation.activate)
 
 
 def control(program: str, action: str, application_id: str) -> str:
     if action not in ("start", "stop", "restart", "status"):
         raise SunshineCloudError(f"unsupported Supervisor action: {action}")
     if os.geteuid() == 0:
-        return _execute([SUPERVISORCTL, action, program])
+        return _execute([SUPERVISORCTL, "-c", str(MAIN_CONFIG), action, program])
     if shutil.which("sudo") is None:
         raise SunshineCloudError("sudo is required for restricted Supervisor control")
     return _execute([
