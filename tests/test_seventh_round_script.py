@@ -150,6 +150,8 @@ class SeventhRoundScriptTest(unittest.TestCase):
         self.assertIn("sunshinecloud-diagnostics/**", workflow)
         self.assertIn("Build and install a real same-version seed package", workflow)
         self.assertIn("find /var/log/sunshinecloud", workflow)
+        self.assertIn("Acquire::https::Timeout=30", workflow)
+        self.assertIn("--max-time 60", workflow)
         self.assertNotIn("run_seventh_round_ci.sh", workflow)
         self.assertNotIn("CI simulation", workflow)
 

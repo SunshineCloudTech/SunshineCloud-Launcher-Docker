@@ -126,8 +126,11 @@ log "当前用户：$(id -un)"
 log "日志：$LOG_FILE"
 
 phase "2/14 安装构建依赖"
-run sudo apt-get update
-run sudo apt-get install -y "${BUILD_DEPS[@]}"
+run sudo apt-get -o Acquire::http::Timeout=30 \
+  -o Acquire::https::Timeout=30 -o Acquire::Retries=2 update
+run sudo apt-get -o Acquire::http::Timeout=30 \
+  -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \
+  install -y "${BUILD_DEPS[@]}"
 
 phase "3/14 创建隔离工作目录并检出固定 Commit"
 WORK_DIR="$(mktemp -d /tmp/sunshinecloud-seventh-round.XXXXXX)"
