@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "architecture": "amd64",
+  "tools": {
+    "micromamba": {
+      "version": "2.10.0",
+      "release": "2.10.0-1",
+      "url": "https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-1/micromamba-linux-64",
+      "sha256": "73ffc9f5294c552c6abf3c647a014e3076a19e6dccd01286302e923a1cba9d1d",
+      "sha256_source": "https://api.github.com/repos/mamba-org/micromamba-releases/releases/tags/2.10.0-1",
+      "format": "binary"
+    },
+    "uv": {
+      "version": "0.14.0",
+      "release": "0.14.0",
+      "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9",
+      "sha256_source": "https://api.github.com/repos/astral-sh/uv/releases/tags/0.14.0",
+      "format": "tar.gz",
+      "archive_member": "uv-x86_64-unknown-linux-gnu/uv"
+    }
+  }
+}
