@@ -79,6 +79,27 @@ jobs:
           print("Verified package-bundled micromamba and uv payloads.")
           PY
 
+      - name: Install Debian package and verify bundled runtime tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends sudo supervisor
+          package="$(find . -maxdepth 1 -type f -name 'sunshinecloud-core_*_amd64.deb' -print -quit)"
+          test -n "$package"
+          dpkg -i "$package"
+          dpkg-query -W -f='${Status} ${Version}\n' sunshinecloud-core
+          test -x /usr/lib/sunshinecloud/runtime-tools/micromamba
+          test -x /usr/lib/sunshinecloud/runtime-tools/uv
+          test -x /opt/sunshinecloud/bin/micromamba
+          test -x /opt/sunshinecloud/bin/uv
+          cmp --silent /usr/lib/sunshinecloud/runtime-tools/micromamba /opt/sunshinecloud/bin/micromamba
+          cmp --silent /usr/lib/sunshinecloud/runtime-tools/uv /opt/sunshinecloud/bin/uv
+          /opt/sunshinecloud/bin/micromamba --version
+          /opt/sunshinecloud/bin/uv --version
+          sunshinecloud-admin init-runtime
+          cmp --silent /usr/lib/sunshinecloud/runtime-tools/micromamba /opt/sunshinecloud/bin/micromamba
+          cmp --silent /usr/lib/sunshinecloud/runtime-tools/uv /opt/sunshinecloud/bin/uv
+          dpkg -V sunshinecloud-core
+
       - name: Upload Debian package
         uses: actions/upload-artifact@v4
         with:
