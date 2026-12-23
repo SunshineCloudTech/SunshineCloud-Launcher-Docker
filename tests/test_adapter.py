@@ -28,6 +28,86 @@ class AdapterLifecycleTest(unittest.TestCase):
             data_path=str(root / "data" / "automatic1111"),
         )
 
+    def test_git_safe_directory_is_added_for_service_user(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = self._manifest(root)
+            home = Path(manifest.data_path)
+            home.mkdir(parents=True)
+            calls = []
+
+            def fake_run(command, **kwargs):
+                calls.append(command)
+                if "--get-all" in command:
+                    return SimpleNamespace(returncode=1, stdout="")
+                if "--add" in command:
+                    (home / ".gitconfig").write_text(
+                        "[safe]\\n\\tdirectory = " + manifest.application_path + "\\n",
+                        encoding="utf-8",
+                    )
+                return SimpleNamespace(returncode=0, stdout="")
+
+            with patch("sunshinecloud.adapters.automatic1111.pwd.getpwnam",
+                       return_value=SimpleNamespace(pw_uid=os.stat(home).st_uid)), \\
+                    patch("sunshinecloud.adapters.automatic1111.shutil.which",
+                          return_value="/usr/sbin/runuser"), \\
+                    patch("sunshinecloud.adapters.automatic1111.run", side_effect=fake_run):
+                from sunshinecloud.adapters.automatic1111 import _configure_git_safe_directory
+                _configure_git_safe_directory(manifest)
+
+            self.assertTrue((home / ".gitconfig").is_file())
+            self.assertEqual(os.stat(home / ".gitconfig").st_mode & 0o777, 0o600)
+            self.assertEqual(sum("--add" in command for command in calls), 1)
+            self.assertTrue(all(command[1:4] == ["--user", manifest.user, "--"]
+                                for command in calls))
+
+    def test_git_safe_directory_is_idempotent_and_preserves_other_entries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = self._manifest(root)
+            home = Path(manifest.data_path)
+            home.mkdir(parents=True)
+            config = home / ".gitconfig"
+            config.write_text(
+                "[safe]\\n\\tdirectory = /apps/another-repository\\n"
+                f"\\tdirectory = {manifest.application_path}\\n",
+                encoding="utf-8",
+            )
+            calls = []
+
+            def fake_run(command, **kwargs):
+                calls.append(command)
+                return SimpleNamespace(
+                    returncode=0,
+                    stdout=f"/apps/another-repository\\n{manifest.application_path}\\n",
+                )
+
+            with patch("sunshinecloud.adapters.automatic1111.pwd.getpwnam",
+                       return_value=SimpleNamespace(pw_uid=os.stat(home).st_uid)), \\
+                    patch("sunshinecloud.adapters.automatic1111.shutil.which",
+                          return_value="/usr/sbin/runuser"), \\
+                    patch("sunshinecloud.adapters.automatic1111.run", side_effect=fake_run):
+                from sunshinecloud.adapters.automatic1111 import _configure_git_safe_directory
+                _configure_git_safe_directory(manifest)
+
+            self.assertEqual(sum("--add" in command for command in calls), 0)
+            self.assertIn("/apps/another-repository", config.read_text(encoding="utf-8"))
+
+    def test_git_safe_directory_rejects_symlinked_gitconfig(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = self._manifest(root)
+            home = Path(manifest.data_path)
+            home.mkdir(parents=True)
+            target = root / "external-gitconfig"
+            target.write_text("", encoding="utf-8")
+            (home / ".gitconfig").symlink_to(target)
+            with patch("sunshinecloud.adapters.automatic1111.pwd.getpwnam",
+                       return_value=SimpleNamespace(pw_uid=os.stat(home).st_uid)):
+                from sunshinecloud.adapters.automatic1111 import _configure_git_safe_directory
+                with self.assertRaisesRegex(SunshineCloudError, "symlink"):
+                    _configure_git_safe_directory(manifest)
+
     def test_start_accepts_installed_application_in_stopped_state(self):
         with tempfile.TemporaryDirectory() as directory:
             adapter = Automatic1111Adapter(self._manifest(Path(directory)))
