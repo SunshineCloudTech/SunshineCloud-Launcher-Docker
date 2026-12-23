@@ -57,6 +57,27 @@ jobs:
           dpkg-buildpackage -us -uc -b
           mv ../sunshinecloud-core_*.deb .
           dpkg-deb --info sunshinecloud-core_*.deb
+          package_root="$(mktemp -d)"
+          trap 'rm -rf "$package_root"' EXIT
+          dpkg-deb --contents sunshinecloud-core_*.deb
+          dpkg-deb --extract sunshinecloud-core_*.deb "$package_root"
+          "$package_root/usr/lib/sunshinecloud/runtime-tools/micromamba" --version
+          "$package_root/usr/lib/sunshinecloud/runtime-tools/uv" --version
+          python3 - "$package_root" <<'PY'
+          import hashlib
+          import json
+          import pathlib
+          import sys
+
+          root = pathlib.Path(sys.argv[1]) / "usr/lib/sunshinecloud/runtime-tools"
+          manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          for name in ("micromamba", "uv"):
+              digest = hashlib.sha256((root / name).read_bytes()).hexdigest()
+              expected = manifest["tools"][name]["binary_sha256"]
+              if digest != expected:
+                  raise SystemExit(f"packaged {name} checksum mismatch")
+          print("Verified package-bundled micromamba and uv payloads.")
+          PY
 
       - name: Upload Debian package
         uses: actions/upload-artifact@v4
