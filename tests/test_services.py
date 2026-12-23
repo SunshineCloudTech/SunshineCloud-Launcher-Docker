@@ -358,10 +358,38 @@ class SupervisorTest(unittest.TestCase):
 
 
 class CaddyTest(unittest.TestCase):
+    def test_auth_directive_matches_installed_caddy_version(self):
+        cases = (
+            ("v2.6.2 h1:legacy", "basicauth"),
+            ("v2.7.6 h1:legacy", "basicauth"),
+            ("v2.8.0 h1:current", "basic_auth"),
+            ("v2.11.7 h1:current", "basic_auth"),
+        )
+        for output, expected in cases:
+            with self.subTest(output=output):
+                result = subprocess.CompletedProcess(["caddy", "version"], 0, output, "")
+                with patch("sunshinecloud.services.caddy.subprocess.run", return_value=result):
+                    self.assertEqual(caddy._auth_directive("/usr/bin/caddy"), expected)
+
+    def test_auth_directive_rejects_unparseable_version(self):
+        result = subprocess.CompletedProcess(["caddy", "version"], 0, "Caddy custom build", "")
+        with patch("sunshinecloud.services.caddy.subprocess.run", return_value=result):
+            with self.assertRaisesRegex(SunshineCloudError, "could not parse Caddy version"):
+                caddy._auth_directive("/usr/bin/caddy")
+
+    def test_auth_directive_reports_version_command_failure(self):
+        with patch(
+            "sunshinecloud.services.caddy.subprocess.run",
+            side_effect=subprocess.CalledProcessError(1, ["caddy", "version"], output="version failed"),
+        ):
+            with self.assertRaisesRegex(SunshineCloudError, "failed to determine Caddy version"):
+                caddy._auth_directive("/usr/bin/caddy")
     def test_render_config_uses_https_auth_internal_ca_and_rotating_logs(self):
         rendered = caddy.render_config(load_manifest("automatic1111"), "$2a$hash")
         self.assertIn("tls internal", rendered)
         self.assertIn("basic_auth /*", rendered)
+        legacy = caddy.render_config(load_manifest("automatic1111"), "$2a$hash", "basicauth")
+        self.assertIn("basicauth /*", legacy)
         self.assertIn("reverse_proxy 127.0.0.1:7860", rendered)
         self.assertIn("roll_size 50MiB", rendered)
         self.assertIn("$2a$hash", rendered)
@@ -371,9 +399,10 @@ class CaddyTest(unittest.TestCase):
     @patch("sunshinecloud.services.caddy.reload_caddy")
     @patch("sunshinecloud.services.caddy.validate_config")
     @patch("sunshinecloud.services.caddy._password_hash", return_value="$2a$hash")
+    @patch("sunshinecloud.services.caddy._auth_directive", return_value="basicauth")
     @patch("sunshinecloud.services.caddy._caddy_path", return_value="/usr/bin/caddy")
     def test_generate_config_adds_import_and_writes_site_config(
-        self, _caddy_path, _password, validate_mock, _reload, _chmod, _chown
+        self, _caddy_path, _auth_directive, _password, validate_mock, _reload, _chmod, _chown
     ):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -386,6 +415,7 @@ class CaddyTest(unittest.TestCase):
             self.assertTrue(path.is_file())
             self.assertIn("import /etc/caddy/conf.d/*.caddy", caddyfile.read_text())
             self.assertIn("tls internal", path.read_text())
+            self.assertIn("basicauth /*", path.read_text())
             validate_mock.assert_called_once()
 
     @patch("sunshinecloud.services.caddy.os.chown")
@@ -396,9 +426,10 @@ class CaddyTest(unittest.TestCase):
     )
     @patch("sunshinecloud.services.caddy.validate_config")
     @patch("sunshinecloud.services.caddy._password_hash", return_value="$2a$hash")
+    @patch("sunshinecloud.services.caddy._auth_directive", return_value="basicauth")
     @patch("sunshinecloud.services.caddy._caddy_path", return_value="/usr/bin/caddy")
     def test_failed_reload_restores_previous_config(
-        self, _caddy_path, _password, _validate, _reload, _chmod, _chown
+        self, _caddy_path, _auth_directive, _password, _validate, _reload, _chmod, _chown
     ):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
