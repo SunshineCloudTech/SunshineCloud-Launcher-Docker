@@ -112,6 +112,49 @@ def _tracked_repository_paths(repository: Path) -> frozenset[str]:
     return frozenset(path for path in paths.split("\0") if path)
 
 
+def _configure_git_safe_directory(manifest: Manifest) -> None:
+    """Trust only this root-owned application checkout for the service account."""
+    account = pwd.getpwnam(manifest.user)
+    home = Path(manifest.data_path)
+    application = Path(manifest.application_path)
+    if home.is_symlink() or not home.is_dir():
+        raise SunshineCloudError(f"service HOME is missing or unsafe: {home}")
+    if home.stat().st_uid != account.pw_uid:
+        raise SunshineCloudError(
+            f"service HOME must be owned by {manifest.user}: {home}"
+        )
+
+    config = home / ".gitconfig"
+    if config.is_symlink():
+        raise SunshineCloudError(f"refusing Git global-config symlink: {config}")
+    runuser = shutil.which("runuser")
+    if not runuser:
+        raise SunshineCloudError("runuser is required to configure the service user's Git settings")
+
+    command = [
+        runuser, "--user", manifest.user, "--", "env",
+        f"HOME={home}", "git", "config", "--global",
+    ]
+    result = run([*command, "--get-all", "safe.directory"], check=False)
+    if result.returncode not in (0, 1):
+        raise SunshineCloudError(
+            f"could not read {manifest.user}'s Git global safe.directory settings: "
+            f"{result.stdout.strip()}"
+        )
+    trusted_paths = {
+        line.strip() for line in result.stdout.splitlines() if line.strip()
+    }
+    if str(application) not in trusted_paths:
+        run([*command, "--add", "safe.directory", str(application)])
+
+    metadata = config.stat()
+    if metadata.st_uid != account.pw_uid:
+        raise SunshineCloudError(
+            f"Git global config is not owned by {manifest.user}: {config}"
+        )
+    os.chmod(config, 0o600)
+
+
 @contextmanager
 def _application_source(manifest: Manifest) -> Iterator[Path]:
     application = Path(manifest.application_path)
@@ -564,6 +607,7 @@ class Automatic1111Adapter(ApplicationAdapter):
                     ) as transaction:
                         secure_tree(environment)
                         secure_tree(application)
+                        _configure_git_safe_directory(self.manifest)
                         verify_application_permissions(application, environment, data_path)
                         service_changes_started = True
                         try:
