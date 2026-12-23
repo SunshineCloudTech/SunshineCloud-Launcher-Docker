@@ -166,6 +166,8 @@ jobs:
           sudo systemctl status supervisor caddy --no-pager || true
           sudo supervisorctl -c /etc/supervisor/supervisord.conf status || true
           sudo journalctl -u supervisor -u caddy --no-pager -n 150 || true
+          sudo find /var/log/sunshinecloud -maxdepth 2 -type f \
+            -print -exec tail -n 250 {} \; 2>&1 || true
 
       - name: Upload real deployment logs and package
         if: always()

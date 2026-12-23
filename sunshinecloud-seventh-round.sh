@@ -328,7 +328,7 @@ run sudo apt-get install -y "$DEB_FILE"
 INSTALLED_VERSION="$(dpkg-query -W -f='${Version}' "$PACKAGE_NAME")"
 [[ "$INSTALLED_VERSION" == "$DEB_VERSION" ]] ||
   die "安装版本不匹配：期望 $DEB_VERSION，实际 $INSTALLED_VERSION"
-run dpkg -V "$PACKAGE_NAME"
+run sudo dpkg -V "$PACKAGE_NAME"
 run sunshinecloud-version
 
 if (( SUPERVISOR_WAS_ACTIVE )); then
