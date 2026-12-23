@@ -2,6 +2,16 @@ name: Seventh-round real deployment acceptance
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/seventh-round-script.yml"
+      - "sunshinecloud-seventh-round.sh"
+      - "src/sunshinecloud/adapters/automatic1111.py"
+      - "src/sunshinecloud/services/supervisor.py"
+      - "tests/test_adapter.py"
+      - "tests/test_services.py"
+      - "tests/test_seventh_round_script.py"
 
 permissions:
   contents: read
