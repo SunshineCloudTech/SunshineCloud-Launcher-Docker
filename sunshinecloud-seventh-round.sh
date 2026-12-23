@@ -581,41 +581,38 @@ phase "14/14 Supervisor、应用启动与 HTTP 健康检查"
   die "A1111 Supervisor 配置不存在"
 sudo systemctl is-active --quiet supervisor || die "Supervisor 服务未运行"
 
-sudo supervisorctl -c /etc/supervisor/supervisord.conf reread
-sudo supervisorctl -c /etc/supervisor/supervisord.conf \
-  update sunshinecloud-automatic1111
+# 从这里开始，应用生命周期只允许通过 SunshineCloud CLI 操作。
+# 不使用 supervisorctl reread/update/start/stop/restart 绕过产品入口。
+run sudo sunshinecloud-start "$APP_ID"
+START_STATUS="$(sudo sunshinecloud-status "$APP_ID")"
+log "CLI start 后状态：$START_STATUS"
+[[ "$START_STATUS" == "running" ]] ||
+  die "CLI start 后状态不是 running：$START_STATUS"
 
-# 先使用项目 CLI；STOPPED 的 supervisorctl status 返回码在此基线中被误判，
-# 仅当 RPC 明确报告 STOPPED 时才使用同一受控 Supervisor Socket 启动并记录该限制。
-if ! run sudo sunshinecloud-start "$APP_ID"; then
-  STATUS="$(
-    sudo supervisorctl -c /etc/supervisor/supervisord.conf \
-      status sunshinecloud-automatic1111 2>&1 || true
-  )"
-  if grep -qE 'sunshinecloud-automatic1111[[:space:]]+STOPPED' <<<"$STATUS"; then
-    log "WARNING: sunshinecloud-start rejected STOPPED as not-installed; using Supervisor directly for this acceptance run"
-    run sudo supervisorctl -c /etc/supervisor/supervisord.conf \
-      start sunshinecloud-automatic1111
-  else
-    die "sunshinecloud-start failed and Supervisor did not report the target as STOPPED: $STATUS"
-  fi
-fi
+run sudo sunshinecloud-stop "$APP_ID"
+STOP_STATUS="$(sudo sunshinecloud-status "$APP_ID")"
+log "CLI stop 后状态：$STOP_STATUS"
+[[ "$STOP_STATUS" == "stopped" ]] ||
+  die "CLI stop 后状态不是 stopped：$STOP_STATUS"
+
+run sudo sunshinecloud-restart "$APP_ID"
+RESTART_STATUS="$(sudo sunshinecloud-status "$APP_ID")"
+log "CLI restart 后状态：$RESTART_STATUS"
+[[ "$RESTART_STATUS" == "running" ]] ||
+  die "CLI restart 后状态不是 running：$RESTART_STATUS"
 
 SUPERVISOR_OK=0
 for attempt in $(seq 1 60); do
   check_model_downloads
-  STATUS="$(
-    sudo supervisorctl -c /etc/supervisor/supervisord.conf \
-      status sunshinecloud-automatic1111 2>&1 || true
-  )"
-  log "Supervisor 状态检查 ${attempt}/60：$STATUS"
-  if grep -qE 'RUNNING' <<<"$STATUS"; then
+  STATUS="$(sudo sunshinecloud-status "$APP_ID")"
+  log "CLI 状态检查 ${attempt}/60：$STATUS"
+  if [[ "$STATUS" == "running" ]]; then
     SUPERVISOR_OK=1
     break
   fi
   sleep 5
 done
-((SUPERVISOR_OK == 1)) || die "Supervisor 未能将 A1111 程序启动至 RUNNING"
+((SUPERVISOR_OK == 1)) || die "CLI 未能确认 A1111 程序处于 RUNNING"
 
 HTTP_OK=0
 for attempt in $(seq 1 180); do
