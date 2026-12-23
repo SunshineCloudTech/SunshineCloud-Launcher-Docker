@@ -162,6 +162,8 @@ class SeventhRoundScriptTest(unittest.TestCase):
         self.assertIn('grep -Eiq', self.script)
         self.assertIn('sudo -u sdwebui "$APP_PYTHON"', self.script)
         self.assertIn("sudo -u sdwebui bash -c 'cd /tmp && exec \"$@\"'", self.script)
+        self.assertIn('run sudo sunshinecloud-doctor', self.script)
+        self.assertIn('run sudo sunshinecloud-status "$APP_ID"', self.script)
 
 
 if __name__ == "__main__":

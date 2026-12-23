@@ -570,8 +570,8 @@ else
   die "未找到 Stable Diffusion 固定源码仓库"
 fi
 
-run sunshinecloud-doctor
-run sunshinecloud-status "$APP_ID"
+run sudo sunshinecloud-doctor
+run sudo sunshinecloud-status "$APP_ID"
 
 phase "14/14 Supervisor、应用启动与 HTTP 健康检查"
 [[ -f /etc/supervisor/conf.d/sunshinecloud-automatic1111.conf ]] ||
@@ -631,6 +631,6 @@ log "最终包版本：$(dpkg-query -W -f='${Version}' "$PACKAGE_NAME")"
 log "最终 Supervisor 状态："
 sudo supervisorctl -c /etc/supervisor/supervisord.conf status
 log "最终 A1111 状态："
-run sunshinecloud-status "$APP_ID"
+run sudo sunshinecloud-status "$APP_ID"
 log "本轮实机验收核心流程完成。"
 log "注意：CPU 路径通过不代表 CUDA 12.8 / NVIDIA GPU 已验证；本脚本不执行模型下载或图像生成。"
