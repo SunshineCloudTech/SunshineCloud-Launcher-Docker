@@ -12,6 +12,138 @@ from sunshinecloud.manifest import load_manifest
 
 
 class RuntimeTest(unittest.TestCase):
+    def _make_bundled_tools(self, root: Path) -> Path:
+        bundle = root / "bundled"
+        bundle.mkdir()
+        tools = {}
+        for name, version, release, output in (
+            ("micromamba", "2.10.0", "2.10.0-1", "2.10.0"),
+            ("uv", "0.14.0", "0.14.0", "uv 0.14.0"),
+        ):
+            binary = bundle / name
+            binary.write_bytes(f"bundled-{name}".encode())
+            tools[name] = {
+                "release": release,
+                "version": version,
+                "version_output": output,
+                "source": f"https://example.invalid/{name}",
+                "sha256_source": f"https://example.invalid/{name}.sha256",
+                "binary_sha256": runtime.sha256(binary),
+            }
+            if name == "uv":
+                tools[name]["archive_sha256"] = "a" * 64
+        (bundle / "manifest.json").write_text(
+            json.dumps({
+                "schema_version": 1,
+                "architecture": "amd64",
+                "tools": tools,
+            }),
+            encoding="utf-8",
+        )
+        return bundle
+
+    def test_init_runtime_installs_verified_package_bundled_tools_without_downloads(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle = self._make_bundled_tools(root)
+            base = root / "opt" / "sunshinecloud"
+
+            def fake_run(command, **_kwargs):
+                executable = Path(command[0]).name
+                tool = "uv" if executable.startswith(".uv.") or executable == "uv" else "micromamba"
+                version = "uv 0.14.0" if tool == "uv" else "2.10.0"
+                return subprocess.CompletedProcess(command, 0, version + "\n")
+
+            with patch("sunshinecloud.runtime.BUNDLED_TOOLS_DIR", bundle), patch(
+                "sunshinecloud.runtime.run", side_effect=fake_run
+            ):
+                record = runtime.initialize_core_tools(base)
+
+            self.assertEqual((base / "bin/micromamba").read_bytes(), b"bundled-micromamba")
+            self.assertEqual((base / "bin/uv").read_bytes(), b"bundled-uv")
+            self.assertEqual(record["micromamba"]["release"], "2.10.0-1")
+            self.assertEqual(record["uv"]["archive_sha256"], "a" * 64)
+            self.assertEqual(
+                json.loads((base / "release-tools.json").read_text()),
+                record,
+            )
+            self.assertEqual((base / "bin/micromamba").stat().st_mode & 0o777, 0o755)
+            self.assertEqual((base / "bin/uv").stat().st_mode & 0o777, 0o755)
+
+    def test_init_runtime_preserves_known_old_tools_until_bundle_is_verified_and_replaces_them(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle = self._make_bundled_tools(root)
+            base = root / "opt" / "sunshinecloud"
+            bin_dir = base / "bin"
+            bin_dir.mkdir(parents=True)
+            old_mamba = bin_dir / "micromamba"
+            old_uv = bin_dir / "uv"
+            old_mamba.write_bytes(b"old-managed-micromamba")
+            old_uv.write_bytes(b"old-managed-uv")
+            runtime.record_install(base / "release-tools.json", {
+                "micromamba": {"sha256": runtime.sha256(old_mamba), "version": "2.9.0"},
+                "uv": {"sha256": runtime.sha256(old_uv), "version": "0.13.0"},
+            })
+
+            def fake_run(command, **_kwargs):
+                executable = Path(command[0]).name
+                tool = "uv" if executable.startswith(".uv.") or executable == "uv" else "micromamba"
+                version = "uv 0.14.0" if tool == "uv" else "2.10.0"
+                return subprocess.CompletedProcess(command, 0, version + "\n")
+
+            with patch("sunshinecloud.runtime.BUNDLED_TOOLS_DIR", bundle), patch(
+                "sunshinecloud.runtime.run", side_effect=fake_run
+            ):
+                runtime.initialize_core_tools(base)
+
+            self.assertEqual(old_mamba.read_bytes(), b"bundled-micromamba")
+            self.assertEqual(old_uv.read_bytes(), b"bundled-uv")
+            self.assertEqual(list(bin_dir.glob("*.backup-*")), [])
+            self.assertEqual(list(bin_dir.glob("*.staging-*")), [])
+
+    def test_init_runtime_refuses_to_overwrite_unrecorded_existing_tool(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle = self._make_bundled_tools(root)
+            base = root / "opt" / "sunshinecloud"
+            bin_dir = base / "bin"
+            bin_dir.mkdir(parents=True)
+            existing = bin_dir / "micromamba"
+            existing.write_bytes(b"operator-managed-binary")
+
+            def fake_run(command, **_kwargs):
+                executable = Path(command[0]).name
+                tool = "uv" if executable.startswith(".uv.") or executable == "uv" else "micromamba"
+                version = "uv 0.14.0" if tool == "uv" else "2.10.0"
+                return subprocess.CompletedProcess(command, 0, version + "\n")
+
+            with patch("sunshinecloud.runtime.BUNDLED_TOOLS_DIR", bundle), patch(
+                "sunshinecloud.runtime.run", side_effect=fake_run
+            ):
+                with self.assertRaisesRegex(SunshineCloudError, "refusing to overwrite"):
+                    runtime.initialize_core_tools(base)
+            self.assertEqual(existing.read_bytes(), b"operator-managed-binary")
+            self.assertFalse((bin_dir / "uv").exists())
+
+    def test_init_runtime_rejects_corrupt_package_bundled_tool(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle = self._make_bundled_tools(root)
+            (bundle / "uv").write_bytes(b"tampered")
+            base = root / "opt" / "sunshinecloud"
+
+            def fake_run(command, **_kwargs):
+                return subprocess.CompletedProcess(command, 0, "2.10.0\n")
+
+            with patch("sunshinecloud.runtime.BUNDLED_TOOLS_DIR", bundle), patch(
+                "sunshinecloud.runtime.run", side_effect=fake_run
+            ):
+                with self.assertRaisesRegex(SunshineCloudError, "uv checksum mismatch"):
+                    runtime.initialize_core_tools(base)
+            self.assertFalse((base / "bin/micromamba").exists())
+            self.assertFalse((base / "bin/uv").exists())
+
     @patch("sunshinecloud.runtime.run")
     def test_pytorch_backend_configuration_comes_from_manifest(self, run_mock):
         manifest = load_manifest("automatic1111")
