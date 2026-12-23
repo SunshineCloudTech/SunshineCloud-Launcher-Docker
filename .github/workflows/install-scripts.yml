@@ -40,3 +40,70 @@ jobs:
         run: shellcheck --severity=warning scripts/lib/install-common.sh scripts/install-ubuntu.sh scripts/install-debian.sh
       - name: Installer safety tests
         run: python3 tests/test_install_scripts.py -v
+
+  ubuntu-installer-smoke:
+    name: Ubuntu ${{ matrix.release }} core installation
+    needs: validate
+    runs-on: ubuntu-${{ matrix.release }}
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ["24.04", "26.04"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Caddy from its official stable repository
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            apt-transport-https ca-certificates curl debian-archive-keyring \
+            debian-keyring gpg
+          curl --connect-timeout 10 --max-time 60 \
+            --fail --location --silent --show-error \
+            https://dl.cloudsmith.io/public/caddy/stable/gpg.key |
+            sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+          curl --connect-timeout 10 --max-time 60 \
+            --fail --location --silent --show-error \
+            https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt |
+            sudo tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends caddy
+      - name: Run official Ubuntu installer (core only)
+        run: ./scripts/install-ubuntu.sh
+      - name: Verify installed package and Runtime tools
+        run: |
+          test "$(dpkg-query -W -f='${db:Status-Status}' sunshinecloud-core)" = installed
+          sudo dpkg -V sunshinecloud-core
+          cmp --silent /usr/lib/sunshinecloud/runtime-tools/micromamba /opt/sunshinecloud/bin/micromamba
+          cmp --silent /usr/lib/sunshinecloud/runtime-tools/uv /opt/sunshinecloud/bin/uv
+          sunshinecloud-version
+
+  debian-installer-smoke:
+    name: Debian ${{ matrix.release }} core installation
+    needs: validate
+    runs-on: ubuntu-latest
+    container:
+      image: debian:${{ matrix.release }}
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ["12", "13"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare non-root installer account
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends sudo
+          useradd --create-home --shell /bin/bash sunshinecloud-ci
+          printf 'sunshinecloud-ci ALL=(ALL) NOPASSWD:ALL\n' >/etc/sudoers.d/sunshinecloud-ci
+          chmod 0440 /etc/sudoers.d/sunshinecloud-ci
+          chown -R sunshinecloud-ci:sunshinecloud-ci "$GITHUB_WORKSPACE"
+      - name: Run official Debian installer (core only)
+        run: |
+          su -s /bin/bash sunshinecloud-ci -c "cd '$GITHUB_WORKSPACE' && ./scripts/install-debian.sh"
+      - name: Verify installed package and Runtime tools
+        run: |
+          test "$(dpkg-query -W -f='${db:Status-Status}' sunshinecloud-core)" = installed
+          dpkg -V sunshinecloud-core
+          cmp --silent /usr/lib/sunshinecloud/runtime-tools/micromamba /opt/sunshinecloud/bin/micromamba
+          cmp --silent /usr/lib/sunshinecloud/runtime-tools/uv /opt/sunshinecloud/bin/uv
+          sunshinecloud-version
