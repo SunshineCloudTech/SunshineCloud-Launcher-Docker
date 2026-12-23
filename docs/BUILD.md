@@ -7,4 +7,4 @@ dpkg-buildpackage -us -uc -b
 lintian ../sunshinecloud-core_*.deb
 ```
 
-Hardware and Debian acceptance testing remain environment-dependent. No GPU, Debian 12/13 installation, or real application generation result should be reported until it is reproduced on the target host.
+GitHub Actions builds on Debian 12 and Debian 13 and publishes each `.deb` as a 14-day workflow artifact. Hardware and full installation acceptance remain environment-dependent. CI package builds and mocked service tests do not prove a complete target-host installation or a real application generation result.

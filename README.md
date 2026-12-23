@@ -16,9 +16,10 @@ The NVIDIA driver is not installed or modified. CPU mode does not require NVIDIA
 ## Core commands
 
 ```bash
-sunshinecloud-init-runtime
-sunshinecloud-launch automatic1111 --backend cpu
-sunshinecloud-launch automatic1111 --backend cuda-12.8
+sudo sunshinecloud-admin init-runtime
+sudo sunshinecloud-admin launch automatic1111 --backend cpu
+# or, after installing a preconfigured NVIDIA driver:
+sudo sunshinecloud-admin launch automatic1111 --backend cuda-12.8
 sunshinecloud-start automatic1111
 sunshinecloud-stop automatic1111
 sunshinecloud-restart automatic1111
@@ -29,13 +30,13 @@ sunshinecloud-list
 sunshinecloud-version
 ```
 
-`launch` creates the environment on the first run. `start` only starts an already installed application and does not install or upgrade dependencies.
+`sunshinecloud-admin launch` installs and initializes the application when needed. Regular `sunshinecloud-launch` only starts an already installed application; `start` never resolves or installs dependencies. Users who need lifecycle commands belong to `micromamba` or `micromamba-admin`; application installation and upgrades are restricted to root or the controlled administrator entrypoint.
 
 ## Installation
 
 ```bash
 dpkg-buildpackage -us -uc -b
 sudo apt install ./sunshinecloud-core_*.deb
-sudo sunshinecloud-init-runtime
-sudo sunshinecloud-launch automatic1111 --backend cpu
+sudo sunshinecloud-admin init-runtime
+sudo sunshinecloud-admin install automatic1111 --backend cpu
 ```

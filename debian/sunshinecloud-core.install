@@ -1,1 +1,2 @@
 src/sunshinecloud/manifests/automatic1111.json etc/sunshinecloud/apps/
+debian/sunshinecloud etc/sudoers.d/

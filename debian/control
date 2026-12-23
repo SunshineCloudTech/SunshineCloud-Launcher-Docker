@@ -19,6 +19,7 @@ Depends:
  ${python3:Depends},
  git,
  ca-certificates,
+ sudo,
  supervisor,
  caddy | sunshinecloud-caddy
 Description: SunshineCloud Debian AI application lifecycle framework

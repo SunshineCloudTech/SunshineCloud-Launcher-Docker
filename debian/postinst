@@ -6,22 +6,21 @@ case "$1" in
     getent group micromamba >/dev/null || addgroup --system micromamba
     getent group micromamba-admin >/dev/null || addgroup --system micromamba-admin
     getent passwd sdwebui >/dev/null || adduser --system --group --home /var/lib/sunshinecloud/automatic1111 --shell /usr/sbin/nologin sdwebui
+    usermod -a -G micromamba sdwebui
     install -d -m 0755 /opt/sunshinecloud/bin
     install -d -m 0755 /opt/sunshinecloud/runtimes/base
     install -d -m 0755 /opt/sunshinecloud/runtimes/python
     install -d -m 0755 /opt/sunshinecloud/runtimes/environments
     install -d -m 0755 /apps
-    install -d -m 0750 -o sdwebui -g sdwebui /var/lib/sunshinecloud
+    install -d -m 0750 -o root -g micromamba /var/lib/sunshinecloud/apps
     install -d -m 0750 -o sdwebui -g sdwebui /var/lib/sunshinecloud/automatic1111
-    install -d -m 0755 /var/log/sunshinecloud
-    if [ -f /etc/caddy/Caddyfile ] && ! grep -Fq 'import /etc/caddy/conf.d/*.caddy' /etc/caddy/Caddyfile; then
-      printf '\nimport /etc/caddy/conf.d/*.caddy\n' >> /etc/caddy/Caddyfile
+    install -d -m 0750 -o root -g micromamba /var/log/sunshinecloud
+    install -d -m 0700 -o root -g root /etc/sunshinecloud/caddy
+    if [ -f /etc/sudoers.d/sunshinecloud ]; then
+      chmod 0440 /etc/sudoers.d/sunshinecloud
+      visudo -cf /etc/sudoers.d/sunshinecloud
     fi
 
-    if command -v supervisorctl >/dev/null 2>&1; then
-      supervisorctl reread >/dev/null 2>&1 || true
-      supervisorctl update >/dev/null 2>&1 || true
-    fi
     ;;
 esac
 

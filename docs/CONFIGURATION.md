@@ -2,8 +2,10 @@
 
 Application data is stored under `/var/lib/sunshinecloud/automatic1111`. Application source is replaceable and stored at `/apps/automatic1111`. The per-application micromamba environment is at `/opt/sunshinecloud/runtimes/environments/automatic1111`.
 
-The installed A1111 environment uses CPU or CUDA 12.8 PyTorch wheel sources selected through `--backend`. The PyTorch combination is recorded in `/var/lib/sunshinecloud/apps/automatic1111.json`.
+The installed A1111 environment uses the CPU or CUDA 12.8 PyTorch wheel source selected through `--backend`. The manifest currently selects torch 2.7.1 and torchvision 0.22.1; official CPython 3.10 amd64 wheels are published on both indexes. This combination is explicitly **unverified for AUTOMATIC1111 v1.10.1**: at the locked commit, upstream defaults to torch 2.1.2, torchvision 0.16.2, and CUDA 12.1. Do not treat the newer candidate as a supported combination until startup and generation tests pass. The selected versions, wheel source, verification status, exact Python version, `uv pip freeze` output, and micromamba package inventory are recorded in `/var/lib/sunshinecloud/apps/automatic1111.json`.
+
+`launch.py` is invoked with `--skip-prepare-environment` so the running service cannot install packages or clone repositories. Pinned upstream repositories and the fixed CLIP dependency are prepared during installation.
 
 Supervisor configuration is `/etc/supervisor/conf.d/sunshinecloud-automatic1111.conf`.
 
-Caddy configuration is `/etc/caddy/conf.d/sunshinecloud-automatic1111.caddy`. It enables HTTPS and basic authentication. The randomly generated credential is stored mode 0600 at `/var/lib/sunshinecloud/caddy/automatic1111.txt`.
+Caddy configuration is `/etc/caddy/conf.d/sunshinecloud-automatic1111.caddy`. It enables HTTPS and basic authentication. The randomly generated credential is stored root-only at `/etc/sunshinecloud/caddy/automatic1111.credentials`.

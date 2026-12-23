@@ -1,0 +1,2 @@
+%micromamba ALL=(root) /usr/bin/sunshinecloud-internal-supervisor
+%micromamba-admin ALL=(root) /usr/bin/sunshinecloud-admin

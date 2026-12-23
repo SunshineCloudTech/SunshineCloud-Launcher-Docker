@@ -1,9 +1,28 @@
 import json
+import re
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Iterable
 
 from .errors import UnsupportedApplicationError
+
+
+_APP_ID = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
+_SHA = re.compile(r"^[0-9a-f]{40}$")
+_VERSION = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
+_PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
+_ALLOWED_PLACEHOLDERS = {"application", "environment", "data"}
+
+
+@dataclass(frozen=True)
+class TorchSpec:
+    torch: str
+    torchvision: str
+    torchaudio: str | None
+    index_url: str
+    cuda: str | None
+    verification: str
+    note: str
 
 
 @dataclass(frozen=True)
@@ -18,42 +37,211 @@ class Manifest:
     data_path: str
     python: str
     compute_backends: tuple[str, ...]
+    pytorch: dict[str, TorchSpec]
+    requirements: tuple[str, ...]
+    python_packages: tuple[dict, ...]
+    repositories: tuple[dict, ...]
     supervisor_program: str
     host: str
     port: int
     proxy_path: str
     user: str
-    launch_args: tuple[str, ...]
+    launch_command: tuple[str, ...]
+    healthcheck_type: str
+    healthcheck_path: str
+    healthcheck_statuses: tuple[int, ...]
 
     @classmethod
     def from_dict(cls, value: dict) -> "Manifest":
-        required = ("id", "name", "version")
-        missing = [key for key in required if not value.get(key)]
-        if missing:
-            raise ValueError("manifest missing required fields: " + ", ".join(missing))
-        source = value["source"]
-        paths = value["paths"]
-        runtime = value["runtime"]
-        service = value["service"]
-        proxy = value["proxy"]
+        if not isinstance(value, dict):
+            raise ValueError("manifest must be a JSON object")
+        for key in ("id", "name", "version", "source", "paths", "runtime",
+                    "service", "proxy", "launch", "healthcheck"):
+            if key not in value:
+                raise ValueError(f"manifest missing required field: {key}")
+
+        app_id = value["id"]
+        if not isinstance(app_id, str) or not _APP_ID.fullmatch(app_id):
+            raise ValueError("manifest id must be a lowercase application identifier")
+        if not isinstance(value["name"], str) or not value["name"].strip():
+            raise ValueError("manifest name must be a non-empty string")
+        if not isinstance(value["version"], (str, int, float)):
+            raise ValueError("manifest version must be a string or number")
+
+        source = _mapping(value["source"], "source")
+        repository = _https_url(source.get("repository"), "source.repository")
+        commit = source.get("commit")
+        if not isinstance(commit, str) or not _SHA.fullmatch(commit):
+            raise ValueError("source.commit must be a 40-character lowercase git SHA")
+
+        paths = _mapping(value["paths"], "paths")
+        application_path = _absolute_path(paths.get("application"), "paths.application")
+        environment_path = _absolute_path(paths.get("environment"), "paths.environment")
+        data_path = _absolute_path(paths.get("data"), "paths.data")
+        if application_path != f"/apps/{app_id}":
+            raise ValueError(f"application path must be /apps/{app_id}")
+        if environment_path != f"/opt/sunshinecloud/runtimes/environments/{app_id}":
+            raise ValueError(f"environment path must be under the registered environment directory")
+        if data_path != f"/var/lib/sunshinecloud/{app_id}":
+            raise ValueError(f"data path must be /var/lib/sunshinecloud/{app_id}")
+
+        runtime = _mapping(value["runtime"], "runtime")
+        python = runtime.get("python")
+        if not isinstance(python, str) or not re.fullmatch(r"3\.\d+", python):
+            raise ValueError("runtime.python must specify a Python minor version, such as 3.10")
+        backends = runtime.get("compute_backends")
+        pytorch_raw = _mapping(runtime.get("pytorch"), "runtime.pytorch")
+        if (not isinstance(backends, list) or not backends
+                or any(not isinstance(item, str) for item in backends)
+                or len(set(backends)) != len(backends)):
+            raise ValueError("runtime.compute_backends must be a non-empty list of unique backend IDs")
+        if set(backends) != set(pytorch_raw):
+            raise ValueError("runtime.pytorch must define exactly the declared compute backends")
+        pytorch = {backend: _torch_spec(backend, spec) for backend, spec in pytorch_raw.items()}
+
+        dependencies = _mapping(runtime.get("dependencies", {}), "runtime.dependencies")
+        requirements = dependencies.get("requirements", [])
+        if (not isinstance(requirements, list) or
+                any(not isinstance(item, str) or not item or "/" in item or ".." in item for item in requirements)):
+            raise ValueError("runtime.dependencies.requirements must be a list of root-level filenames")
+        python_packages = dependencies.get("python_packages", [])
+        repositories = dependencies.get("repositories", [])
+        if not isinstance(python_packages, list) or any(not isinstance(item, dict) for item in python_packages):
+            raise ValueError("runtime.dependencies.python_packages must be a list of package objects")
+        for package in python_packages:
+            _https_url(package.get("url"), "runtime.dependencies.python_packages[].url")
+            if not isinstance(package.get("no_dependencies", False), bool):
+                raise ValueError("python package no_dependencies must be boolean")
+        if not isinstance(repositories, list) or any(not isinstance(item, dict) for item in repositories):
+            raise ValueError("runtime.dependencies.repositories must be a list of repository objects")
+        for item in repositories:
+            _https_url(item.get("url"), "runtime.dependencies.repositories[].url")
+            if not isinstance(item.get("name"), str) or not re.fullmatch(r"[a-zA-Z0-9._-]+", item["name"]):
+                raise ValueError("repository name must be a safe directory name")
+            if not isinstance(item.get("commit"), str) or not _SHA.fullmatch(item["commit"]):
+                raise ValueError("repository commit must be a 40-character lowercase git SHA")
+
+        service = _mapping(value["service"], "service")
+        program = service.get("supervisor_program")
+        if not isinstance(program, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+", program):
+            raise ValueError("service.supervisor_program contains invalid characters")
+        user = service.get("user")
+        if not isinstance(user, str) or user == "root" or not re.fullmatch(r"[a-z_][a-z0-9_-]*[$]?", user):
+            raise ValueError("service.user must be a non-root system user")
+        host = service.get("host")
+        if host != "127.0.0.1":
+            raise ValueError("application services must bind to 127.0.0.1")
+        port = service.get("port")
+        if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
+            raise ValueError("service.port must be an integer in 1..65535")
+
+        proxy = _mapping(value["proxy"], "proxy")
+        proxy_path = proxy.get("path_prefix")
+        if not isinstance(proxy_path, str) or not proxy_path.startswith("/"):
+            raise ValueError("proxy.path_prefix must be an absolute URL path")
+
+        launch = _mapping(value["launch"], "launch")
+        launch_command = launch.get("command")
+        if (not isinstance(launch_command, list) or not launch_command
+                or any(not isinstance(arg, str) or not arg for arg in launch_command)):
+            raise ValueError("launch.command must be a non-empty argument list")
+        for argument in launch_command:
+            placeholders = _PLACEHOLDER.findall(argument)
+            if any(item not in _ALLOWED_PLACEHOLDERS for item in placeholders):
+                raise ValueError(f"unknown launch command placeholder in {argument!r}")
+
+        healthcheck = _mapping(value["healthcheck"], "healthcheck")
+        health_type = healthcheck.get("type")
+        health_path = healthcheck.get("path")
+        statuses = healthcheck.get("expected_status")
+        if health_type != "http":
+            raise ValueError("healthcheck.type must be http")
+        if not isinstance(health_path, str) or not health_path.startswith("/"):
+            raise ValueError("healthcheck.path must be an absolute URL path")
+        if (not isinstance(statuses, list) or not statuses
+                or any(not isinstance(code, int) or isinstance(code, bool) or not 200 <= code < 300
+                       for code in statuses)):
+            raise ValueError("healthcheck.expected_status must contain successful HTTP status codes")
+
         return cls(
-            id=value["id"],
+            id=app_id,
             name=value["name"],
             version=str(value["version"]),
-            repository=source["repository"],
-            commit=source["commit"],
-            application_path=paths["application"],
-            environment_path=paths["environment"],
-            data_path=paths["data"],
-            python=str(runtime["python"]),
-            compute_backends=tuple(runtime["compute_backends"]),
-            supervisor_program=service["supervisor_program"],
-            host=service["host"],
-            port=int(service["port"]),
-            proxy_path=proxy["path_prefix"],
-            user=service["user"],
-            launch_args=tuple(value.get("launch_args", [])),
+            repository=repository,
+            commit=commit,
+            application_path=application_path,
+            environment_path=environment_path,
+            data_path=data_path,
+            python=python,
+            compute_backends=tuple(backends),
+            pytorch=pytorch,
+            requirements=tuple(requirements),
+            python_packages=tuple(python_packages),
+            repositories=tuple(repositories),
+            supervisor_program=program,
+            host=host,
+            port=port,
+            proxy_path=proxy_path,
+            user=user,
+            launch_command=tuple(launch_command),
+            healthcheck_type=health_type,
+            healthcheck_path=health_path,
+            healthcheck_statuses=tuple(statuses),
         )
+
+
+def _mapping(value: object, field: str) -> dict:
+    if not isinstance(value, dict):
+        raise ValueError(f"{field} must be an object")
+    return value
+
+
+def _absolute_path(value: object, field: str) -> str:
+    if not isinstance(value, str) or not PurePosixPath(value).is_absolute() or ".." in PurePosixPath(value).parts:
+        raise ValueError(f"{field} must be a normalized absolute path")
+    return value
+
+
+def _https_url(value: object, field: str) -> str:
+    if not isinstance(value, str) or not value.startswith("https://") or any(char.isspace() for char in value):
+        raise ValueError(f"{field} must be an HTTPS URL")
+    return value
+
+
+def _torch_spec(backend: str, value: object) -> TorchSpec:
+    spec = _mapping(value, f"runtime.pytorch.{backend}")
+    for key in ("torch", "torchvision", "index_url", "verification", "note"):
+        if key not in spec:
+            raise ValueError(f"runtime.pytorch.{backend}.{key} is required")
+    for key in ("torch", "torchvision"):
+        if not isinstance(spec[key], str) or not _VERSION.fullmatch(spec[key]):
+            raise ValueError(f"runtime.pytorch.{backend}.{key} must be a pinned version")
+    audio = spec.get("torchaudio")
+    if audio is not None and (not isinstance(audio, str) or not _VERSION.fullmatch(audio)):
+        raise ValueError(f"runtime.pytorch.{backend}.torchaudio must be pinned or null")
+    index_url = _https_url(spec["index_url"], f"runtime.pytorch.{backend}.index_url")
+    expected_index = {
+        "cpu": "https://download.pytorch.org/whl/cpu",
+        "cuda-12.8": "https://download.pytorch.org/whl/cu128",
+    }.get(backend)
+    if expected_index is None or index_url != expected_index:
+        raise ValueError(f"runtime.pytorch.{backend} has an unsupported official wheel index")
+    expected_cuda = "12.8" if backend == "cuda-12.8" else None
+    if spec.get("cuda") != expected_cuda:
+        raise ValueError(f"runtime.pytorch.{backend}.cuda does not match the backend")
+    if spec["verification"] not in ("verified", "unverified"):
+        raise ValueError("PyTorch verification must be 'verified' or 'unverified'")
+    if not isinstance(spec["note"], str) or not spec["note"]:
+        raise ValueError(f"runtime.pytorch.{backend}.note must explain its verification status")
+    return TorchSpec(
+        torch=spec["torch"],
+        torchvision=spec["torchvision"],
+        torchaudio=audio,
+        index_url=index_url,
+        cuda=expected_cuda,
+        verification=spec["verification"],
+        note=spec["note"],
+    )
 
 
 def manifest_dirs(extra_dirs: Iterable[Path] | None = None) -> tuple[Path, ...]:
@@ -65,6 +253,8 @@ def manifest_dirs(extra_dirs: Iterable[Path] | None = None) -> tuple[Path, ...]:
 
 
 def load_manifest(application_id: str, extra_dirs: Iterable[Path] | None = None) -> Manifest:
+    if not isinstance(application_id, str) or not _APP_ID.fullmatch(application_id):
+        raise UnsupportedApplicationError(f"invalid application identifier: {application_id!r}")
     for directory in manifest_dirs(extra_dirs):
         path = directory / f"{application_id}.json"
         if path.is_file():

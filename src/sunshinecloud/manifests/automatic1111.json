@@ -15,7 +15,66 @@
     "python": "3.10",
     "environment_manager": "micromamba",
     "package_manager": "uv",
-    "compute_backends": ["cpu", "cuda-12.8"]
+    "compute_backends": ["cpu", "cuda-12.8"],
+    "pytorch": {
+      "cpu": {
+        "torch": "2.7.1",
+        "torchvision": "0.22.1",
+        "torchaudio": null,
+        "index_url": "https://download.pytorch.org/whl/cpu",
+        "cuda": null,
+        "verification": "unverified",
+        "note": "Official CPython 3.10 amd64 CPU wheels are available. AUTOMATIC1111 v1.10.1 defaults to torch 2.1.2/torchvision 0.16.2; this candidate has not passed an application startup or generation test."
+      },
+      "cuda-12.8": {
+        "torch": "2.7.1",
+        "torchvision": "0.22.1",
+        "torchaudio": null,
+        "index_url": "https://download.pytorch.org/whl/cu128",
+        "cuda": "12.8",
+        "verification": "unverified",
+        "note": "Official CPython 3.10 amd64 CUDA 12.8 wheels are available. AUTOMATIC1111 v1.10.1 defaults to torch 2.1.2/torchvision 0.16.2 with CUDA 12.1; this candidate has not passed an application startup or GPU generation test."
+      }
+    },
+    "dependencies": {
+      "requirements": [
+        "requirements_versions.txt",
+        "requirements.txt"
+      ],
+      "python_packages": [
+        {
+          "url": "https://github.com/openai/CLIP/archive/d50d76daa670286dd6cacf3bcd80b5e4823fc8e1.zip",
+          "no_dependencies": true
+        }
+      ],
+      "repositories": [
+        {
+          "name": "stable-diffusion-webui-assets",
+          "url": "https://github.com/AUTOMATIC1111/stable-diffusion-webui-assets.git",
+          "commit": "6f7db241d2f8ba7457bac5ca9753331f0c266917"
+        },
+        {
+          "name": "stable-diffusion-stability-ai",
+          "url": "https://github.com/Stability-AI/stablediffusion.git",
+          "commit": "cf1d67a6fd5ea1aa600c4df58e5b47da45f6bdbf"
+        },
+        {
+          "name": "generative-models",
+          "url": "https://github.com/Stability-AI/generative-models.git",
+          "commit": "45c443b316737a4ab6e40413d7794a7f5657c19f"
+        },
+        {
+          "name": "k-diffusion",
+          "url": "https://github.com/crowsonkb/k-diffusion.git",
+          "commit": "ab527a9a6d347f364e3d185ba6d714e22d80cb3c"
+        },
+        {
+          "name": "BLIP",
+          "url": "https://github.com/salesforce/BLIP.git",
+          "commit": "48211a1594f1321b00f14c9f7a5b4813144b2fb9"
+        }
+      ]
+    }
   },
   "service": {
     "supervisor_program": "sunshinecloud-automatic1111",
@@ -27,9 +86,23 @@
     "enabled": true,
     "path_prefix": "/"
   },
-  "launch_args": [
-    "--skip-install",
-    "--skip-torch-cuda-test",
-    "--skip-version-check"
-  ]
+  "launch": {
+    "command": [
+      "{environment}/bin/python",
+      "{application}/launch.py",
+      "--skip-prepare-environment",
+      "--skip-install",
+      "--skip-torch-cuda-test",
+      "--skip-version-check",
+      "--port",
+      "7860",
+      "--data-dir",
+      "{data}"
+    ]
+  },
+  "healthcheck": {
+    "type": "http",
+    "path": "/",
+    "expected_status": [200]
+  }
 }

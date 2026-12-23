@@ -2,3 +2,7 @@
 
 %:
 	dh $@ --with python3 --buildsystem=pybuild
+
+override_dh_fixperms:
+	dh_fixperms
+	chmod 0440 debian/sunshinecloud-core/etc/sudoers.d/sunshinecloud

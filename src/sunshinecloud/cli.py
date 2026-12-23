@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 import platform
+import pwd
 import shutil
 import subprocess
 import sys
@@ -13,6 +14,7 @@ from .errors import NotInstalledError, SunshineCloudError, UnsupportedApplicatio
 from .hardware import nvidia_status
 from .logging import configure_logging
 from .manifest import list_manifests, load_manifest
+from .permissions import require_administrator, require_application_access
 from .runtime import initialize_core_tools
 
 
@@ -64,6 +66,7 @@ def application_lifecycle(argv: list[str]) -> int:
             print(__version__)
             return 0
         if args.command == "init-runtime":
+            require_administrator()
             record = initialize_core_tools()
             print(json.dumps(record, indent=2, sort_keys=True))
             return 0
@@ -72,40 +75,50 @@ def application_lifecycle(argv: list[str]) -> int:
 
         adapter = adapter_for(args.application)
         if args.command == "launch":
-            from pathlib import Path
             state = Path("/var/lib/sunshinecloud/apps") / f"{args.application}.json"
             if not state.is_file():
+                require_administrator()
                 adapter.install(args.backend)
+            else:
+                require_application_access()
             adapter.start()
             print(f"{args.application}: {adapter.status()}")
             return 0
         if args.command == "install":
+            require_administrator()
             adapter.install(args.backend)
             print(f"{args.application}: installed")
             return 0
         if args.command == "start":
+            require_application_access()
             adapter.start()
             print(f"{args.application}: started")
             return 0
         if args.command == "stop":
+            require_application_access()
             adapter.stop()
             print(f"{args.application}: stopped")
             return 0
         if args.command == "restart":
+            require_application_access()
             adapter.restart()
             print(f"{args.application}: restarted")
             return 0
         if args.command == "status":
+            require_application_access()
             print(adapter.status())
             return 0
         if args.command == "logs":
+            require_application_access()
             print(adapter.logs(args.lines))
             return 0
         if args.command == "upgrade":
+            require_administrator()
             adapter.upgrade(args.backend)
             print(f"{args.application}: upgraded")
             return 0
         if args.command == "uninstall":
+            require_administrator()
             if args.purge_data:
                 confirm = input(
                     f"Delete persistent data for {args.application}? Type {args.application} to confirm: "
@@ -117,6 +130,7 @@ def application_lifecycle(argv: list[str]) -> int:
             print(f"{args.application}: uninstalled")
             return 0
         if args.command == "health":
+            require_application_access()
             return 0 if adapter.healthcheck() else 1
         return 2
     except (SunshineCloudError, UnsupportedApplicationError, NotInstalledError, ValueError) as exc:
@@ -219,22 +233,86 @@ def internal_run_entry() -> int:
         print(exc, file=sys.stderr)
         return 1
     manifest = adapter.manifest
-    python = Path(manifest.environment_path) / "bin" / "python"
-    launch = Path(manifest.application_path) / "launch.py"
-    if not python.is_file() or not launch.is_file():
+    if os.geteuid() == 0:
+        print("AUTOMATIC1111 must not run as root", file=sys.stderr)
+        return 1
+    try:
+        current_user = pwd.getpwuid(os.geteuid()).pw_name
+    except KeyError:
+        print("current application user is not registered", file=sys.stderr)
+        return 1
+    if current_user != manifest.user:
+        print(
+            f"AUTOMATIC1111 must run as {manifest.user}, not {current_user}",
+            file=sys.stderr,
+        )
+        return 1
+    replacements = {
+        "application": manifest.application_path,
+        "environment": manifest.environment_path,
+        "data": manifest.data_path,
+    }
+    command = [
+        token.format_map(replacements)
+        for token in manifest.launch_command
+    ]
+    if not Path(command[0]).is_file() or not Path(command[1]).is_file():
         print("AUTOMATIC1111 installation is incomplete", file=sys.stderr)
         return 1
     env = os.environ.copy()
     env["PYTHONNOUSERSITE"] = "1"
     env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
-    command = [
-        str(python), str(launch),
-        *manifest.launch_args,
-        "--port", str(manifest.port),
-        "--data-dir", manifest.data_path,
-    ]
+    env["GRADIO_ANALYTICS_ENABLED"] = "False"
+    env["DO_NOT_TRACK"] = "1"
     try:
-        return subprocess.call(command, cwd=manifest.application_path, env=env)
+        os.execvpe(command[0], command, env)
     except OSError as exc:
         print(str(exc), file=sys.stderr)
         return 1
+
+
+def internal_supervisor_entry() -> int:
+    if os.geteuid() != 0:
+        print("restricted Supervisor helper must run as root", file=sys.stderr)
+        return 1
+    if len(sys.argv) != 3:
+        print(
+            "usage: sunshinecloud-internal-supervisor <application-id> <action>",
+            file=sys.stderr,
+        )
+        return 2
+    application_id, action = sys.argv[1:]
+    if action not in ("start", "stop", "restart", "status"):
+        print(f"unsupported Supervisor action: {action}", file=sys.stderr)
+        return 2
+    try:
+        adapter = adapter_for(application_id)
+        if action == "start":
+            adapter.start()
+        elif action == "stop":
+            adapter.stop()
+        elif action == "restart":
+            adapter.restart()
+        else:
+            print(adapter.status())
+        return 0
+    except (SunshineCloudError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+
+def admin_entry() -> int:
+    if os.geteuid() != 0:
+        print(
+            "sunshinecloud-admin must be invoked through sudo by a micromamba-admin member",
+            file=sys.stderr,
+        )
+        return 1
+    args = sys.argv[1:]
+    if not args or args[0] not in ("install", "upgrade", "uninstall", "launch", "init-runtime"):
+        print(
+            "usage: sunshinecloud-admin {install|upgrade|uninstall|launch|init-runtime} [arguments]",
+            file=sys.stderr,
+        )
+        return 2
+    return application_lifecycle(args)

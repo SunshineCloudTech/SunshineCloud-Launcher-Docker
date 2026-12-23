@@ -32,7 +32,7 @@ def nvidia_status() -> dict:
 
 def validate_backend(backend: str) -> dict:
     if backend == "cpu":
-        return {"backend": "cpu", "gpu": nvidia_status()}
+        return {"backend": "cpu", "gpu": None}
     if backend != "cuda-12.8":
         raise SunshineCloudError(f"unsupported backend: {backend}")
     status = nvidia_status()

@@ -26,6 +26,8 @@ sunshinecloud-version = "sunshinecloud.cli:version_entry"
 sunshinecloud-doctor = "sunshinecloud.cli:doctor_entry"
 sunshinecloud-internal-run = "sunshinecloud.cli:internal_run_entry"
 sunshinecloud-init-runtime = "sunshinecloud.cli:init_runtime_entry"
+sunshinecloud-admin = "sunshinecloud.cli:admin_entry"
+sunshinecloud-internal-supervisor = "sunshinecloud.cli:internal_supervisor_entry"
 
 [tool.setuptools.package-data]
 sunshinecloud = ["manifests/*.json", "templates/*"]
