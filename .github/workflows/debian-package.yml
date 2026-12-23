@@ -169,7 +169,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version="$(dpkg-parsechangelog -S Version)"
+          version="$(sed -n '1s/^sunshinecloud (\([^)]*\)).*/\1/p' debian/changelog)"
           tag="v$version"
           gh release create "$tag" release/* \
             --title "SunshineCloud $version" \
