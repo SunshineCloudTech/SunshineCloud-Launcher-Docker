@@ -395,8 +395,16 @@ class CaddyTest(unittest.TestCase):
         directive = caddy._auth_directive(binary)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            hash_result = subprocess.run(
+                [binary, "hash-password", "--plaintext", "sunshinecloud-ci-test-password"],
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                check=False,
+            )
+            self.assertEqual(hash_result.returncode, 0, hash_result.stdout)
             (root / "site.caddy").write_text(
-                caddy.render_config(manifest, "$2a$10$abcdefghijklmnopqrstuv", directive),
+                caddy.render_config(manifest, hash_result.stdout.strip(), directive),
                 encoding="utf-8",
             )
             main = root / "Caddyfile"
