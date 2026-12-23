@@ -17,6 +17,7 @@ PERSISTENT_ENTRIES = (
     ("embeddings", True),
     ("extensions", True),
     ("config", True),
+    ("config_states", True),
     ("config.json", False),
     ("ui-config.json", False),
     ("styles.csv", False),

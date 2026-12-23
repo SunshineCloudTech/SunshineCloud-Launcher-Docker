@@ -137,18 +137,23 @@ jobs:
           set -Eeuo pipefail
           DATA_ROOT=/var/lib/sunshinecloud/automatic1111
           sudo install -d -o sdwebui -g sdwebui -m 0750 \
-            "$DATA_ROOT/models" "$DATA_ROOT/outputs" "$DATA_ROOT/config"
+            "$DATA_ROOT/models" "$DATA_ROOT/outputs" "$DATA_ROOT/config" \
+            "$DATA_ROOT/config_states"
           printf 'CI sentinel only; not a model or user content.\n' |
             sudo tee "$DATA_ROOT/models/.sunshinecloud-ci-preserve-marker" >/dev/null
           printf 'CI sentinel only.\n' |
             sudo tee "$DATA_ROOT/outputs/.sunshinecloud-ci-preserve-marker" >/dev/null
           printf 'CI sentinel only.\n' |
             sudo tee "$DATA_ROOT/config/.sunshinecloud-ci-preserve-marker" >/dev/null
-          sudo chown -R sdwebui:sdwebui "$DATA_ROOT/models" "$DATA_ROOT/outputs" "$DATA_ROOT/config"
+          printf 'CI sentinel only.\n' |
+            sudo tee "$DATA_ROOT/config_states/.sunshinecloud-ci-preserve-marker" >/dev/null
+          sudo chown -R sdwebui:sdwebui \
+            "$DATA_ROOT/models" "$DATA_ROOT/outputs" "$DATA_ROOT/config" "$DATA_ROOT/config_states"
           sudo sha256sum \
             "$DATA_ROOT/models/.sunshinecloud-ci-preserve-marker" \
             "$DATA_ROOT/outputs/.sunshinecloud-ci-preserve-marker" \
             "$DATA_ROOT/config/.sunshinecloud-ci-preserve-marker" \
+            "$DATA_ROOT/config_states/.sunshinecloud-ci-preserve-marker" \
             >"${RUNNER_TEMP}/sunshinecloud-user-data.sha256"
 
       - name: Run the real acceptance deployment

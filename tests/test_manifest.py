@@ -34,6 +34,7 @@ class ManifestTest(unittest.TestCase):
         )
         self.assertEqual(manifest.application_path, "/apps/automatic1111")
         self.assertIn("--skip-prepare-environment", manifest.launch_command)
+        self.assertIn("--no-download-sd-model", manifest.launch_command)
         self.assertEqual(manifest.pytorch["cpu"].torchaudio, None)
         sd_repository = next(
             item for item in manifest.repositories

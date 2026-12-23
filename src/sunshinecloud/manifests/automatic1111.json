@@ -95,6 +95,7 @@
       "--skip-install",
       "--skip-torch-cuda-test",
       "--skip-version-check",
+      "--no-download-sd-model",
       "--port",
       "7860",
       "--data-dir",

@@ -60,16 +60,29 @@ class PermissionTest(unittest.TestCase):
             (app / "models" / "checkpoint.safetensors").write_text(
                 "keep", encoding="utf-8"
             )
+            (app / "config_states").mkdir()
+            (app / "config_states" / "saved.json").write_text(
+                "keep config state", encoding="utf-8"
+            )
             prepare_user_data(app, data, "sdwebui")
             self.assertTrue((app / "models").is_symlink())
+            self.assertTrue((app / "config_states").is_symlink())
             self.assertEqual(
                 (data / "models" / "checkpoint.safetensors").read_text(),
                 "keep",
+            )
+            self.assertEqual(
+                (data / "config_states" / "saved.json").read_text(),
+                "keep config state",
             )
             prepare_user_data(app, data, "sdwebui")
             self.assertEqual(
                 (data / "models" / "checkpoint.safetensors").read_text(),
                 "keep",
+            )
+            self.assertEqual(
+                (data / "config_states" / "saved.json").read_text(),
+                "keep config state",
             )
 
     @patch("sunshinecloud.permissions.pwd.getpwnam")
