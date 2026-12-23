@@ -15,7 +15,7 @@ The NVIDIA driver is not installed or modified. CPU mode does not require NVIDIA
 
 ## Official installation scripts
 
-Run the matching installer from a complete, writable source checkout as a normal user with sudo access. The script builds the Debian package using the standard `debian/rules` hook, verifies the bundled micromamba/uv assets, and installs or upgrades the package in place.
+Run the matching installer from a complete source checkout located under a directory writable by the installing user, as a normal user with sudo access. The script builds the Debian package using the standard `debian/rules` hook, verifies the bundled micromamba/uv assets, and installs or upgrades the package in place.
 
 Ubuntu 24.04/26.04 (amd64):
 
