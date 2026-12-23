@@ -160,12 +160,6 @@ PY
 grep -Fq '("config_states", True)' "$SOURCE_DIR/src/sunshinecloud/permissions.py" ||
   die "固定 Commit 未将 A1111 config_states 放入持久化数据目录；服务启动会因权限失败"
 
-phase "3.5/14 下载并校验 Debian 包内置 Runtime 工具"
-(
-  cd "$SOURCE_DIR"
-  run python3 tools/vendor_runtime_tools.py
-)
-
 phase "4/14 检查 Debian 构建依赖"
 (
   cd "$SOURCE_DIR"
