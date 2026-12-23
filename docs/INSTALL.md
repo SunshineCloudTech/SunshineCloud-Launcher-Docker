@@ -14,7 +14,6 @@ sudo sunshinecloud-admin install automatic1111 --backend cpu
 To rebuild the Debian package from source, first fetch and verify the pinned tool artifacts, then build:
 
 ```bash
-python3 tools/vendor_runtime_tools.py
 dpkg-buildpackage -us -uc -b
 ```
 
