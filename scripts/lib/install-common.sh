@@ -82,7 +82,7 @@ HELP
   fi
 
   local script_dir repo_root parent_dir build_marker deb_file payload_dir
-  script_dir="$(cd -- "$(dirname -- "$BASH_SOURCE")" && pwd -P)"
+  script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
   repo_root="$(cd -- "$script_dir/../.." && pwd -P)"
   parent_dir="$(dirname -- "$repo_root")"
   if [[ ! -w "$parent_dir" ]]; then
@@ -131,7 +131,7 @@ HELP
 
   echo "==> Checking declared Debian build dependencies"
   (
-    cd "$repo_root"
+    cd "$repo_root" || exit 1
     dpkg-checkbuilddeps
   )
 
@@ -255,7 +255,7 @@ PY
 
   echo "==> Checking declared Debian build dependencies"
   (
-    cd "$repo_root"
+    cd "$repo_root" || exit 1
     dpkg-checkbuilddeps
   )
 
@@ -386,7 +386,6 @@ PY
     fi
     sudo apt-get install -y --no-install-recommends caddy
   fi
-
   echo "==> Installing Debian package build dependencies"
   sudo apt-get -o Acquire::http::Timeout=30 \
     -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \
@@ -394,7 +393,7 @@ PY
 
   echo "==> Checking declared Debian build dependencies"
   (
-    cd "$repo_root"
+    cd "$repo_root" || exit 1
     dpkg-checkbuilddeps
   )
 
