@@ -109,7 +109,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Check out tagged source
+      - name: Check out release source
         uses: actions/checkout@v4
 
       - name: Download Debian 12 package
@@ -124,7 +124,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version="$(dpkg-parsechangelog -S Version)"
+          version="$(sed -n '1s/^sunshinecloud (\([^)]*\)).*/\1/p' debian/changelog)"
           package="$(find release -maxdepth 1 -type f -name 'sunshinecloud-core_*.deb' -print -quit)"
           test -n "$package"
           package_version="$(dpkg-deb -f "$package" Version)"
