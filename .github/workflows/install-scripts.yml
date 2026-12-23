@@ -84,6 +84,7 @@ jobs:
           printf 'sunshinecloud-ci ALL=(ALL) NOPASSWD:ALL\n' >/etc/sudoers.d/sunshinecloud-ci
           chmod 0440 /etc/sudoers.d/sunshinecloud-ci
           chown -R sunshinecloud-ci:sunshinecloud-ci "$GITHUB_WORKSPACE"
+          chown sunshinecloud-ci:sunshinecloud-ci "$(dirname "$GITHUB_WORKSPACE")"
       - name: Run official Debian installer (core only)
         run: |
           su -s /bin/bash sunshinecloud-ci -c "cd '$GITHUB_WORKSPACE' && ./scripts/install-debian.sh"
