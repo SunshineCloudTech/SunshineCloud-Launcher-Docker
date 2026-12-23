@@ -224,12 +224,12 @@ def _patch_torch_load_compatibility(application: Path) -> None:
     source = safe_module.read_text(encoding="utf-8")
     original = "unsafe_torch_load = torch.load"
     patched = (
-        "_original_torch_load = torch.load\\n"
-        "\\ndef unsafe_torch_load(filename, *args, **kwargs):\\n"
-        "    # RestrictedUnpickler has already validated the checkpoint globals.\\n"
-        "    # PyTorch 2.6+ otherwise defaults to weights_only=True and rejects\\n"
-        "    # legacy globals explicitly allowed by AUTOMATIC1111's safe loader.\\n"
-        "    kwargs.setdefault(\\\"weights_only\\\", False)\\n"
+        "_original_torch_load = torch.load\n"
+        "\ndef unsafe_torch_load(filename, *args, **kwargs):\n"
+        "    # RestrictedUnpickler has already validated the checkpoint globals.\n"
+        "    # PyTorch 2.6+ otherwise defaults to weights_only=True and rejects\n"
+        "    # legacy globals explicitly allowed by AUTOMATIC1111's safe loader.\n"
+        "    kwargs.setdefault(\\\"weights_only\\\", False)\n"
         "    return _original_torch_load(filename, *args, **kwargs)"
     )
     if patched in source:
