@@ -12,6 +12,15 @@ on:
       - "tests/test_adapter.py"
       - "tests/test_services.py"
       - "tests/test_seventh_round_script.py"
+      - "debian/control"
+      - "debian/rules"
+      - "debian/postinst"
+      - "debian/sunshinecloud-core.install"
+      - "debian/runtime-tools.lock.json"
+      - "tools/vendor_runtime_tools.py"
+      - "src/sunshinecloud/runtime.py"
+      - "tests/test_runtime.py"
+      - "tests/test_vendor_runtime_tools.py"
 
 permissions:
   contents: read
