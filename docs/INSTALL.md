@@ -2,16 +2,23 @@
 
 SunshineCloud supports Debian 12 and Debian 13 on amd64.
 
-1. Install the package and system dependencies.
-2. Initialize the shared micromamba and uv tools.
-3. Install AUTOMATIC1111 with the selected compute backend.
+1. Build the package with its pinned micromamba and uv tools, or install the published package.
+2. Install AUTOMATIC1111 with the selected compute backend. The package installs the shared tools automatically; no first-run tool download is required.
 
 ```bash
 sudo apt update
 sudo apt install ./sunshinecloud-core_*.deb
-sudo sunshinecloud-admin init-runtime
 sudo sunshinecloud-admin install automatic1111 --backend cpu
 ```
+
+To rebuild the Debian package from source, first fetch and verify the pinned tool artifacts, then build:
+
+```bash
+python3 tools/vendor_runtime_tools.py
+dpkg-buildpackage -us -uc -b
+```
+
+`sunshinecloud-admin init-runtime` remains available as an idempotent repair/verification command. It uses the binaries bundled in the installed package and does not download moving upstream releases.
 
 For NVIDIA GPU mode, install and configure the NVIDIA driver before SunshineCloud. SunshineCloud will refuse GPU installation if `nvidia-smi` is unavailable or no GPU is detected.
 
