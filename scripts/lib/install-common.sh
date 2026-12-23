@@ -82,7 +82,7 @@ HELP
   fi
 
   local script_dir repo_root parent_dir build_marker deb_file payload_dir
-  script_dir="$(cd -- "$(dirname -- "$BASH_SOURCE")" && pwd -P)"
+  script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
   repo_root="$(cd -- "$script_dir/../.." && pwd -P)"
   parent_dir="$(dirname -- "$repo_root")"
   if [[ ! -f "$repo_root/debian/control" || ! -f "$repo_root/debian/rules" || ! -f "$repo_root/pyproject.toml" ]]; then
@@ -125,7 +125,7 @@ HELP
 
   echo "==> Checking declared Debian build dependencies"
   (
-    cd "$repo_root"
+    cd "$repo_root" || exit 1
     dpkg-checkbuilddeps
   )
 
@@ -134,7 +134,7 @@ HELP
 
   echo "==> Building sunshinecloud-core from the checked-out source"
   (
-    cd "$repo_root"
+    cd "$repo_root" || exit 1
     dpkg-buildpackage -us -uc -b
   )
 
