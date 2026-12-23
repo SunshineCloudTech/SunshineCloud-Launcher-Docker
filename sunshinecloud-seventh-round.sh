@@ -31,6 +31,7 @@ BUILD_DEPS=(
 
 TIMESTAMP="$(date '+%Y%m%d-%H%M%S')"
 LOG_FILE="${LOG_FILE:-/var/tmp/sunshinecloud-seventh-round-${TIMESTAMP}.log}"
+PACKAGE_ARTIFACT_DIR="${PACKAGE_ARTIFACT_DIR:-}"
 WORK_DIR=""
 PHASE="初始化"
 FAILED_COMMAND=""
@@ -71,6 +72,7 @@ capture_other_supervisor_programs() {
     die "无法读取 Supervisor 程序组状态，拒绝继续"
   fi
   awk '$1 != "sunshinecloud-automatic1111"' "$raw_output" |
+    awk '{print $1, $2, $3, $4}' |
     sort >"$destination"
 }
 
@@ -160,6 +162,11 @@ DEB_ARCH="$(dpkg-deb -f "$DEB_FILE" Architecture)"
 log "构建包：$DEB_FILE"
 log "包版本：$DEB_VERSION；架构：$DEB_ARCH"
 sha256sum "$DEB_FILE"
+if [[ -n "$PACKAGE_ARTIFACT_DIR" ]]; then
+  mkdir -p "$PACKAGE_ARTIFACT_DIR"
+  cp -- "$DEB_FILE" "$PACKAGE_ARTIFACT_DIR/"
+  log "保留构建包 Artifact：$PACKAGE_ARTIFACT_DIR/$(basename "$DEB_FILE")"
+fi
 run dpkg-deb --contents "$DEB_FILE"
 
 phase "6/14 审查新包维护脚本与数据保护边界"
@@ -351,16 +358,17 @@ if [[ -n "$UV_BEFORE" ]]; then
 fi
 
 phase "11/14 检查 Runtime 与 PyTorch CPU 索引网络"
-if [[ -x "$MAMBA_BIN" ]]; then
-  run "$MAMBA_BIN" --version
-else
-  log "Runtime 尚未初始化：后续安装器将按产品流程处理"
+if [[ ! -x "$MAMBA_BIN" || ! -x "$UV_BIN" ]]; then
+  if [[ -e "$MAMBA_BIN" || -e "$UV_BIN" ]]; then
+    die "检测到不完整的既有 Runtime 工具；为避免覆盖现有工具，拒绝自动初始化"
+  fi
+  log "micromamba/uv Runtime 未完整初始化，执行框架管理的首次初始化"
+  run sudo sunshinecloud-admin init-runtime
 fi
-if [[ -x "$UV_BIN" ]]; then
-  run "$UV_BIN" --version
-else
-  log "WARNING: 未发现 uv；不在验收脚本中另行安装第二份 uv"
-fi
+[[ -x "$MAMBA_BIN" ]] || die "Runtime 初始化后 micromamba 不存在或不可执行"
+[[ -x "$UV_BIN" ]] || die "Runtime 初始化后 uv 不存在或不可执行"
+run "$MAMBA_BIN" --version
+run "$UV_BIN" --version
 
 NETWORK_DIR="$WORK_DIR/network"
 mkdir -p "$NETWORK_DIR"

@@ -1,44 +1,36 @@
-name: Seventh-round acceptance script
+name: Seventh-round real deployment acceptance
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - sunshinecloud-seventh-round.sh
-      - tests/test_seventh_round_script.py
-      - tests/run_seventh_round_ci.sh
-      - .github/workflows/seventh-round-script.yml
 
 permissions:
   contents: read
 
+env:
+  TARGET_COMMIT: 98e5859f5817d0a738af5144e275fe74c7b84115
+
 jobs:
   static-validation:
     name: Script static checks (Ubuntu 26.04)
-    runs-on: ubuntu-latest
-    container:
-      image: ubuntu:26.04
+    runs-on: ubuntu-26.04
     steps:
-      - name: Install static-check tools
-        run: |
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates git python3 shellcheck
-
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Install ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends shellcheck
+
       - name: Bash syntax check
-        run: bash -n sunshinecloud-seventh-round.sh tests/run_seventh_round_ci.sh
+        run: bash -n sunshinecloud-seventh-round.sh
 
       - name: ShellCheck errors and warnings
-        run: shellcheck --severity=warning sunshinecloud-seventh-round.sh tests/run_seventh_round_ci.sh
+        run: shellcheck --severity=warning sunshinecloud-seventh-round.sh
 
       - name: Report ShellCheck style suggestions separately
         run: |
-          style_output="$(shellcheck --severity=style sunshinecloud-seventh-round.sh tests/run_seventh_round_ci.sh 2>&1 || true)"
+          style_output="$(shellcheck --severity=style sunshinecloud-seventh-round.sh 2>&1 || true)"
           if [[ -n "$style_output" ]]; then
             echo "ShellCheck style-only suggestions (non-blocking):"
             printf '%s\n' "$style_output"
@@ -49,20 +41,139 @@ jobs:
       - name: Acceptance-script flow and safety assertions
         run: python3 tests/test_seventh_round_script.py -v
 
-  isolated-package-lifecycle:
-    name: Isolated package and Supervisor simulation (Ubuntu 26.04)
-    runs-on: ubuntu-latest
-    container:
-      image: ubuntu:26.04
+  real-deployment:
+    name: Real CPU deployment (Ubuntu 26.04 hosted VM)
+    needs: static-validation
+    runs-on: ubuntu-26.04
+    timeout-minutes: 360
     steps:
-      - name: Prepare isolated container and checkout dependencies
-        run: |
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates git
-
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Build same-version seed and simulate the acceptance lifecycle
-        run: bash tests/run_seventh_round_ci.sh
+      - name: Record runner and host service baseline
+        run: |
+          cat /etc/os-release
+          uname -a
+          dpkg --print-architecture
+          df -h /
+          systemctl is-system-running || true
+          free -h
+
+      - name: Install real Caddy and Supervisor services
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            apt-transport-https ca-certificates curl debian-archive-keyring \
+            debian-keyring gpg supervisor
+          curl --fail --location --silent --show-error \
+            https://dl.cloudsmith.io/public/caddy/stable/gpg.key |
+            sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+          curl --fail --location --silent --show-error \
+            https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt |
+            sudo tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends caddy supervisor
+          sudo systemctl enable --now supervisor
+          sudo systemctl enable --now caddy
+          sudo systemctl is-active --quiet supervisor
+          sudo systemctl is-active --quiet caddy
+          sudo supervisorctl -c /etc/supervisor/supervisord.conf pid
+          sudo stat -c '%A %a %U:%G %n' /run/supervisor.sock
+          caddy version
+          supervisord --version
+
+      - name: Add a real unrelated Supervisor process for isolation verification
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          RUN_USER="$(id -un)"
+          sudo tee /etc/supervisor/conf.d/sunshinecloud-ci-sentinel.conf >/dev/null <<CONF
+          [program:sunshinecloud-ci-sentinel]
+          command=/usr/bin/sleep 21600
+          user=${RUN_USER}
+          autostart=true
+          autorestart=true
+          startsecs=1
+          stdout_logfile=${RUNNER_TEMP}/sunshinecloud-ci-sentinel.log
+          stderr_logfile=${RUNNER_TEMP}/sunshinecloud-ci-sentinel-error.log
+          CONF
+          sudo supervisorctl -c /etc/supervisor/supervisord.conf reread
+          sudo supervisorctl -c /etc/supervisor/supervisord.conf update
+          sudo supervisorctl -c /etc/supervisor/supervisord.conf \
+            status sunshinecloud-ci-sentinel
+
+      - name: Build and install a real same-version seed package
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get install -y --no-install-recommends \
+            build-essential debhelper dh-python dpkg-dev git \
+            pybuild-plugin-pyproject python3 python3-setuptools
+          SEED_ROOT="$(mktemp -d "${RUNNER_TEMP}/sunshinecloud-seed.XXXXXX")"
+          trap 'rm -rf -- "$SEED_ROOT"' EXIT
+          git fetch --no-tags origin "$TARGET_COMMIT"
+          mkdir -p "$SEED_ROOT/source"
+          git archive "$TARGET_COMMIT" | tar -x -C "$SEED_ROOT/source"
+          (
+            cd "$SEED_ROOT/source"
+            DEB_BUILD_OPTIONS=nocheck dpkg-buildpackage -us -uc -b
+          )
+          SEED_DEB="$(find "$SEED_ROOT" -maxdepth 2 -type f \
+            -name 'sunshinecloud-core_*_amd64.deb' -print -quit)"
+          [[ -n "$SEED_DEB" ]]
+          SEED_VERSION="$(dpkg-deb -f "$SEED_DEB" Version)"
+          printf 'Seed package: %s\nSeed version: %s\n' "$SEED_DEB" "$SEED_VERSION"
+          sudo apt-get install -y "$SEED_DEB"
+          [[ "$(dpkg-query -W -f='${db:Status-Status}' sunshinecloud-core)" == installed ]]
+          [[ "$(dpkg-query -W -f='${Version}' sunshinecloud-core)" == "$SEED_VERSION" ]]
+
+      - name: Seed persistent user-data sentinels
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          DATA_ROOT=/var/lib/sunshinecloud/automatic1111
+          sudo install -d -o sdwebui -g sdwebui -m 0750 \
+            "$DATA_ROOT/models" "$DATA_ROOT/outputs" "$DATA_ROOT/config"
+          printf 'CI sentinel only; not a model or user content.\n' |
+            sudo tee "$DATA_ROOT/models/.sunshinecloud-ci-preserve-marker" >/dev/null
+          printf 'CI sentinel only.\n' |
+            sudo tee "$DATA_ROOT/outputs/.sunshinecloud-ci-preserve-marker" >/dev/null
+          printf 'CI sentinel only.\n' |
+            sudo tee "$DATA_ROOT/config/.sunshinecloud-ci-preserve-marker" >/dev/null
+          sudo chown -R sdwebui:sdwebui "$DATA_ROOT/models" "$DATA_ROOT/outputs" "$DATA_ROOT/config"
+          sudo sha256sum \
+            "$DATA_ROOT/models/.sunshinecloud-ci-preserve-marker" \
+            "$DATA_ROOT/outputs/.sunshinecloud-ci-preserve-marker" \
+            "$DATA_ROOT/config/.sunshinecloud-ci-preserve-marker" \
+            >"${RUNNER_TEMP}/sunshinecloud-user-data.sha256"
+
+      - name: Run the real acceptance deployment
+        env:
+          LOG_FILE: ${{ runner.temp }}/sunshinecloud-seventh-round.log
+          PACKAGE_ARTIFACT_DIR: ${{ runner.temp }}/sunshinecloud-packages
+        run: bash sunshinecloud-seventh-round.sh
+
+      - name: Verify persistent user-data survived the real deployment
+        run: sudo sha256sum --check "${RUNNER_TEMP}/sunshinecloud-user-data.sha256"
+
+      - name: Capture actual service diagnostics
+        if: always()
+        run: |
+          sudo systemctl status supervisor caddy --no-pager || true
+          sudo supervisorctl -c /etc/supervisor/supervisord.conf status || true
+          sudo journalctl -u supervisor -u caddy --no-pager -n 150 || true
+
+      - name: Upload real deployment logs and package
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sunshinecloud-seventh-round-real-ubuntu-26.04
+          path: |
+            ${{ runner.temp }}/sunshinecloud-seventh-round.log
+            ${{ runner.temp }}/sunshinecloud-packages/*.deb
+          if-no-files-found: warn
+          retention-days: 14

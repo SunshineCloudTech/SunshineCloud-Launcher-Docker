@@ -6,6 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "sunshinecloud-seventh-round.sh"
+WORKFLOW = ROOT / ".github/workflows/seventh-round-script.yml"
 
 
 class SeventhRoundScriptTest(unittest.TestCase):
@@ -52,6 +53,7 @@ class SeventhRoundScriptTest(unittest.TestCase):
             self.script.index('run sudo apt-get install -y "$DEB_FILE"'),
         )
         self.assertIn('[[ "$INSTALLED_VERSION" == "$DEB_VERSION" ]]', self.script)
+        self.assertIn('cp -- "$DEB_FILE" "$PACKAGE_ARTIFACT_DIR/"', self.script)
 
     def test_runtime_and_user_data_paths_are_explicitly_preserved(self):
         expected_paths = (
@@ -100,6 +102,7 @@ class SeventhRoundScriptTest(unittest.TestCase):
             'diff -u "$SUPERVISOR_OTHER_BEFORE" "$SUPERVISOR_OTHER_AFTER"',
             self.script,
         )
+        self.assertIn("awk '{print $1, $2, $3, $4}'", self.script)
 
     def test_failures_report_phase_and_command_and_exit_cleanup_runs(self):
         self.assertIn("trap on_error ERR", self.script)
@@ -107,6 +110,24 @@ class SeventhRoundScriptTest(unittest.TestCase):
         self.assertIn('log "失败阶段：$PHASE"', self.script)
         self.assertIn('log "失败命令：$FAILED_COMMAND"', self.script)
         self.assertIn('log "日志文件：$LOG_FILE"', self.script)
+
+    def test_clean_runner_initializes_runtime_without_overwriting_partial_tools(self):
+        self.assertIn('run sudo sunshinecloud-admin init-runtime', self.script)
+        self.assertIn('if [[ -e "$MAMBA_BIN" || -e "$UV_BIN" ]]; then', self.script)
+        self.assertIn("为避免覆盖现有工具，拒绝自动初始化", self.script)
+        self.assertIn('run sudo sunshinecloud-admin install "$APP_ID" --backend cpu', self.script)
+
+    def test_workflow_uses_a_real_ubuntu_runner_and_no_simulation_harness(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("runs-on: ubuntu-26.04", workflow)
+        self.assertNotIn("container:", workflow)
+        self.assertIn("sunshinecloud-admin init-runtime", self.script)
+        self.assertIn("sunshinecloud-admin install", self.script)
+        self.assertIn("sunshinecloud-ci-sentinel", workflow)
+        self.assertIn("Verify persistent user-data survived", workflow)
+        self.assertIn("Build and install a real same-version seed package", workflow)
+        self.assertNotIn("run_seventh_round_ci.sh", workflow)
+        self.assertNotIn("CI simulation", workflow)
 
 
 if __name__ == "__main__":
