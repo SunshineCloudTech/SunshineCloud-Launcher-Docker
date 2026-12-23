@@ -101,8 +101,14 @@ class SeventhRoundScriptTest(unittest.TestCase):
     def test_supervisor_group_matches_manifest_and_other_groups_are_compared(self):
         program = self.manifest["service"]["supervisor_program"]
         self.assertEqual(program, "sunshinecloud-automatic1111")
-        self.assertIn(f"update {program}", self.script)
-        self.assertIn(f"status {program}", self.script)
+        self.assertIn('run sudo sunshinecloud-start "$APP_ID"', self.script)
+        self.assertIn('run sudo sunshinecloud-stop "$APP_ID"', self.script)
+        self.assertIn('run sudo sunshinecloud-restart "$APP_ID"', self.script)
+        self.assertIn('sudo sunshinecloud-status "$APP_ID"', self.script)
+        self.assertNotRegex(
+            self.script,
+            re.compile(r"(?m)^\\s*sudo\\s+supervisorctl[^\\n]*\\b(update|start|stop|restart)\\b"),
+        )
         self.assertIn("SUPERVISOR_OTHER_BEFORE", self.script)
         self.assertIn("SUPERVISOR_OTHER_AFTER", self.script)
         self.assertIn('awk \'$1 != "sunshinecloud-automatic1111"\'', self.script)
