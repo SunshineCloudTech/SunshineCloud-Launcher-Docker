@@ -2,7 +2,7 @@ Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: sunshinecloud
 Source: https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker
 
-Files: *
+Files: src/* tests/* tools/vendor_runtime_tools.py docs/* .github/* README.md LICENSE Makefile pyproject.toml .gitignore sunshinecloud-seventh-round.sh debian/changelog debian/control debian/rules debian/*.install debian/*.postinst debian/*.prerm debian/*.postrm debian/*.dirs debian/runtime-tools.lock.json
 Copyright: 2026 SunshineCloud contributors
 License: AGPL-3.0-or-later
  SunshineCloud source code is licensed under the GNU Affero General Public
@@ -17,7 +17,7 @@ License: BSD-3-Clause
  SunshineCloud. Its upstream project license notice and the additional
  runtime-tool licensing provenance are shipped in
  /usr/share/doc/sunshinecloud-core/third-party-runtime-licenses.md.
- The micromamba conda-forge package metadata reports the composite license
+ The conda-forge micromamba package metadata reports the composite license
  expression BSD-3-Clause AND MIT AND OpenSSL; see
  https://github.com/conda-forge/micromamba-feedstock/tree/main/recipe
  for the enumerated dependency license notices.
