@@ -45,7 +45,7 @@ class EnvironmentTransaction:
 
 def _tool_version(binary: Path, tool: str, expected: str) -> str:
     output = run([str(binary), "--version"]).stdout.strip()
-    pattern = r"^uv\\s+(\\d+\\.\\d+\\.\\d+)(?:\\s|$)" if tool == "uv" else r"^(\\d+\\.\\d+\\.\\d+)(?:\\s|$)"
+    pattern = r"^uv\s+(\d+\.\d+\.\d+)(?:\s|$)" if tool == "uv" else r"^(\d+\.\d+\.\d+)(?:\s|$)"
     match = re.match(pattern, output)
     actual = match.group(1) if match else ""
     if actual != expected:
