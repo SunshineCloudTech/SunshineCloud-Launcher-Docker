@@ -761,9 +761,19 @@ class Automatic1111Adapter(ApplicationAdapter):
     def restart(self) -> None:
         if not self._installed():
             raise NotInstalledError(f"{self.manifest.id} is not installed")
-        supervisor.control(
-            self.manifest.supervisor_program, "restart", self.manifest.id
+        current = supervisor.control(
+            self.manifest.supervisor_program, "status", self.manifest.id
         )
+        if "STOPPED" in current:
+            # Supervisor cannot restart a stopped process group on all supported
+            # versions; starting it is the correct restart transition.
+            supervisor.control(
+                self.manifest.supervisor_program, "start", self.manifest.id
+            )
+        else:
+            supervisor.control(
+                self.manifest.supervisor_program, "restart", self.manifest.id
+            )
         self._set_service_state("running")
 
     def _set_service_state(self, state: str) -> None:
