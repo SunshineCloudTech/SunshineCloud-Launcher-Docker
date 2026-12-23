@@ -422,7 +422,7 @@ for name in ("micromamba", "uv"):
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     ).stdout.strip()
-    match = re.match(r"^(?:uv\\s+)?(\\d+\\.\\d+\\.\\d+)(?:\\s|$)", output)
+    match = re.match(r"^(?:uv\s+)?(\d+\.\d+\.\d+)(?:\s|$)", output)
     version = match.group(1) if match else ""
     if version != expected["version"]:
         raise SystemExit(f"{name} version mismatch: {output}")
