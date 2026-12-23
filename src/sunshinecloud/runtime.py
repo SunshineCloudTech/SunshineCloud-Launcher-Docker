@@ -132,6 +132,7 @@ def initialize_core_tools(base: Path = Path("/opt/sunshinecloud")) -> dict:
     targets: dict[str, Path] = {}
     backups: dict[str, Path] = {}
     replaced: list[str] = []
+    rollback_failures: list[str] = []
     try:
         for tool in ("micromamba", "uv"):
             destination = bin_dir / tool
@@ -175,22 +176,42 @@ def initialize_core_tools(base: Path = Path("/opt/sunshinecloud")) -> dict:
             replaced.append(tool)
 
         record_install(record_path, package_tools)
-    except Exception:
+    except Exception as install_error:
         for tool in reversed(replaced):
             destination = targets[tool]
-            destination.unlink(missing_ok=True)
             backup = backups.get(tool)
-            if backup is not None and backup.exists():
-                os.replace(backup, destination)
+            try:
+                destination.unlink(missing_ok=True)
+                if backup is not None and backup.exists():
+                    os.replace(backup, destination)
+            except OSError as rollback_error:
+                rollback_failures.append(
+                    f"{tool}: could not restore {destination} from {backup}: {rollback_error}"
+                )
         for tool, backup in backups.items():
             if tool not in replaced and backup.exists():
-                os.replace(backup, targets[tool])
+                try:
+                    os.replace(backup, targets[tool])
+                except OSError as rollback_error:
+                    rollback_failures.append(
+                        f"{tool}: could not restore {targets[tool]} from {backup}: {rollback_error}"
+                    )
+        if rollback_failures:
+            retained = [
+                str(backup) for backup in backups.values() if backup.exists()
+            ]
+            raise SunshineCloudError(
+                "runtime tool provisioning failed and rollback was incomplete: "
+                f"{install_error}; {'; '.join(rollback_failures)}. "
+                f"Recovery backups were retained: {retained}"
+            ) from install_error
         raise
     finally:
         for temporary in staged.values():
             temporary.unlink(missing_ok=True)
-        for backup in backups.values():
-            backup.unlink(missing_ok=True)
+        if not rollback_failures:
+            for backup in backups.values():
+                backup.unlink(missing_ok=True)
 
     return package_tools
 
