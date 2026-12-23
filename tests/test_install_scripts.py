@@ -46,6 +46,13 @@ class OfficialInstallerScriptsTest(unittest.TestCase):
         self.assertIn('sudo sunshinecloud-admin install automatic1111 --backend "$backend"', self.common)
         self.assertIn('No package purge was performed', self.common)
 
+    def test_caddy_dependency_is_added_only_when_no_provider_is_installed(self):
+        self.assertIn("An existing Caddy provider is installed; leaving it unchanged.", self.common)
+        self.assertIn("apt-cache policy caddy", self.common)
+        self.assertIn("https://dl.cloudsmith.io/public/caddy/stable/gpg.key", self.common)
+        self.assertIn("https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt", self.common)
+        self.assertIn("install -y --no-install-recommends caddy", self.common)
+
     def test_no_nvidia_driver_mutation_or_tls_bypass(self):
         self.assertNotRegex(
             self.common,
