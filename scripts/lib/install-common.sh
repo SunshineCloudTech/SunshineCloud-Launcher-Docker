@@ -85,6 +85,11 @@ HELP
   script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
   repo_root="$(cd -- "$script_dir/../.." && pwd -P)"
   parent_dir="$(dirname -- "$repo_root")"
+  if [[ ! -w "$parent_dir" ]]; then
+    echo "ERROR: dpkg-buildpackage writes its package output to the checkout parent, which is not writable: $parent_dir" >&2
+    echo "Move the source checkout under a directory owned by the installing user, then rerun this installer." >&2
+    return 1
+  fi
   if [[ ! -f "$repo_root/debian/control" || ! -f "$repo_root/debian/rules" || ! -f "$repo_root/pyproject.toml" ]]; then
     echo "ERROR: installer must be run from a complete SunshineCloud source checkout." >&2
     return 1
