@@ -11,6 +11,10 @@ case "$1" in
     install -d -m 0755 /opt/sunshinecloud/runtimes/base
     install -d -m 0755 /opt/sunshinecloud/runtimes/python
     install -d -m 0755 /opt/sunshinecloud/runtimes/environments
+    if ! sunshinecloud-admin init-runtime; then
+      echo "SunshineCloud: failed to install the package-bundled micromamba/uv tools" >&2
+      exit 1
+    fi
     install -d -m 0755 /apps
     install -d -m 0750 -o root -g micromamba /var/lib/sunshinecloud/apps
     install -d -m 0750 -o sdwebui -g sdwebui /var/lib/sunshinecloud/automatic1111
