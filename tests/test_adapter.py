@@ -42,7 +42,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                     return SimpleNamespace(returncode=1, stdout="")
                 if "--add" in command:
                     (home / ".gitconfig").write_text(
-                        "[safe]\\n\\tdirectory = " + manifest.application_path + "\\n",
+                        "[safe]\n\tdirectory = " + manifest.application_path + "\n",
                         encoding="utf-8",
                     )
                 return SimpleNamespace(returncode=0, stdout="")
@@ -69,8 +69,8 @@ class AdapterLifecycleTest(unittest.TestCase):
             home.mkdir(parents=True)
             config = home / ".gitconfig"
             config.write_text(
-                "[safe]\\n\\tdirectory = /apps/another-repository\\n"
-                f"\\tdirectory = {manifest.application_path}\\n",
+                "[safe]\n\tdirectory = /apps/another-repository\n"
+                f"\tdirectory = {manifest.application_path}\n",
                 encoding="utf-8",
             )
             calls = []
@@ -79,7 +79,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                 calls.append(command)
                 return SimpleNamespace(
                     returncode=0,
-                    stdout=f"/apps/another-repository\\n{manifest.application_path}\\n",
+                    stdout=f"/apps/another-repository\n{manifest.application_path}\n",
                 )
 
             with patch("sunshinecloud.adapters.automatic1111.pwd.getpwnam",
