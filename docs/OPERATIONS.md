@@ -12,7 +12,7 @@ sunshinecloud-logs automatic1111 --lines 200
 
 `sudo sunshinecloud-admin launch <app>` installs and initializes an application when needed. Regular `sunshinecloud-launch <app>` and `sunshinecloud-start <app>` only start an installed application; they never install dependencies.
 
-`sunshinecloud-install` is idempotent for an already installed matching version. It refuses to replace a different source or environment; use `sunshinecloud-upgrade` for replacement. Upgrade stops a running service, prepares the new source and environment, validates both service configurations, activates the app, and waits up to 120 seconds for a healthy HTTP response before it removes backups. On failure it restores the source, environment, install record, service configurations, and prior running/stopped state. A failed rollback reports the component that could not be restored.
+`sunshinecloud-install` is idempotent for an already installed matching version. It refuses to replace a different source or environment; use `sunshinecloud-upgrade` for replacement. Upgrade stops a running service, prepares the new source and environment, validates both service configurations, activates the app, and waits up to 120 seconds for a healthy HTTP response before it removes backups. On failure it restores the source, environment, install record, service configurations, and prior running/stopped state. A failed rollback reports the component that could not be restored. If no user checkpoint exists, the software installation still completes and the service remains stopped; add a trusted model under `/var/lib/sunshinecloud/automatic1111/models/Stable-diffusion/` before starting or restarting it.
 
 ## Upgrade
 
