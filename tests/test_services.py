@@ -384,6 +384,35 @@ class CaddyTest(unittest.TestCase):
         ):
             with self.assertRaisesRegex(SunshineCloudError, "failed to determine Caddy version"):
                 caddy._auth_directive("/usr/bin/caddy")
+
+    def test_rendered_config_adapts_with_installed_caddy(self):
+        import shutil
+
+        binary = shutil.which("caddy")
+        if not binary:
+            self.skipTest("Caddy binary is not installed in this test environment")
+        manifest = load_manifest("automatic1111")
+        directive = caddy._auth_directive(binary)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "site.caddy").write_text(
+                caddy.render_config(manifest, "$2a$10$abcdefghijklmnopqrstuv", directive),
+                encoding="utf-8",
+            )
+            main = root / "Caddyfile"
+            main.write_text(
+                "{\\n    admin off\\n}\\nimport " + str(root / "site.caddy") + "\\n",
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [binary, "adapt", "--config", str(main), "--adapter", "caddyfile"],
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout)
+
     def test_render_config_uses_https_auth_internal_ca_and_rotating_logs(self):
         rendered = caddy.render_config(load_manifest("automatic1111"), "$2a$hash")
         self.assertIn("tls internal", rendered)
