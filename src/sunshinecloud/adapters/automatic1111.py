@@ -127,6 +127,19 @@ def _configure_git_safe_directory(manifest: Manifest) -> None:
     config = home / ".gitconfig"
     if config.is_symlink():
         raise SunshineCloudError(f"refusing Git global-config symlink: {config}")
+    if config.exists():
+        if not config.is_file():
+            raise SunshineCloudError(f"Git global config is not a regular file: {config}")
+        owner = config.stat().st_uid
+        if owner == 0:
+            # Repair a root-created config from an earlier manual setup without
+            # replacing its existing safe.directory entries or other settings.
+            os.chown(config, account.pw_uid, account.pw_gid)
+        elif owner != account.pw_uid:
+            raise SunshineCloudError(
+                f"Git global config is owned by an unexpected account: {config}"
+            )
+        os.chmod(config, 0o600)
     runuser = shutil.which("runuser")
     if not runuser:
         raise SunshineCloudError("runuser is required to configure the service user's Git settings")
