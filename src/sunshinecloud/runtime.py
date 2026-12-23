@@ -5,14 +5,12 @@ import re
 import shlex
 import shutil
 import subprocess
-import tarfile
 import tempfile
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Iterator
-from urllib.request import Request, urlopen
 
 from .errors import SunshineCloudError
 from .manifest import TorchSpec
@@ -20,7 +18,7 @@ from .manifest import TorchSpec
 
 MICROMAMBA = "/opt/sunshinecloud/bin/micromamba"
 UV = "/opt/sunshinecloud/bin/uv"
-_SHA256 = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])")
+BUNDLED_TOOLS_DIR = Path("/usr/lib/sunshinecloud/runtime-tools")
 _TORCH_REQUIREMENT = re.compile(r"^\s*(?:-e\s+)?([A-Za-z0-9_.-]+)(?:\[.*?\])?(?:\s|[<=>!~;@]|$)")
 
 
@@ -45,122 +43,156 @@ class EnvironmentTransaction:
             self.backup = None
 
 
-def _asset_for_release(repo: str, asset_name: str) -> tuple[str, str, str]:
-    url = f"https://api.github.com/repos/{repo}/releases/latest"
-    request = Request(url, headers={"Accept": "application/vnd.github+json"})
-    try:
-        with urlopen(request, timeout=30) as response:
-            release = json.load(response)
-    except Exception as exc:
-        raise SunshineCloudError(f"failed to resolve latest stable release for {repo}: {exc}") from exc
-    assets = {asset["name"]: asset["browser_download_url"] for asset in release.get("assets", [])}
-    checksum_name = asset_name + ".sha256"
-    if asset_name not in assets or checksum_name not in assets:
-        raise SunshineCloudError(f"release {repo}@{release.get('tag_name')} has no {asset_name} and checksum")
-    return str(release["tag_name"]), assets[asset_name], assets[checksum_name]
-
-
-def _read_url(url: str, timeout: int = 30) -> bytes:
-    try:
-        with urlopen(url, timeout=timeout) as response:
-            return response.read()
-    except Exception as exc:
-        raise SunshineCloudError(f"download failed from {url}: {exc}") from exc
-
-
-def _download_verified(url: str, checksum_url: str, destination: Path) -> str:
-    checksum_body = _read_url(checksum_url).decode("ascii", errors="strict")
-    match = _SHA256.search(checksum_body)
-    if match is None:
-        raise SunshineCloudError(f"official SHA-256 file has invalid contents: {checksum_url}")
-    expected = match.group(0).lower()
-
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{destination.name}.", suffix=".download", dir=destination.parent
-    )
-    temporary = Path(temporary_name)
-    try:
-        with os.fdopen(descriptor, "wb") as stream:
-            stream.write(_read_url(url, timeout=120))
-            stream.flush()
-            os.fsync(stream.fileno())
-        actual = sha256(temporary)
-        if actual != expected:
-            raise SunshineCloudError(
-                f"SHA-256 verification failed for {url}: expected {expected}, got {actual}"
-            )
-        os.chmod(temporary, 0o755)
-        os.replace(temporary, destination)
-        return expected
-    finally:
-        temporary.unlink(missing_ok=True)
+def _tool_version(binary: Path, tool: str, expected: str) -> str:
+    output = run([str(binary), "--version"]).stdout.strip()
+    actual = output.removeprefix("uv ").strip() if tool == "uv" else output
+    if actual != expected:
+        raise SunshineCloudError(
+            f"bundled {tool} reports version {output!r}; expected {expected!r}"
+        )
+    return output
 
 
 def initialize_core_tools(base: Path = Path("/opt/sunshinecloud")) -> dict:
+    """Install the package-bundled tool binaries into the persistent runtime path.
+
+    The package payload is immutable and checksum-pinned. The copies under
+    /opt/sunshinecloud/bin intentionally remain outside dpkg ownership so a
+    package remove/reinstall cycle does not erase the runtime tools.
+    """
     base = Path(base)
+    manifest_path = BUNDLED_TOOLS_DIR / "manifest.json"
+    try:
+        bundled = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SunshineCloudError(
+            f"bundled runtime-tools manifest is missing or invalid: {manifest_path}: {exc}"
+        ) from exc
+    if bundled.get("schema_version") != 1 or bundled.get("architecture") != "amd64":
+        raise SunshineCloudError("unsupported bundled runtime-tools manifest")
+
+    tool_records = bundled.get("tools")
+    if not isinstance(tool_records, dict):
+        raise SunshineCloudError("bundled runtime-tools manifest has no tools object")
+
+    base.mkdir(parents=True, exist_ok=True)
     bin_dir = base / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
     (base / "runtimes" / "base").mkdir(parents=True, exist_ok=True)
     (base / "runtimes" / "python").mkdir(parents=True, exist_ok=True)
     (base / "runtimes" / "environments").mkdir(parents=True, exist_ok=True)
 
-    micromamba_version, micromamba_url, micromamba_checksum_url = _asset_for_release(
-        "mamba-org/micromamba-releases", "micromamba-linux-64"
-    )
-    micromamba_path = bin_dir / "micromamba"
-    micromamba_sha = _download_verified(
-        micromamba_url, micromamba_checksum_url, micromamba_path
-    )
+    package_tools: dict[str, dict] = {}
+    sources: dict[str, Path] = {}
+    for tool in ("micromamba", "uv"):
+        metadata = tool_records.get(tool)
+        source = BUNDLED_TOOLS_DIR / tool
+        if not isinstance(metadata, dict):
+            raise SunshineCloudError(f"bundled runtime-tools manifest is missing {tool}")
+        expected_hash = metadata.get("binary_sha256")
+        expected_version = metadata.get("version")
+        if (not isinstance(expected_hash, str) or len(expected_hash) != 64
+                or not isinstance(expected_version, str) or not expected_version):
+            raise SunshineCloudError(f"invalid bundled metadata for {tool}")
+        if source.is_symlink() or not source.is_file():
+            raise SunshineCloudError(f"bundled runtime tool is missing or unsafe: {source}")
+        actual_hash = sha256(source)
+        if actual_hash != expected_hash:
+            raise SunshineCloudError(
+                f"bundled {tool} checksum mismatch: expected {expected_hash}, got {actual_hash}"
+            )
+        version_output = _tool_version(source, tool, expected_version)
+        package_tools[tool] = {
+            "release": metadata.get("release"),
+            "version": version_output,
+            "source": metadata.get("source"),
+            "checksum_source": metadata.get("sha256_source"),
+            "sha256": actual_hash,
+        }
+        if metadata.get("archive_sha256"):
+            package_tools[tool]["archive_sha256"] = metadata["archive_sha256"]
+        sources[tool] = source
 
-    uv_version, uv_url, uv_checksum_url = _asset_for_release(
-        "astral-sh/uv", "uv-x86_64-unknown-linux-gnu.tar.gz"
-    )
-    archive_path = bin_dir / f".uv-{uuid.uuid4().hex}.tar.gz"
-    archive_sha = _download_verified(uv_url, uv_checksum_url, archive_path)
-    staged_uv = bin_dir / f".uv-{uuid.uuid4().hex}"
+    record_path = base / "release-tools.json"
+    previous_record: dict = {}
+    if record_path.exists():
+        try:
+            loaded = json.loads(record_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise SunshineCloudError(
+                f"existing runtime-tools record is invalid; refusing to replace tools: {exc}"
+            ) from exc
+        if not isinstance(loaded, dict):
+            raise SunshineCloudError("existing runtime-tools record is not a JSON object")
+        previous_record = loaded
+
+    staged: dict[str, Path] = {}
+    targets: dict[str, Path] = {}
+    backups: dict[str, Path] = {}
+    replaced: list[str] = []
     try:
-        with tarfile.open(archive_path, "r:gz") as archive:
-            members = [
-                member for member in archive.getmembers()
-                if PurePosixPath(member.name).name == "uv" and member.isfile()
-            ]
-            if len(members) != 1 or ".." in PurePosixPath(members[0].name).parts:
-                raise SunshineCloudError("verified uv archive has an unexpected layout")
-            source = archive.extractfile(members[0])
-            if source is None:
-                raise SunshineCloudError("verified uv archive contains no readable binary")
-            with staged_uv.open("wb") as destination:
-                shutil.copyfileobj(source, destination)
-            staged_uv.chmod(0o755)
-            os.replace(staged_uv, bin_dir / "uv")
-    except (OSError, tarfile.TarError) as exc:
-        raise SunshineCloudError(f"could not safely extract verified uv archive: {exc}") from exc
-    finally:
-        archive_path.unlink(missing_ok=True)
-        staged_uv.unlink(missing_ok=True)
+        for tool in ("micromamba", "uv"):
+            destination = bin_dir / tool
+            targets[tool] = destination
+            if destination.is_symlink():
+                raise SunshineCloudError(
+                    f"refusing to replace runtime-tool symlink: {destination}"
+                )
+            if destination.exists() and not destination.is_file():
+                raise SunshineCloudError(
+                    f"refusing to replace non-file runtime tool: {destination}"
+                )
 
-    micromamba_path = bin_dir / "micromamba"
-    uv_path = bin_dir / "uv"
-    record = {
-        "micromamba": {
-            "release": micromamba_version,
-            "version": run([str(micromamba_path), "--version"]).stdout.strip(),
-            "source": micromamba_url,
-            "checksum_source": micromamba_checksum_url,
-            "sha256": micromamba_sha,
-        },
-        "uv": {
-            "release": uv_version,
-            "version": run([str(uv_path), "--version"]).stdout.strip(),
-            "source": uv_url,
-            "checksum_source": uv_checksum_url,
-            "sha256": sha256(uv_path),
-            "archive_sha256": archive_sha,
-        },
-    }
-    record_install(base / "release-tools.json", record)
-    return record
+            expected_hash = package_tools[tool]["sha256"]
+            if destination.is_file():
+                current_hash = sha256(destination)
+                if current_hash == expected_hash:
+                    continue
+                old_metadata = previous_record.get(tool)
+                if not isinstance(old_metadata, dict) or old_metadata.get("sha256") != current_hash:
+                    raise SunshineCloudError(
+                        f"existing {tool} does not match its recorded managed checksum; "
+                        f"refusing to overwrite {destination}"
+                    )
+
+            temporary = bin_dir / f".{tool}.staging-{uuid.uuid4().hex}"
+            shutil.copyfile(sources[tool], temporary)
+            os.chmod(temporary, 0o755)
+            if sha256(temporary) != expected_hash:
+                raise SunshineCloudError(f"staged {tool} checksum changed during installation")
+            _tool_version(temporary, tool, package_tools[tool]["release"] and (
+                tool_records[tool]["version"]
+            ))
+            staged[tool] = temporary
+
+        for tool, temporary in staged.items():
+            destination = targets[tool]
+            if destination.exists():
+                backup = bin_dir / f".{tool}.backup-{uuid.uuid4().hex}"
+                os.replace(destination, backup)
+                backups[tool] = backup
+            os.replace(temporary, destination)
+            replaced.append(tool)
+
+        record_install(record_path, package_tools)
+    except Exception:
+        for tool in reversed(replaced):
+            destination = targets[tool]
+            destination.unlink(missing_ok=True)
+            backup = backups.get(tool)
+            if backup is not None and backup.exists():
+                os.replace(backup, destination)
+        for tool, backup in backups.items():
+            if tool not in replaced and backup.exists():
+                os.replace(backup, targets[tool])
+        raise
+    finally:
+        for temporary in staged.values():
+            temporary.unlink(missing_ok=True)
+        for backup in backups.values():
+            backup.unlink(missing_ok=True)
+
+    return package_tools
 
 
 def sha256(path: Path) -> str:
