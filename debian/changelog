@@ -1,3 +1,12 @@
+sunshinecloud (0.1.0-2) unstable; urgency=medium
+
+  * Bundle checksum-pinned micromamba and uv release artifacts in the Debian package.
+  * Install bundled tools without downloading upstream binaries on target systems.
+  * Preserve the persistent /opt runtime-tool copies across package removal.
+  * Adapt Caddy HTTP Basic Auth syntax to the installed Caddy version.
+
+ -- SunshineCloud <maintainer@sunshinecloud.invalid>  Wed, 23 Dec 2026 00:00:00 +0000
+
 sunshinecloud (0.1.0-1) unstable; urgency=medium
 
   * Initial SunshineCloud core implementation.
