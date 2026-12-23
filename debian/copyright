@@ -1,10 +1,30 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: sunshinecloud
-Source: https://github.com/SunshineCloudTech/sunshinecloud
+Source: https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker
 
 Files: *
 Copyright: 2026 SunshineCloud contributors
-License: AGPL-3.0
- SunshineCloud is free software: you can redistribute it and/or modify
- it under the terms of the GNU Affero General Public License as published
- by the Free Software Foundation, either version 3 of the License.
+License: AGPL-3.0-or-later
+ SunshineCloud source code is licensed under the GNU Affero General Public
+ License, version 3 or (at your option) any later version. The complete
+ license text is available at https://www.gnu.org/licenses/agpl-3.0.html
+ and in the upstream project license file.
+
+Files: .vendor-runtime-tools/micromamba
+Copyright: 2019 QuantStack and the Mamba contributors
+License: BSD-3-Clause
+ The upstream micromamba executable is distributed separately from
+ SunshineCloud. Its upstream project license notice and the additional
+ runtime-tool licensing provenance are shipped in
+ /usr/share/doc/sunshinecloud-core/third-party-runtime-licenses.md.
+ The micromamba conda-forge package metadata reports the composite license
+ expression BSD-3-Clause AND MIT AND OpenSSL; see
+ https://github.com/conda-forge/micromamba-feedstock/tree/main/recipe
+ for the enumerated dependency license notices.
+
+Files: .vendor-runtime-tools/uv
+Copyright: 2025-2026 Astral Software Inc.; 2026 OpenAI
+License: Apache-2.0 OR MIT
+ The uv executable is dual-licensed under Apache-2.0 or MIT. Complete
+ license texts are shipped in
+ /usr/share/doc/sunshinecloud-core/third-party-runtime-licenses.md.
