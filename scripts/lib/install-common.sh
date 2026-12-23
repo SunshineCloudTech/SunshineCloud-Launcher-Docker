@@ -82,7 +82,7 @@ HELP
   fi
 
   local script_dir repo_root parent_dir build_marker deb_file payload_dir
-  script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+  script_dir="$(cd -- "$(dirname -- "$BASH_SOURCE")" && pwd -P)"
   repo_root="$(cd -- "$script_dir/../.." && pwd -P)"
   parent_dir="$(dirname -- "$repo_root")"
   if [[ ! -w "$parent_dir" ]]; then
@@ -131,7 +131,7 @@ HELP
 
   echo "==> Checking declared Debian build dependencies"
   (
-    cd "$repo_root" || exit 1
+    cd "$repo_root"
     dpkg-checkbuilddeps
   )
 
@@ -140,7 +140,7 @@ HELP
 
   echo "==> Building sunshinecloud-core from the checked-out source"
   (
-    cd "$repo_root" || exit 1
+    cd "$repo_root"
     dpkg-buildpackage -us -uc -b
   )
 
@@ -248,15 +248,14 @@ PY
   echo "No package purge was performed; the installer does not delete application data, models, outputs, or configuration."
   echo "Built package: $deb_file"
 }
- ||
-     dpkg-query -s sunshinecloud-caddy 2>/dev/null | grep -q '^Status: install ok installed
+ || dpkg-query -s sunshinecloud-caddy 2>/dev/null | grep -q '^Status: install ok installed
   sudo apt-get -o Acquire::http::Timeout=30 \
     -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \
     install -y --no-install-recommends "${build_dependencies[@]}"
 
   echo "==> Checking declared Debian build dependencies"
   (
-    cd "$repo_root" || exit 1
+    cd "$repo_root"
     dpkg-checkbuilddeps
   )
 
@@ -265,7 +264,7 @@ PY
 
   echo "==> Building sunshinecloud-core from the checked-out source"
   (
-    cd "$repo_root" || exit 1
+    cd "$repo_root"
     dpkg-buildpackage -us -uc -b
   )
 
@@ -376,22 +375,14 @@ PY
 ; then
     echo "An existing Caddy provider is installed; leaving it unchanged."
   else
-    if ! apt-cache policy caddy | grep -Eq '^[[:space:]]*Candidate: [^()]'; then
+    if ! apt-cache policy caddy | grep -q 'Candidate: [0-9]'; then
       echo "Caddy is not available from the configured APT sources; adding the official Caddy stable repository."
-      sudo apt-get install -y --no-install-recommends \
-        apt-transport-https ca-certificates curl debian-archive-keyring debian-keyring gpg
+      sudo apt-get install -y --no-install-recommends apt-transport-https ca-certificates curl debian-archive-keyring debian-keyring gpg
       sudo install -d -m 0755 /usr/share/keyrings
-      curl --connect-timeout 10 --max-time 60 \
-        --fail --location --silent --show-error \
-        https://dl.cloudsmith.io/public/caddy/stable/gpg.key |
-        sudo gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+      curl --connect-timeout 10 --max-time 60 --fail --location --silent --show-error https://dl.cloudsmith.io/public/caddy/stable/gpg.key | sudo gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
       sudo chmod 0644 /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-      curl --connect-timeout 10 --max-time 60 \
-        --fail --location --silent --show-error \
-        https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt |
-        sudo tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
-      sudo apt-get -o Acquire::http::Timeout=30 \
-        -o Acquire::https::Timeout=30 -o Acquire::Retries=2 update
+      curl --connect-timeout 10 --max-time 60 --fail --location --silent --show-error https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt | sudo tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
+      sudo apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 update
     fi
     sudo apt-get install -y --no-install-recommends caddy
   fi
@@ -403,7 +394,7 @@ PY
 
   echo "==> Checking declared Debian build dependencies"
   (
-    cd "$repo_root" || exit 1
+    cd "$repo_root"
     dpkg-checkbuilddeps
   )
 
@@ -412,7 +403,7 @@ PY
 
   echo "==> Building sunshinecloud-core from the checked-out source"
   (
-    cd "$repo_root" || exit 1
+    cd "$repo_root"
     dpkg-buildpackage -us -uc -b
   )
 
