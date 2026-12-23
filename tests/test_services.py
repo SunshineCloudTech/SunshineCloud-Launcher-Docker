@@ -55,17 +55,18 @@ class SupervisorTest(unittest.TestCase):
         return subprocess.CompletedProcess(command, returncode, stdout, stderr)
 
     def test_explicit_stopped_status_exit_three_is_accepted(self):
-        command = [supervisor.SUPERVISORCTL, "status", "sunshinecloud-automatic1111"]
-        result = self._result(
-            command,
-            3,
-            stdout="sunshinecloud-automatic1111 STOPPED Not started\\n",
+        program = "sunshinecloud-automatic1111"
+        command = [supervisor.SUPERVISORCTL, "status", program]
+        outputs = (
+            f"{program}      STOPPED   Dec 23 11:47 AM\\n",
+            f"{program}\\tSTOPPED\\tNot started\\n",
         )
-        with patch("sunshinecloud.services.supervisor._run", return_value=result):
-            output = supervisor._execute(
-                command, stopped_program="sunshinecloud-automatic1111"
-            )
-        self.assertIn("STOPPED", output)
+        for stdout in outputs:
+            with self.subTest(stdout=stdout):
+                result = self._result(command, 3, stdout=stdout)
+                with patch("sunshinecloud.services.supervisor._run", return_value=result):
+                    output = supervisor._execute(command, stopped_program=program)
+                self.assertIn("STOPPED", output)
 
     def test_stopped_status_does_not_mask_missing_program_or_rpc_errors(self):
         command = [supervisor.SUPERVISORCTL, "status", "sunshinecloud-automatic1111"]
