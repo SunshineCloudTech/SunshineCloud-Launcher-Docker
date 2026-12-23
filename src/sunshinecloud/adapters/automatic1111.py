@@ -213,6 +213,42 @@ def _application_source(manifest: Manifest) -> Iterator[Path]:
             shutil.rmtree(staging, ignore_errors=True)
 
 
+def _patch_torch_load_compatibility(application: Path) -> None:
+    """Keep A1111's restricted checkpoint validation compatible with PyTorch 2.6+."""
+    safe_module = application / "modules" / "safe.py"
+    if safe_module.is_symlink() or not safe_module.is_file():
+        raise SunshineCloudError(
+            f"AUTOMATIC1111 safe checkpoint loader is missing or unsafe: {safe_module}"
+        )
+
+    source = safe_module.read_text(encoding="utf-8")
+    original = "unsafe_torch_load = torch.load"
+    patched = (
+        "_original_torch_load = torch.load\\n"
+        "\\ndef unsafe_torch_load(filename, *args, **kwargs):\\n"
+        "    # RestrictedUnpickler has already validated the checkpoint globals.\\n"
+        "    # PyTorch 2.6+ otherwise defaults to weights_only=True and rejects\\n"
+        "    # legacy globals explicitly allowed by AUTOMATIC1111's safe loader.\\n"
+        "    kwargs.setdefault(\\\"weights_only\\\", False)\\n"
+        "    return _original_torch_load(filename, *args, **kwargs)"
+    )
+    if patched in source:
+        return
+    if source.count(original) != 1:
+        raise SunshineCloudError(
+            "AUTOMATIC1111 safe.py no longer matches the expected upstream torch.load "
+            "hook; refusing to apply an unreviewed compatibility patch"
+        )
+    updated = source.replace(original, patched, 1)
+    temporary = safe_module.with_name(f".{safe_module.name}.sunshinecloud-tmp")
+    try:
+        temporary.write_text(updated, encoding="utf-8")
+        os.chmod(temporary, safe_module.stat().st_mode & 0o777)
+        os.replace(temporary, safe_module)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def _install_pinned_repositories(application: Path, manifest: Manifest) -> None:
     repositories = application / "repositories"
     repositories.mkdir(parents=True, exist_ok=True)
@@ -581,6 +617,7 @@ class Automatic1111Adapter(ApplicationAdapter):
 
             try:
                 with _application_source(self.manifest) as application:
+                    _patch_torch_load_compatibility(application)
                     _install_pinned_repositories(application, self.manifest)
                     prepare_user_data(
                         application,
