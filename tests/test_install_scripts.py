@@ -27,6 +27,7 @@ class OfficialInstallerScriptsTest(unittest.TestCase):
         self.assertIn('debian/runtime-tools.lock.json', self.common)
         self.assertIn('tools/vendor_runtime_tools.py', self.common)
         self.assertIn('dpkg-checkbuilddeps', self.common)
+        self.assertIn('    git\n', self.common)
 
     def test_standard_debian_build_hook_is_used(self):
         self.assertIn('dpkg-buildpackage -us -uc -b', self.common)
