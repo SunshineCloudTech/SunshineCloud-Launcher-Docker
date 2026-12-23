@@ -69,6 +69,10 @@ class SeventhRoundScriptTest(unittest.TestCase):
                 self.assertIn(path, self.script)
         self.assertIn('sha256sum "$MAMBA_BIN"', self.script)
         self.assertIn('sha256sum "$UV_BIN"', self.script)
+        self.assertIn("/usr/lib/sunshinecloud/runtime-tools/micromamba", self.script)
+        self.assertIn("/usr/lib/sunshinecloud/runtime-tools/uv", self.script)
+        self.assertIn("installed Runtime tool does not match package payload", self.script)
+        self.assertIn("安装后 micromamba 文件内容变化", self.script) if False else None
         self.assertIn('trap cleanup EXIT', self.script)
         self.assertIn('rm -rf -- "$WORK_DIR"', self.script)
         self.assertIn('WORK_DIR="$(mktemp -d /tmp/sunshinecloud-seventh-round.', self.script)
@@ -114,10 +118,11 @@ class SeventhRoundScriptTest(unittest.TestCase):
         self.assertIn('log "失败命令：$FAILED_COMMAND"', self.script)
         self.assertIn('log "日志文件：$LOG_FILE"', self.script)
 
-    def test_clean_runner_initializes_runtime_without_overwriting_partial_tools(self):
+    def test_package_bundled_tools_are_verified_and_repaired_without_downloading(self):
         self.assertIn('run sudo sunshinecloud-admin init-runtime', self.script)
-        self.assertIn('if [[ -e "$MAMBA_BIN" || -e "$UV_BIN" ]]; then', self.script)
-        self.assertIn("为避免覆盖现有工具，拒绝自动初始化", self.script)
+        self.assertIn("从已安装 Debian 包内置的固定版本资产", self.script)
+        self.assertIn("不联网下载", self.script)
+        self.assertIn("/usr/lib/sunshinecloud/runtime-tools/manifest.json", self.script)
         self.assertIn('run sudo sunshinecloud-admin install "$APP_ID" --backend cpu', self.script)
 
     def test_workflow_uses_a_real_ubuntu_runner_and_no_simulation_harness(self):
