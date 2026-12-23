@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+  purge)
+    rm -f /etc/supervisor/conf.d/sunshinecloud-automatic1111.conf
+    rm -f /etc/caddy/conf.d/sunshinecloud-automatic1111.caddy
+    ;;
+esac
+
+exit 0

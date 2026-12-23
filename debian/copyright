@@ -1,0 +1,10 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: sunshinecloud
+Source: https://github.com/SunshineCloudTech/sunshinecloud
+
+Files: *
+Copyright: 2026 SunshineCloud contributors
+License: AGPL-3.0
+ SunshineCloud is free software: you can redistribute it and/or modify
+ it under the terms of the GNU Affero General Public License as published
+ by the Free Software Foundation, either version 3 of the License.

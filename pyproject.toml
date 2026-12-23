@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sunshinecloud"
+version = "0.1.0"
+description = "Debian AI application lifecycle framework"
+requires-python = ">=3.10"
+license = {text = "AGPL-3.0-only"}
+dependencies = []
+
+[project.scripts]
+sunshinecloud = "sunshinecloud.cli:main"
+sunshinecloud-launch = "sunshinecloud.cli:launch_entry"
+sunshinecloud-start = "sunshinecloud.cli:start_entry"
+sunshinecloud-stop = "sunshinecloud.cli:stop_entry"
+sunshinecloud-restart = "sunshinecloud.cli:restart_entry"
+sunshinecloud-status = "sunshinecloud.cli:status_entry"
+sunshinecloud-logs = "sunshinecloud.cli:logs_entry"
+sunshinecloud-install = "sunshinecloud.cli:install_entry"
+sunshinecloud-upgrade = "sunshinecloud.cli:upgrade_entry"
+sunshinecloud-uninstall = "sunshinecloud.cli:uninstall_entry"
+sunshinecloud-list = "sunshinecloud.cli:list_entry"
+sunshinecloud-version = "sunshinecloud.cli:version_entry"
+sunshinecloud-doctor = "sunshinecloud.cli:doctor_entry"
+sunshinecloud-internal-run = "sunshinecloud.cli:internal_run_entry"
+sunshinecloud-init-runtime = "sunshinecloud.cli:init_runtime_entry"
+
+[tool.setuptools.package-data]
+sunshinecloud = ["manifests/*.json", "templates/*"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

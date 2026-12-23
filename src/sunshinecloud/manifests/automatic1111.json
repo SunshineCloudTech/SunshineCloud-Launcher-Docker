@@ -1,0 +1,35 @@
+{
+  "id": "automatic1111",
+  "name": "AUTOMATIC1111 Stable Diffusion WebUI",
+  "version": "1.10.1",
+  "source": {
+    "repository": "https://github.com/AUTOMATIC1111/stable-diffusion-webui",
+    "commit": "82a973c04367123ae98bd9abdf80d9eda9b910e2"
+  },
+  "paths": {
+    "application": "/apps/automatic1111",
+    "environment": "/opt/sunshinecloud/runtimes/environments/automatic1111",
+    "data": "/var/lib/sunshinecloud/automatic1111"
+  },
+  "runtime": {
+    "python": "3.10",
+    "environment_manager": "micromamba",
+    "package_manager": "uv",
+    "compute_backends": ["cpu", "cuda-12.8"]
+  },
+  "service": {
+    "supervisor_program": "sunshinecloud-automatic1111",
+    "host": "127.0.0.1",
+    "port": 7860,
+    "user": "sdwebui"
+  },
+  "proxy": {
+    "enabled": true,
+    "path_prefix": "/"
+  },
+  "launch_args": [
+    "--skip-install",
+    "--skip-torch-cuda-test",
+    "--skip-version-check"
+  ]
+}

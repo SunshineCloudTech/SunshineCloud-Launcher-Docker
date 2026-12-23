@@ -1,0 +1,13 @@
+build/
+dist/
+.pybuild/
+*.egg-info/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+debian/.debhelper/
+debian/debhelper-build-stamp
+debian/files
+debian/*.substvars
+debian/sunshinecloud-core/

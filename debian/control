@@ -1,0 +1,27 @@
+Source: sunshinecloud
+Section: admin
+Priority: optional
+Maintainer: SunshineCloud <maintainer@sunshinecloud.invalid>
+Rules-Requires-Root: no
+Build-Depends:
+ debhelper-compat (= 13),
+ dh-sequence-python3,
+ pybuild-plugin-pyproject,
+ python3,
+ python3-setuptools
+Standards-Version: 4.6.2
+Homepage: https://github.com/SunshineCloudTech/sunshinecloud
+
+Package: sunshinecloud-core
+Architecture: amd64
+Depends:
+ ${misc:Depends},
+ ${python3:Depends},
+ git,
+ ca-certificates,
+ supervisor,
+ caddy | sunshinecloud-caddy
+Description: SunshineCloud Debian AI application lifecycle framework
+ Provides the SunshineCloud framework core, application manifests,
+ lifecycle CLI, micromamba/uv runtime management, Supervisor integration,
+ and Caddy HTTPS proxy integration.
