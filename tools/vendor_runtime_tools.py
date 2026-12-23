@@ -82,7 +82,7 @@ def check_version(binary: Path, expected: str, tool: str) -> str:
     except (OSError, subprocess.SubprocessError) as exc:
         fail(f"cannot execute staged {tool}: {exc}")
     output = result.stdout.strip()
-    pattern = r"^uv\\s+(\\d+\\.\\d+\\.\\d+)(?:\\s|$)" if tool == "uv" else r"^(\\d+\\.\\d+\\.\\d+)(?:\\s|$)"
+    pattern = r"^uv\s+(\d+\.\d+\.\d+)(?:\s|$)" if tool == "uv" else r"^(\d+\.\d+\.\d+)(?:\s|$)"
     match = re.match(pattern, output)
     actual = match.group(1) if match else ""
     if actual != expected:
