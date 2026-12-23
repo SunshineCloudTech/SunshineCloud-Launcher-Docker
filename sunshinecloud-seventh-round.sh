@@ -367,32 +367,65 @@ if (( SUPERVISOR_WAS_ACTIVE )); then
 fi
 
 # 再次确认 Runtime 和数据目录没有被安装过程替换或删除。
-for path in "${PRESERVE_PATHS[@]}"; do
-  if [[ "${PRESERVE_EXISTED[$path]}" == "1" ]]; then
+for path in "\${PRESERVE_PATHS[@]}"; do
+  if [[ "\${PRESERVE_EXISTED[$path]}" == "1" ]]; then
     sudo test -e "$path" || die "安装过程意外删除了原有保护对象：$path"
   fi
 done
-if [[ -n "$MAMBA_BEFORE" ]]; then
-  [[ "$("$MAMBA_BIN" --version)" == "$MAMBA_BEFORE" ]] || die "安装后 micromamba 版本变化"
-  [[ "$(sha256sum "$MAMBA_BIN" | awk '{print $1}')" == "$MAMBA_SHA_BEFORE" ]] ||
-    die "安装后 micromamba 文件内容变化"
-fi
-if [[ -n "$UV_BEFORE" ]]; then
-  [[ "$("$UV_BIN" --version)" == "$UV_BEFORE" ]] || die "安装后 uv 版本变化"
-  [[ "$(sha256sum "$UV_BIN" | awk '{print $1}')" == "$UV_SHA_BEFORE" ]] ||
-    die "安装后 uv 文件内容变化"
-fi
+
+phase "10.1/14 验证 Debian 包内置 Runtime 工具及安装副本"
+sudo test -x /usr/lib/sunshinecloud/runtime-tools/micromamba ||
+  die "Debian 包缺少内置 micromamba"
+sudo test -x /usr/lib/sunshinecloud/runtime-tools/uv ||
+  die "Debian 包缺少内置 uv"
+sudo test -f /usr/lib/sunshinecloud/runtime-tools/manifest.json ||
+  die "Debian 包缺少 Runtime 工具版本与校验清单"
+sudo python3 - <<'PY'
+import hashlib
+import json
+import pathlib
+import subprocess
+
+root = pathlib.Path("/usr/lib/sunshinecloud/runtime-tools")
+manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+if manifest.get("schema_version") != 1 or manifest.get("architecture") != "amd64":
+    raise SystemExit("unsupported package Runtime tools manifest")
+for name in ("micromamba", "uv"):
+    expected = manifest["tools"][name]
+    bundled = root / name
+    installed = pathlib.Path("/opt/sunshinecloud/bin") / name
+    for path in (bundled, installed):
+        if path.is_symlink() or not path.is_file() or not path.stat().st_mode & 0o111:
+            raise SystemExit(f"missing or non-executable {name}: {path}")
+    def digest(path):
+        value = hashlib.sha256()
+        with path.open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                value.update(block)
+        return value.hexdigest()
+    wanted = expected["binary_sha256"]
+    if digest(bundled) != wanted:
+        raise SystemExit(f"package payload checksum mismatch for {name}")
+    if digest(installed) != wanted:
+        raise SystemExit(f"installed Runtime tool does not match package payload: {name}")
+    output = subprocess.run(
+        [str(installed), "--version"],
+        check=True,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    ).stdout.strip()
+    version = output.removeprefix("uv ").strip() if name == "uv" else output
+    if version != expected["version"]:
+        raise SystemExit(f"{name} version mismatch: {output}")
+    print(f"{name}: {output} SHA256={wanted}")
+PY
 
 phase "11/14 检查 Runtime 与 PyTorch CPU 索引网络"
-if [[ ! -x "$MAMBA_BIN" || ! -x "$UV_BIN" ]]; then
-  if [[ -e "$MAMBA_BIN" || -e "$UV_BIN" ]]; then
-    die "检测到不完整的既有 Runtime 工具；为避免覆盖现有工具，拒绝自动初始化"
-  fi
-  log "micromamba/uv Runtime 未完整初始化，执行框架管理的首次初始化"
-  run sudo sunshinecloud-admin init-runtime
-fi
-[[ -x "$MAMBA_BIN" ]] || die "Runtime 初始化后 micromamba 不存在或不可执行"
-[[ -x "$UV_BIN" ]] || die "Runtime 初始化后 uv 不存在或不可执行"
+log "从已安装 Debian 包内置的固定版本资产校验/修复 Runtime 工具（不联网下载）"
+run sudo sunshinecloud-admin init-runtime
+[[ -x "$MAMBA_BIN" ]] || die "Runtime 工具校验后 micromamba 不存在或不可执行"
+[[ -x "$UV_BIN" ]] || die "Runtime 工具校验后 uv 不存在或不可执行"
 run "$MAMBA_BIN" --version
 run "$UV_BIN" --version
 
