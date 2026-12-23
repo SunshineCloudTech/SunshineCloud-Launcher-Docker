@@ -1,3 +1,12 @@
+sunshinecloud (0.1.0-3) unstable; urgency=medium
+
+  * Configure the sdwebui Git safe.directory entry during application installation.
+  * Keep Supervisor HOME aligned with the service user's persistent data directory.
+  * Patch AUTOMATIC1111 checkpoint loading for PyTorch 2.6+ after restricted unpickling.
+  * Treat a missing model checkpoint as an unready application, not a failed installation.
+
+ -- SunshineCloud <maintainer@sunshinecloud.invalid>  Wed, 23 Dec 2026 00:00:00 +0000
+
 sunshinecloud (0.1.0-2) unstable; urgency=medium
 
   * Bundle checksum-pinned micromamba and uv release artifacts in the Debian package.
