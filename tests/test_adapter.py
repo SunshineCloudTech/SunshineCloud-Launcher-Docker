@@ -167,9 +167,9 @@ class AdapterLifecycleTest(unittest.TestCase):
     def test_start_requires_a_user_provided_checkpoint(self):
         with tempfile.TemporaryDirectory() as directory:
             adapter = Automatic1111Adapter(self._manifest(Path(directory)))
-            with patch.object(adapter, "_installed", return_value=True), \\
+            with patch.object(adapter, "_installed", return_value=True), \
                     patch("sunshinecloud.adapters.automatic1111._has_checkpoint",
-                          return_value=False), \\
+                          return_value=False), \
                     patch("sunshinecloud.adapters.automatic1111.supervisor.control") as control:
                 with self.assertRaisesRegex(SunshineCloudError, "no Stable Diffusion checkpoint"):
                     adapter.start()
