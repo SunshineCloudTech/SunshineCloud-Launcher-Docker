@@ -47,6 +47,14 @@ For a machine with an already-installed and working NVIDIA driver:
 
 SunshineCloud does not install, update, downgrade, or remove NVIDIA drivers, DKMS packages, or kernel modules. GPU mode requires a working preinstalled driver and `nvidia-smi`. Application installation is invoked only through `sudo sunshinecloud-admin install`; the regular service lifecycle remains controlled by the SunshineCloud CLI.
 
+AUTOMATIC1111 does not bundle or automatically download a Stable Diffusion checkpoint. If no model is present, installation still completes and the service remains stopped rather than reporting a failed Python/runtime installation. Put a trusted `.safetensors` model (preferred) or trusted `.ckpt` model in:
+
+```text
+/var/lib/sunshinecloud/automatic1111/models/Stable-diffusion/
+```
+
+Then start the service with `sudo sunshinecloud-start automatic1111`. Legacy `.ckpt` files use pickle-based loading; only use files from sources you trust.
+
 The application listens only on `127.0.0.1:7860`. Caddy listens on HTTPS port 8443 and uses its Internal CA by default. After the first Caddy start, copy its root certificate from the server to each authorized client over a trusted administrative channel:
 
 ```bash
