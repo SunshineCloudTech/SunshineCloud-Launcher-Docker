@@ -13,6 +13,29 @@ SunshineCloud is a Debian AI application lifecycle framework. The first implemen
 
 The NVIDIA driver is not installed or modified. CPU mode does not require NVIDIA. GPU mode requires a preinstalled driver and working `nvidia-smi`.
 
+## Official installation scripts
+
+Run the matching installer from a complete, writable source checkout as a normal user with sudo access. The script builds the Debian package using the standard `debian/rules` hook, verifies the bundled micromamba/uv assets, and installs or upgrades the package in place.
+
+Ubuntu 24.04/26.04 (amd64):
+
+```bash
+./scripts/install-ubuntu.sh
+# Also install AUTOMATIC1111 with CPU backend:
+./scripts/install-ubuntu.sh --with-automatic1111
+# Or use an already-installed NVIDIA driver:
+./scripts/install-ubuntu.sh --backend cuda-12.8
+```
+
+Debian 12/13 (amd64):
+
+```bash
+./scripts/install-debian.sh
+./scripts/install-debian.sh --backend cpu
+```
+
+The default is core-only; the application is installed only when `--with-automatic1111` or `--backend` is supplied. The installer does not purge the previous package, delete user data, download models, or install/modify NVIDIA drivers. It builds from the checked-out source tree and therefore requires network access for APT and the pinned build-time Runtime assets.
+
 ## Core commands
 
 ```bash
@@ -30,11 +53,3 @@ sunshinecloud-version
 ```
 
 `sunshinecloud-admin launch` installs and initializes the application when needed. Regular `sunshinecloud-launch` only starts an already installed application; `start` never resolves or installs dependencies. Users who need lifecycle commands belong to `micromamba` or `micromamba-admin`; application installation and upgrades are restricted to root or the controlled administrator entrypoint.
-
-## Installation
-
-```bash
-dpkg-buildpackage -us -uc -b
-sudo apt install ./sunshinecloud-core_*.deb
-sudo sunshinecloud-admin install automatic1111 --backend cpu
-```
