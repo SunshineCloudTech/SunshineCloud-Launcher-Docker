@@ -35,7 +35,7 @@ class AdapterLifecycleTest(unittest.TestCase):
             modules.mkdir()
             safe_module = modules / "safe.py"
             safe_module.write_text(
-                "import torch\\nunsafe_torch_load = torch.load\\n",
+                "import torch\nunsafe_torch_load = torch.load\n",
                 encoding="utf-8",
             )
             from sunshinecloud.adapters.automatic1111 import _patch_torch_load_compatibility
@@ -55,14 +55,14 @@ class AdapterLifecycleTest(unittest.TestCase):
             modules = application / "modules"
             modules.mkdir()
             safe_module = modules / "safe.py"
-            safe_module.write_text("unsafe_torch_load = custom_loader\\n", encoding="utf-8")
+            safe_module.write_text("unsafe_torch_load = custom_loader\n", encoding="utf-8")
             from sunshinecloud.adapters.automatic1111 import _patch_torch_load_compatibility
 
             with self.assertRaisesRegex(SunshineCloudError, "no longer matches"):
                 _patch_torch_load_compatibility(application)
             self.assertEqual(
                 safe_module.read_text(encoding="utf-8"),
-                "unsafe_torch_load = custom_loader\\n",
+                "unsafe_torch_load = custom_loader\n",
             )
 
     def test_git_safe_directory_is_added_for_service_user(self):
