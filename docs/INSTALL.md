@@ -25,7 +25,7 @@ Debian:
 
 The default operation installs or upgrades only `sunshinecloud-core`. The script installs build dependencies, checks the declared Debian build dependencies, and runs the standard `dpkg-buildpackage -us -uc -b` flow. The `debian/rules` build hook stages the pinned micromamba and uv binaries into the package. Before installing the package, the script verifies the package payload manifest, executable bits, versions, and SHA-256 digests.
 
-The local package is installed with APT, which performs an in-place install/upgrade. The installer does not run `apt remove`, `apt purge`, or `dpkg --purge`. It does not delete `/opt/sunshinecloud/bin`, application environments, models, outputs, or configuration. The post-install Runtime check is idempotent and uses the binaries bundled in the installed package; it does not download moving upstream releases.
+The local package is installed with APT, which performs an in-place install/upgrade. If no Caddy provider is installed, the installer uses an available APT candidate or configures the official Caddy stable repository when no candidate exists. An already-installed Caddy package is left unchanged. The installer does not run `apt remove`, `apt purge`, or `dpkg --purge`. It does not delete `/opt/sunshinecloud/bin`, application environments, models, outputs, or configuration. The post-install Runtime check is idempotent and uses the binaries bundled in the installed package; it does not download moving upstream releases.
 
 ## Install AUTOMATIC1111
 
