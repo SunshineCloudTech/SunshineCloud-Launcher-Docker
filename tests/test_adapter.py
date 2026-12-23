@@ -49,6 +49,55 @@ class AdapterLifecycleTest(unittest.TestCase):
             _patch_torch_load_compatibility(application)
             self.assertEqual(safe_module.read_text(encoding="utf-8"), patched)
 
+    def test_managed_torch_patch_is_recognized_only_when_exactly_based_on_git_head(self):
+        with tempfile.TemporaryDirectory() as directory:
+            application = Path(directory)
+            modules = application / "modules"
+            modules.mkdir()
+            safe_module = modules / "safe.py"
+            original = "import torch\\nunsafe_torch_load = torch.load\\n"
+            safe_module.write_text(original, encoding="utf-8")
+            from sunshinecloud.adapters.automatic1111 import (
+                _is_managed_torch_load_patch,
+                _patch_torch_load_compatibility,
+            )
+
+            _patch_torch_load_compatibility(application)
+            with patch(
+                "sunshinecloud.adapters.automatic1111.run",
+                return_value=SimpleNamespace(stdout=original),
+            ):
+                self.assertTrue(_is_managed_torch_load_patch(application))
+
+            safe_module.write_text(
+                safe_module.read_text(encoding="utf-8") + "# unrelated local edit\\n",
+                encoding="utf-8",
+            )
+            with patch(
+                "sunshinecloud.adapters.automatic1111.run",
+                return_value=SimpleNamespace(stdout=original),
+            ):
+                self.assertFalse(_is_managed_torch_load_patch(application))
+
+    def test_dirty_checker_allows_only_explicitly_managed_paths(self):
+        from sunshinecloud.adapters.automatic1111 import _assert_repository_has_no_local_files
+
+        repository = Path("/apps/automatic1111")
+        status = SimpleNamespace(stdout=" M modules/safe.py\\n")
+        with patch(
+            "sunshinecloud.adapters.automatic1111.run",
+            return_value=status,
+        ):
+            _assert_repository_has_no_local_files(
+                repository, allowed_paths=frozenset({"modules/safe.py"})
+            )
+        with patch(
+            "sunshinecloud.adapters.automatic1111.run",
+            return_value=status,
+        ):
+            with self.assertRaisesRegex(SunshineCloudError, "modules/safe.py"):
+                _assert_repository_has_no_local_files(repository)
+
     def test_torch_load_compatibility_patch_refuses_unknown_upstream_source(self):
         with tempfile.TemporaryDirectory() as directory:
             application = Path(directory)
