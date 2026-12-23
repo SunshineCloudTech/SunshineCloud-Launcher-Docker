@@ -156,14 +156,12 @@ def initialize_core_tools(base: Path = Path("/opt/sunshinecloud")) -> dict:
                     )
 
             temporary = bin_dir / f".{tool}.staging-{uuid.uuid4().hex}"
+            staged[tool] = temporary
             shutil.copyfile(sources[tool], temporary)
             os.chmod(temporary, 0o755)
             if sha256(temporary) != expected_hash:
                 raise SunshineCloudError(f"staged {tool} checksum changed during installation")
-            _tool_version(temporary, tool, package_tools[tool]["release"] and (
-                tool_records[tool]["version"]
-            ))
-            staged[tool] = temporary
+            _tool_version(temporary, tool, tool_records[tool]["version"])
 
         for tool, temporary in staged.items():
             destination = targets[tool]
