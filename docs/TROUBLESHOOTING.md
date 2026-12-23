@@ -14,4 +14,6 @@ Common failures:
 - **CUDA mode rejected:** do not install or modify the NVIDIA driver through SunshineCloud. Verify `nvidia-smi` and GPU visibility first, or use CPU mode.
 - **Supervisor configuration missing:** run `sudo sunshinecloud-admin restart automatic1111` after checking `/etc/supervisor/conf.d/sunshinecloud-automatic1111.conf`.
 - **HTTPS certificate warning:** install the Caddy Internal CA root certificate in the client trust store.
+- **No Stable Diffusion checkpoint:** the framework can be installed without a model, but AUTOMATIC1111 remains stopped until a trusted `.safetensors` or `.ckpt` file is placed in `/var/lib/sunshinecloud/automatic1111/models/Stable-diffusion/`. Then run `sudo sunshinecloud-start automatic1111`. Prefer `.safetensors`; only load pickle-based `.ckpt` files from trusted sources.
+- **PyTorch 2.6+ checkpoint `UnpicklingError`:** the pinned AUTOMATIC1111 source is patched to pass `weights_only=False` to the underlying loader only after its restricted unpickler has validated the checkpoint. Do not disable safe unpickling to work around a failed validation.
 - **Incomplete install:** repair the failed setup with `sudo sunshinecloud-admin install automatic1111`; persistent data remains separate.
