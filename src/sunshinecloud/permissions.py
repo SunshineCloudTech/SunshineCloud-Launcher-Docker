@@ -49,7 +49,9 @@ def require_administrator() -> None:
     )
 
 
-def secure_tree(path: Path, group_name: str = "micromamba") -> None:
+def secure_tree(
+    path: Path, group_name: str = "micromamba", *, owner_name: str | None = None
+) -> None:
     path = Path(path)
     if not path.exists() or path.is_symlink():
         raise SunshineCloudError(f"managed tree is missing or is a symbolic link: {path}")
@@ -58,17 +60,22 @@ def secure_tree(path: Path, group_name: str = "micromamba") -> None:
     except KeyError as exc:
         raise SunshineCloudError(f"required system group does not exist: {group_name}") from exc
 
+    try:
+        owner_id = 0 if owner_name is None else pwd.getpwnam(owner_name).pw_uid
+    except KeyError as exc:
+        raise SunshineCloudError(f"required system user does not exist: {owner_name}") from exc
+
     for current, directories, files in os.walk(path, topdown=True, followlinks=False):
         current_path = Path(current)
-        os.chown(current_path, 0, group_id)
+        os.chown(current_path, owner_id, group_id)
         os.chmod(current_path, 0o750)
         for directory in tuple(directories):
             entry = current_path / directory
             if entry.is_symlink():
                 directories.remove(directory)
-                os.chown(entry, 0, group_id, follow_symlinks=False)
+                os.chown(entry, owner_id, group_id, follow_symlinks=False)
             else:
-                os.chown(entry, 0, group_id)
+                os.chown(entry, owner_id, group_id)
                 os.chmod(entry, 0o750)
         for filename in files:
             entry = current_path / filename
@@ -344,15 +351,29 @@ def prepare_user_data(
         raise SunshineCloudError(f"persistent data migration failed: {exc}{suffix}") from exc
 
 
-def verify_application_permissions(application: Path, environment: Path, data: Path) -> None:
-    for managed in (Path(application), Path(environment)):
+def verify_application_permissions(
+    application: Path, environment: Path, data: Path, *, environment_user: str = "sdwebui"
+) -> None:
+    try:
+        environment_uid = pwd.getpwnam(environment_user).pw_uid
+    except KeyError as exc:
+        raise SunshineCloudError(
+            f"required application user does not exist: {environment_user}"
+        ) from exc
+
+    for managed, expected_uid, owner_label in (
+        (Path(application), 0, "root"),
+        (Path(environment), environment_uid, environment_user),
+    ):
         if managed.is_symlink():
             raise SunshineCloudError(f"managed production path cannot be a symlink: {managed}")
         for current, directories, files in os.walk(managed, followlinks=False):
             current_path = Path(current)
             current_stat = current_path.stat()
-            if current_stat.st_uid != 0:
-                raise SunshineCloudError(f"production directory is not root-owned: {current_path}")
+            if current_stat.st_uid != expected_uid:
+                raise SunshineCloudError(
+                    f"production directory is not owned by {owner_label}: {current_path}"
+                )
             if current_stat.st_mode & 0o022:
                 raise SunshineCloudError(f"production directory is group/world writable: {current_path}")
             for name in directories + files:
@@ -360,8 +381,10 @@ def verify_application_permissions(application: Path, environment: Path, data: P
                 if entry.is_symlink():
                     continue
                 entry_stat = entry.stat()
-                if entry_stat.st_uid != 0:
-                    raise SunshineCloudError(f"production file is not root-owned: {entry}")
+                if entry_stat.st_uid != expected_uid:
+                    raise SunshineCloudError(
+                        f"production file is not owned by {owner_label}: {entry}"
+                    )
                 if entry_stat.st_mode & 0o022:
                     raise SunshineCloudError(f"production file is group/world writable: {entry}")
     if not Path(data).is_dir():
