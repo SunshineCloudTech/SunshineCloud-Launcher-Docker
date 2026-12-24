@@ -286,7 +286,7 @@ class _SupervisorConfigActivation:
         command = [SUPERVISORCTL, "-c", str(MAIN_CONFIG), "status", self.program]
         result = _run(command)
         output = _output(result)
-        if result.returncode:
+        if result.returncode and not _is_stopped_status_result(self.program, result):
             raise SunshineCloudError(
                 f"Supervisor did not load program {self.program} "
                 f"(exit code {result.returncode}): {output or '(no command output)'}"
