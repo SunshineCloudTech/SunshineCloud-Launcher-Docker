@@ -1,5 +1,6 @@
 import unittest
 import tempfile
+from contextlib import nullcontext
 import io
 from contextlib import redirect_stdout
 from dataclasses import replace
@@ -138,6 +139,7 @@ class CliTest(unittest.TestCase):
         with patch("sunshinecloud.cli.configure_logging"), \
                 patch("sunshinecloud.cli.adapter_for", return_value=adapter), \
                 patch("sunshinecloud.cli.require_administrator") as require_admin, \
+                patch("sunshinecloud.cli.operation_log", return_value=nullcontext(Path("/tmp/operation.log"))), \
                 redirect_stdout(io.StringIO()):
             self.assertEqual(application_lifecycle(["reconfigure", "automatic1111"]), 0)
         require_admin.assert_called_once()
