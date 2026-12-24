@@ -37,3 +37,8 @@ The GPU job is not run on standard GitHub-hosted runners. It remains pending/una
 ## Remaining verification boundary
 
 These jobs prove actual CPU and CUDA software-backend deployment and physical CUDA tensor execution when a GPU runner is configured. They do not yet prove end-to-end Stable Diffusion image generation. That additionally requires a known-good, legally distributable test checkpoint and a GPU runner with sufficient VRAM; the workflow must not silently substitute a dummy checkpoint or label a wheel/import test as successful image generation.
+
+
+## Debian package removal and Supervisor isolation
+
+The Debian `prerm remove` hook must stop and remove only `sunshinecloud-automatic1111`. After deleting that program's generated configuration, it runs `supervisorctl reread` and calls `supervisorctl update sunshinecloud-automatic1111` only when Supervisor reports that exact program as disappeared. It must never run an unscoped `supervisorctl update`, which could activate unrelated pending configuration changes for other services.
