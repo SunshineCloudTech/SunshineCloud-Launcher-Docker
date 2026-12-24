@@ -1,5 +1,6 @@
 import grp
 import json
+import logging
 import os
 import pwd
 import shutil
@@ -656,6 +657,7 @@ class Automatic1111Adapter(ApplicationAdapter):
                     + "; ".join(report["issues"])
                 )
 
+            logging.getLogger("sunshinecloud.install").info("phase: install native system dependencies")
             install_system_packages(self.manifest.system_packages)
 
             supervisor_snapshot = supervisor.config_snapshot(self.manifest)
@@ -710,7 +712,9 @@ class Automatic1111Adapter(ApplicationAdapter):
                 return failures
 
             try:
+                logging.getLogger("sunshinecloud.install").info("phase: checkout pinned AUTOMATIC1111 source")
                 with _application_source(self.manifest) as application:
+                    logging.getLogger("sunshinecloud.install").info("phase: apply managed compatibility patch and install pinned Git dependencies")
                     _patch_torch_load_compatibility(application)
                     _install_pinned_repositories(application, self.manifest)
                     prepare_user_data(
@@ -721,13 +725,17 @@ class Automatic1111Adapter(ApplicationAdapter):
                     )
 
                     def configure(staging: Path) -> None:
+                        logging.getLogger("sunshinecloud.install").info("phase: install selected PyTorch backend %s", backend)
                         install_pytorch(staging, spec)
                         requirement_files = [
                             application / name for name in self.manifest.requirements
                         ]
+                        logging.getLogger("sunshinecloud.install").info("phase: install Python requirements")
                         install_python_requirements(staging, requirement_files)
+                        logging.getLogger("sunshinecloud.install").info("phase: install additional pinned Python packages")
                         install_python_packages(staging, self.manifest.python_packages)
 
+                    logging.getLogger("sunshinecloud.install").info("phase: create and validate isolated Python environment")
                     with create_environment(
                         environment,
                         self.manifest.python,
@@ -739,9 +747,11 @@ class Automatic1111Adapter(ApplicationAdapter):
                         secure_tree(environment)
                         secure_tree(application)
                         _configure_git_safe_directory(self.manifest)
+                        logging.getLogger("sunshinecloud.install").info("phase: configure Git trust and filesystem permissions")
                         verify_application_permissions(application, environment, data_path)
                         service_changes_started = True
                         try:
+                            logging.getLogger("sunshinecloud.install").info("phase: generate Supervisor configuration and write installation record")
                             supervisor.generate_config(self.manifest)
                             record_install(state_path, {
                                 "application": self.manifest.id,
