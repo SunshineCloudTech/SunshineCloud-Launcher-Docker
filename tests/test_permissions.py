@@ -24,7 +24,9 @@ class PermissionTest(unittest.TestCase):
         def stat(path, *args, **kwargs):
             result = original_stat(path, *args, **kwargs)
             if path == root or root in path.parents:
-                return SimpleNamespace(st_uid=uid, st_mode=result.st_mode)
+                return SimpleNamespace(
+                    st_uid=uid, st_gid=result.st_gid, st_mode=result.st_mode
+                )
             return result
 
         return patch.object(Path, "stat", autospec=True, side_effect=stat)
