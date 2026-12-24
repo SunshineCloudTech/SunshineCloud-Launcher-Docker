@@ -9,3 +9,8 @@ The installed A1111 environment uses the CPU or CUDA 12.8 PyTorch wheel source s
 Supervisor configuration is `/etc/supervisor/conf.d/sunshinecloud-automatic1111.conf`.
 
 AUTOMATIC1111 is launched with `--listen` and binds to `0.0.0.0:7860`. The framework health check connects through `127.0.0.1:7860`, while LAN clients can use `http://<server-lan-ip>:7860` when routing and firewall rules permit. Direct access does not include the previous Caddy HTTPS or Basic Auth layer; restrict the port to trusted clients.
+
+
+The WebUI process explicitly uses Debian system CA certificates through `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` and `SSL_CERT_DIR=/etc/ssl/certs`. The core package depends on `ca-certificates`. This keeps normal TLS certificate verification enabled for Extensions and other HTTPS requests. Do not disable certificate verification; environments using TLS-inspecting proxies must install their trusted root CA into Debian system trust.
+
+The WebUI also starts with `--api` and `--enable-insecure-extension-access` to enable API access and extension management. Extension installation executes third-party code. Because the service listens on `0.0.0.0`, port 7860 must be restricted to trusted LAN clients and must not be exposed directly to the public internet.
