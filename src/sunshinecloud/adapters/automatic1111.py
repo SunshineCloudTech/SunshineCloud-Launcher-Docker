@@ -171,7 +171,10 @@ def _configure_git_safe_directory(manifest: Manifest) -> None:
         line.strip() for line in result.stdout.splitlines() if line.strip()
     }
     if str(application) not in trusted_paths:
-        run([*command, "--add", "safe.directory", str(application)])
+        run(
+            [*command, "--add", "safe.directory", str(application)],
+            cwd=home,
+        )
 
     metadata = config.stat()
     if metadata.st_uid != account.pw_uid:
