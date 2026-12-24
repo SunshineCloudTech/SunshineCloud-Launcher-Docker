@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from sunshinecloud.errors import SunshineCloudError
 from sunshinecloud.permissions import (
@@ -62,7 +62,7 @@ class PermissionTest(unittest.TestCase):
             secure_tree(root, owner_name="sdwebui")
             self.assertEqual(root.stat().st_mode & 0o777, 0o750)
             self.assertEqual(package.stat().st_mode & 0o777, 0o640)
-            self.assertIn(unittest.mock.call(root, 1234, 2000), chown_mock.call_args_list)
+            self.assertIn(call(root, 1234, 2000), chown_mock.call_args_list)
             self.assertIn(unittest.mock.call(package, 1234, 2000), chown_mock.call_args_list)
 
     @patch("sunshinecloud.permissions.pwd.getpwnam")
