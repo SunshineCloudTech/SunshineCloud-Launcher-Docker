@@ -154,14 +154,14 @@ class AdapterLifecycleTest(unittest.TestCase):
             calls = []
             run_kwargs = []
             trusted_paths = []
-            expected_paths = [
+            expected_paths = list(dict.fromkeys([
                 manifest.application_path,
                 str(Path(manifest.application_path) / "repositories" / "stable-diffusion-webui-assets"),
                 *[
                     str(Path(manifest.application_path) / "repositories" / repository["name"])
                     for repository in manifest.repositories
                 ],
-            ]
+            ]))
 
             def fake_run(command, **kwargs):
                 calls.append(command)
