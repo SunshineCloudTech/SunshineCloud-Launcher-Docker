@@ -148,9 +148,13 @@ jobs:
       - name: Check out SunshineCloud
         uses: actions/checkout@v4
 
-      - name: Verify NVIDIA runner prerequisites
+      - name: Verify disposable NVIDIA runner prerequisites
         run: |
           set -euo pipefail
+          if [[ -e /var/lib/sunshinecloud/apps/automatic1111.json || -e /apps/automatic1111 || -e /opt/sunshinecloud/runtimes/environments/automatic1111 ]]; then
+            echo "Refusing to deploy over existing SunshineCloud application data; use a clean disposable GPU runner." >&2
+            exit 1
+          fi
           command -v nvidia-smi
           nvidia-smi
           nvidia-smi --query-gpu=name,driver_version,compute_cap --format=csv,noheader
