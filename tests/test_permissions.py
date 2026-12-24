@@ -63,7 +63,7 @@ class PermissionTest(unittest.TestCase):
             self.assertEqual(root.stat().st_mode & 0o777, 0o750)
             self.assertEqual(package.stat().st_mode & 0o777, 0o640)
             self.assertIn(call(root, 1234, 2000), chown_mock.call_args_list)
-            self.assertIn(unittest.mock.call(package, 1234, 2000), chown_mock.call_args_list)
+            self.assertIn(call(package, 1234, 2000), chown_mock.call_args_list)
 
     @patch("sunshinecloud.permissions.pwd.getpwnam")
     def test_verify_accepts_service_owned_environment_but_root_owned_source(
