@@ -37,7 +37,15 @@ Install with the CPU backend:
 ./scripts/install-debian.sh --backend cpu
 ```
 
-To install the CUDA 12.8 PyTorch backend:
+For Pascal GPUs such as the GTX 1050 Ti (compute capability 6.1 / `sm_61`), use the CUDA 12.6 PyTorch wheel build:
+
+```bash
+./scripts/install-ubuntu.sh --backend cuda-12.6
+# or
+./scripts/install-debian.sh --backend cuda-12.6
+```
+
+For Turing and newer GPUs, the CUDA 12.8 backend remains available:
 
 ```bash
 ./scripts/install-ubuntu.sh --backend cuda-12.8
