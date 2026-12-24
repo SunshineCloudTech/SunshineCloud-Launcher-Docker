@@ -398,5 +398,29 @@ class PermissionTest(unittest.TestCase):
             require_application_access()
 
 
+    @patch("sunshinecloud.permissions.os.removexattr")
+    @patch("sunshinecloud.permissions.os.chown")
+    @patch("sunshinecloud.permissions.grp.getgrnam")
+    def test_secure_tree_removes_access_and_default_acls(
+        self, group_mock, _chown_mock, removexattr_mock
+    ):
+        group_mock.return_value.gr_gid = 2000
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "environment"
+            (root / "lib").mkdir(parents=True)
+            (root / "lib" / "module.py").write_text("value = 1\\n", encoding="utf-8")
+            secure_tree(root, owner_name=None)
+            calls = [
+                call(root, "system.posix_acl_access", follow_symlinks=False),
+                call(root, "system.posix_acl_default", follow_symlinks=False),
+                call(root / "lib", "system.posix_acl_access", follow_symlinks=False),
+                call(root / "lib", "system.posix_acl_default", follow_symlinks=False),
+                call(root / "lib" / "module.py", "system.posix_acl_access", follow_symlinks=False),
+                call(root / "lib" / "module.py", "system.posix_acl_default", follow_symlinks=False),
+            ]
+            for expected in calls:
+                self.assertIn(expected, removexattr_mock.call_args_list)
+
+
 if __name__ == "__main__":
     unittest.main()
