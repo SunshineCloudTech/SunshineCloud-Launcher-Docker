@@ -436,6 +436,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                     patch.object(adapter, "_installation_record", return_value={"commit": "old", "backend": "cpu"}), \
                     patch.object(adapter, "_verify_restored_state", return_value=[]), \
                     patch("sunshinecloud.adapters.automatic1111.ensure_core_tools"), \
+                    patch("sunshinecloud.adapters.automatic1111.install_system_packages"), \
                     patch("sunshinecloud.adapters.automatic1111._installation_lock", source_context), \
                     patch("sunshinecloud.adapters.automatic1111._application_source", source_context), \
                     patch("sunshinecloud.adapters.automatic1111._install_pinned_repositories"), \
