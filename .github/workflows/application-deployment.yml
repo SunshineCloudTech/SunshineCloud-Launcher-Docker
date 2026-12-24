@@ -67,6 +67,19 @@ jobs:
         run: |
           set -euo pipefail
           python="/opt/sunshinecloud/runtimes/environments/automatic1111/bin/python"
+          environment="/opt/sunshinecloud/runtimes/environments/automatic1111"
+          echo "===== sdwebui identity and supplemental groups ====="
+          id sdwebui
+          sudo -u sdwebui id
+          echo "===== Python environment path permissions ====="
+          namei -l "$environment/lib/python3.10/encodings/__init__.py"
+          stat -c '%A %a %U:%G %u:%g %n' \
+            "$environment" "$environment/lib" "$environment/lib/python3.10" \
+            "$environment/lib/python3.10/encodings" \
+            "$environment/lib/python3.10/encodings/__init__.py"
+          echo "===== Service-user read checks ====="
+          sudo -u sdwebui test -r "$environment/lib/python3.10/encodings/__init__.py"
+          sudo -u sdwebui test -x "$environment/lib/python3.10/encodings"
           wheelhouse="$(mktemp -d)"
           trap 'rm -rf "$wheelhouse"' EXIT
           "$python" -m pip download --only-binary=:all: --no-deps \
