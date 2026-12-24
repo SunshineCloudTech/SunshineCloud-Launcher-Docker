@@ -106,13 +106,17 @@
       "--port",
       "7860",
       "--data-dir",
-      "{data}"
+      "{data}",
+      "--api",
+      "--enable-insecure-extension-access"
     ],
     "environment": {
       "PYTHONNOUSERSITE": "1",
       "PIP_DISABLE_PIP_VERSION_CHECK": "1",
       "GRADIO_ANALYTICS_ENABLED": "False",
       "DO_NOT_TRACK": "1",
+      "SSL_CERT_FILE": "/etc/ssl/certs/ca-certificates.crt",
+      "SSL_CERT_DIR": "/etc/ssl/certs",
       "STABLE_DIFFUSION_REPO": "https://github.com/w-e-w/stablediffusion.git",
       "STABLE_DIFFUSION_COMMIT_HASH": "cf1d67a6fd5ea1aa600c4df58e5b47da45f6bdbf"
     }
