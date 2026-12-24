@@ -405,6 +405,40 @@ def install_python_packages(environment: Path, packages: Iterable[dict]) -> None
             run(command)
 
 
+def install_system_packages(groups: Iterable[Iterable[str]]) -> None:
+    """Install manifest-declared native runtime libraries using available package alternatives."""
+    alternatives = [tuple(group) for group in groups]
+    if not alternatives:
+        return
+
+    def resolve() -> list[str]:
+        selected = []
+        missing = []
+        for group in alternatives:
+            for candidate in group:
+                try:
+                    run(["apt-cache", "show", candidate])
+                except SunshineCloudError:
+                    continue
+                selected.append(candidate)
+                break
+            else:
+                missing.append(" | ".join(group))
+        if missing:
+            raise SunshineCloudError(
+                "no supported Debian package candidate is available for: "
+                + "; ".join(missing)
+            )
+        return selected
+
+    try:
+        packages = resolve()
+    except SunshineCloudError:
+        run(["apt-get", "update"])
+        packages = resolve()
+    run(["apt-get", "install", "-y", "--no-install-recommends", *packages])
+
+
 def install_pytorch(environment: Path, spec: TorchSpec) -> None:
     python = _python(Path(environment))
     command = [
