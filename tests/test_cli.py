@@ -145,6 +145,7 @@ class CliTest(unittest.TestCase):
 
     def test_admin_entry_accepts_reconfigure_subcommand(self):
         with patch("sunshinecloud.cli.application_lifecycle", return_value=0) as lifecycle, \
+                patch("sunshinecloud.cli.os.geteuid", return_value=0), \
                 patch("sys.argv", ["sunshinecloud-admin", "reconfigure", "automatic1111"]):
             self.assertEqual(cli.admin_entry(), 0)
         lifecycle.assert_called_once_with(["reconfigure", "automatic1111"])
