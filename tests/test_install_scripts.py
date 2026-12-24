@@ -45,7 +45,7 @@ class OfficialInstallerScriptsTest(unittest.TestCase):
 
     def test_application_install_is_explicit_and_uses_admin_cli(self):
         self.assertIn('--with-automatic1111', self.common)
-        self.assertIn('--backend cpu|cuda-12.8', self.common)
+        self.assertIn('--backend cpu|cuda-12.6|cuda-12.8', self.common)
         self.assertIn('sudo sunshinecloud-admin install automatic1111 --backend "$backend"', self.common)
         self.assertIn('No package purge was performed', self.common)
 
