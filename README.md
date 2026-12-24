@@ -35,7 +35,10 @@ Ubuntu 24.04/26.04 (amd64):
 # Also install AUTOMATIC1111 with CPU backend:
 ./scripts/install-ubuntu.sh --with-automatic1111
 
-# Also install AUTOMATIC1111 with CUDA 12.8 backend:
+# Install AUTOMATIC1111 on Pascal GPUs (e.g. GTX 1050 Ti, sm_61):
+./scripts/install-ubuntu.sh --backend cuda-12.6
+
+# Install AUTOMATIC1111 with CUDA 12.8 backend on newer GPUs:
 ./scripts/install-ubuntu.sh --backend cuda-12.8
 ```
 
@@ -48,7 +51,10 @@ Debian 12/13 (amd64):
 # Also install AUTOMATIC1111 with CPU backend:
 ./scripts/install-debian.sh --with-automatic1111
 
-# Also install AUTOMATIC1111 with CUDA 12.8 backend:
+# Install AUTOMATIC1111 on Pascal GPUs (e.g. GTX 1050 Ti, sm_61):
+./scripts/install-debian.sh --backend cuda-12.6
+
+# Install AUTOMATIC1111 with CUDA 12.8 backend on newer GPUs:
 ./scripts/install-debian.sh --backend cuda-12.8
 ```
 
