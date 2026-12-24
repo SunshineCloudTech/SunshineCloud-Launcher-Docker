@@ -19,6 +19,7 @@ class DebianMaintainerScriptTest(unittest.TestCase):
             "supervisorctl": (
                 'printf "supervisorctl %s\\n" "$*" >> "$TEST_LOG"\n'
                 'if [ "$1" = status ]; then echo "sunshinecloud-automatic1111 RUNNING pid 123"; fi\n'
+                'if [ "$1" = reread ]; then echo "sunshinecloud-automatic1111: disappeared"; fi\n'
             ),
         }
         for name, body in scripts.items():
@@ -48,6 +49,10 @@ class DebianMaintainerScriptTest(unittest.TestCase):
             )
             calls = log.read_text(encoding="utf-8")
             self.assertIn("supervisorctl stop sunshinecloud-automatic1111", calls)
+            self.assertIn("supervisorctl reread", calls)
+            self.assertIn("supervisorctl update sunshinecloud-automatic1111", calls)
+            self.assertNotIn("supervisorctl update\n", calls)
+            self.assertNotIn("supervisorctl update ", calls.replace("supervisorctl update sunshinecloud-automatic1111", ""))
             self.assertIn(
                 "rm -f /etc/supervisor/conf.d/sunshinecloud-automatic1111.conf",
                 calls,
