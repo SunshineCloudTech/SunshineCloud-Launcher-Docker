@@ -141,6 +141,32 @@ jobs:
             exit 1
           fi
 
+      - name: Verify Core package upgrade preserves installed application
+        env:
+          BACKEND: ${{ matrix.backend }}
+        run: |
+          set -euo pipefail
+          python="/opt/sunshinecloud/runtimes/environments/automatic1111/bin/python"
+          app_inode_before="$(stat -c %i /apps/automatic1111)"
+          env_inode_before="$(stat -c %i /opt/sunshinecloud/runtimes/environments/automatic1111)"
+          data_inode_before="$(stat -c %i /var/lib/sunshinecloud/automatic1111)"
+          python_sha_before="$(sha256sum "$python" | cut -d' ' -f1)"
+          source_commit_before="$(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /apps/automatic1111 rev-parse HEAD)"
+          state_sha_before="$(sudo sha256sum /var/lib/sunshinecloud/apps/automatic1111.json | cut -d' ' -f1)"
+
+          # Simulate dpkg's postinst configure call while supplying the prior
+          # package version, exactly as dpkg does during an upgrade.
+          sudo /var/lib/dpkg/info/sunshinecloud-core.postinst configure 0.1.3-1
+
+          test "$(stat -c %i /apps/automatic1111)" = "$app_inode_before"
+          test "$(stat -c %i /opt/sunshinecloud/runtimes/environments/automatic1111)" = "$env_inode_before"
+          test "$(stat -c %i /var/lib/sunshinecloud/automatic1111)" = "$data_inode_before"
+          test "$(sha256sum "$python" | cut -d' ' -f1)" = "$python_sha_before"
+          test "$(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /apps/automatic1111 rev-parse HEAD)" = "$source_commit_before"
+          test "$(sudo sha256sum /var/lib/sunshinecloud/apps/automatic1111.json | cut -d' ' -f1)" = "$state_sha_before"
+          sudo supervisorctl status sunshinecloud-automatic1111 | grep -Eq '^sunshinecloud-automatic1111[[:space:]]+STOPPED([[:space:]]|$)'
+          echo "Core package upgrade preserved the app checkout, Python environment, data directory, install record, and STOPPED service state."
+
       - name: Verify real PyTorch runtime and AUTOMATIC1111 imports
         env:
           BACKEND: ${{ matrix.backend }}
