@@ -9,7 +9,7 @@ SunshineCloud is a Debian AI application lifecycle framework. The first implemen
 - `/apps/<app>`: replaceable application source.
 - `/var/lib/sunshinecloud/<app>`: persistent application data.
 - `/etc/supervisor/conf.d/sunshinecloud-<app>.conf`: Supervisor service.
-- `/etc/caddy/conf.d/sunshinecloud-<app>.caddy`: HTTPS proxy configuration.
+- AUTOMATIC1111 listens directly on `0.0.0.0:7860`; access is controlled by the host firewall and network policy.
 
 The NVIDIA driver is not installed, updated, or modified. Selecting the CUDA backend installs and validates the CUDA-enabled PyTorch software stack without requiring a GPU on the installation host. GPU access is checked separately at runtime; a container must be started with compatible NVIDIA Container Toolkit/device and driver-library injection.
 
@@ -52,7 +52,7 @@ Debian 12/13 (amd64):
 ./scripts/install-debian.sh --backend cuda-12.8
 ```
 
-If you already have a complete source checkout, run the matching `./scripts/install-*.sh` command from its root instead of cloning again. The installer builds the Debian package using the standard `debian/rules` hook, verifies the bundled micromamba/uv assets, and installs or upgrades the package in place. The default is core-only; the application is installed only when `--with-automatic1111` or `--backend` is supplied. If no Caddy provider is installed, the installer uses an available APT candidate or configures the official Caddy stable repository when no candidate exists. An already-installed Caddy package is left unchanged. The installer does not purge the previous package, delete user data, download models, or install/modify NVIDIA drivers. It builds from the checked-out source tree and therefore requires network access for APT and the pinned build-time Runtime assets.
+If you already have a complete source checkout, run the matching `./scripts/install-*.sh` command from its root instead of cloning again. The installer builds the Debian package using the standard `debian/rules` hook, verifies the bundled micromamba/uv assets, and installs or upgrades the package in place. The default is core-only; the application is installed only when `--with-automatic1111` or `--backend` is supplied. The installer does not purge the previous package, delete user data, download models, or install/modify NVIDIA drivers. It builds from the checked-out source tree and therefore requires network access for APT and the pinned build-time Runtime assets.
 
 ## Core commands
 

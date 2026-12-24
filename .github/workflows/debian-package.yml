@@ -29,7 +29,8 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             build-essential \
             ca-certificates \
-            caddy \
+            curl \
+            wget \
             debhelper \
             dh-python \
             dpkg-dev \
@@ -50,6 +51,11 @@ jobs:
           dpkg-buildpackage -us -uc -b
           mv ../sunshinecloud-core_*.deb .
           dpkg-deb --info sunshinecloud-core_*.deb
+          package_depends="$(dpkg-deb -f sunshinecloud-core_*.deb Depends)"
+          grep -q "curl" <<<"$package_depends"
+          grep -q "wget" <<<"$package_depends"
+          grep -q "python3" <<<"$package_depends"
+          if grep -qi "caddy" <<<"$package_depends"; then exit 1; fi
           package_root="$(mktemp -d)"
           trap 'rm -rf "$package_root"' EXIT
           dpkg-deb --contents sunshinecloud-core_*.deb
@@ -75,7 +81,7 @@ jobs:
       - name: Install Debian package and verify bundled runtime tools
         run: |
           apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends adduser sudo supervisor
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends adduser curl sudo supervisor wget python3
           package="$(find . -maxdepth 1 -type f -name 'sunshinecloud-core_*_amd64.deb' -print -quit)"
           test -n "$package"
           dpkg -i "$package"

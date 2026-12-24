@@ -13,6 +13,7 @@ class OfficialInstallerScriptsTest(unittest.TestCase):
         cls.common = (SCRIPTS / "lib/install-common.sh").read_text(encoding="utf-8")
         cls.ubuntu = (SCRIPTS / "install-ubuntu.sh").read_text(encoding="utf-8")
         cls.debian = (SCRIPTS / "install-debian.sh").read_text(encoding="utf-8")
+        cls.control = (ROOT / "debian/control").read_text(encoding="utf-8")
 
     def test_platform_wrappers_are_separate_and_pin_supported_releases(self):
         self.assertIn('sunshinecloud_install ubuntu "24.04 26.04"', self.ubuntu)
@@ -48,12 +49,12 @@ class OfficialInstallerScriptsTest(unittest.TestCase):
         self.assertIn('sudo sunshinecloud-admin install automatic1111 --backend "$backend"', self.common)
         self.assertIn('No package purge was performed', self.common)
 
-    def test_caddy_dependency_is_added_only_when_no_provider_is_installed(self):
-        self.assertIn("An existing Caddy provider is installed; leaving it unchanged.", self.common)
-        self.assertIn("apt-cache policy caddy", self.common)
-        self.assertIn("https://dl.cloudsmith.io/public/caddy/stable/gpg.key", self.common)
-        self.assertIn("https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt", self.common)
-        self.assertIn("install -y --no-install-recommends caddy", self.common)
+    def test_core_declares_base_runtime_dependencies_without_caddy(self):
+        package = self.control.split("Package: sunshinecloud-core", 1)[1]
+        for dependency in ("curl", "wget", "python3"):
+            self.assertRegex(package, rf"(?m)^\\s+{dependency},?$")
+        self.assertNotRegex(package, re.compile(r"(?i)\\bcaddy\\b"))
+        self.assertNotRegex(self.common, re.compile(r"(?i)\\bcaddy\\b"))
 
     def test_no_nvidia_driver_mutation_or_tls_bypass(self):
         self.assertNotRegex(

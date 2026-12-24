@@ -144,7 +144,6 @@ def doctor() -> int:
     print(f"micromamba: {'present' if Path('/opt/sunshinecloud/bin/micromamba').is_file() else 'missing'}")
     print(f"uv: {'present' if Path('/opt/sunshinecloud/bin/uv').is_file() else 'missing'}")
     print(f"supervisorctl: {'present' if shutil.which('supervisorctl') else 'missing'}")
-    print(f"caddy: {'present' if shutil.which('caddy') else 'missing'}")
     gpu = nvidia_status()
     print(f"NVIDIA nvidia-smi: {'present' if gpu['nvidia_smi'] else 'not exposed'}")
     print(f"NVIDIA GPUs visible to host: {len(gpu['gpus'])}")

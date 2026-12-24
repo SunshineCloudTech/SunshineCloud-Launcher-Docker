@@ -78,7 +78,19 @@ jobs:
           check_path /apps/automatic1111 directory
           check_path /opt/sunshinecloud/runtimes/environments/automatic1111/bin/python executable
           check_path /etc/supervisor/conf.d/sunshinecloud-automatic1111.conf file
-          check_path /etc/caddy/conf.d/sunshinecloud-automatic1111.caddy file
+          if command -v caddy >/dev/null 2>&1; then
+            echo "Caddy must not be installed as a SunshineCloud dependency" >&2
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path("src/sunshinecloud/manifests/automatic1111.json").read_text())
+          assert manifest["service"]["host"] == "0.0.0.0", manifest["service"]
+          assert "--listen" in manifest["launch"]["command"], manifest["launch"]["command"]
+          assert manifest["service"]["port"] == 7860, manifest["service"]
+          print("Verified direct LAN binding: 0.0.0.0:7860")
+          PY
 
           # Git permits .git to be either a directory or a text file pointing
           # to the actual gitdir (for example, linked worktrees). Validate the

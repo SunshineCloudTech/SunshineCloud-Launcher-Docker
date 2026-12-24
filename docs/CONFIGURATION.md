@@ -8,4 +8,4 @@ The installed A1111 environment uses the CPU or CUDA 12.8 PyTorch wheel source s
 
 Supervisor configuration is `/etc/supervisor/conf.d/sunshinecloud-automatic1111.conf`.
 
-Caddy configuration is `/etc/caddy/conf.d/sunshinecloud-automatic1111.caddy`. It enables HTTPS and basic authentication. The randomly generated credential is stored root-only at `/etc/sunshinecloud/caddy/automatic1111.credentials`.
+AUTOMATIC1111 is launched with `--listen` and binds to `0.0.0.0:7860`. The framework health check connects through `127.0.0.1:7860`, while LAN clients can use `http://<server-lan-ip>:7860` when routing and firewall rules permit. Direct access does not include the previous Caddy HTTPS or Basic Auth layer; restrict the port to trusted clients.

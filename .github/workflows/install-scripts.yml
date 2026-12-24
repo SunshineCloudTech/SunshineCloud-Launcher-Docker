@@ -51,9 +51,6 @@ jobs:
         release: ["24.04", "26.04"]
     steps:
       - uses: actions/checkout@v4
-      - name: Ensure Caddy bootstrap is exercised
-        run: |
-          sudo apt-get remove -y caddy || true
       - name: Run official Ubuntu installer (core only)
         run: ./scripts/install-ubuntu.sh
       - name: Verify installed package and Runtime tools
@@ -63,6 +60,13 @@ jobs:
           cmp --silent /usr/lib/sunshinecloud/runtime-tools/micromamba /opt/sunshinecloud/bin/micromamba
           cmp --silent /usr/lib/sunshinecloud/runtime-tools/uv /opt/sunshinecloud/bin/uv
           sunshinecloud-version
+          command -v curl
+          command -v wget
+          command -v python3
+          if command -v caddy >/dev/null 2>&1; then
+            echo "Core installation unexpectedly installed Caddy" >&2
+            exit 1
+          fi
 
   debian-installer-smoke:
     name: Debian ${{ matrix.release }} core installation
@@ -95,3 +99,10 @@ jobs:
           cmp --silent /usr/lib/sunshinecloud/runtime-tools/micromamba /opt/sunshinecloud/bin/micromamba
           cmp --silent /usr/lib/sunshinecloud/runtime-tools/uv /opt/sunshinecloud/bin/uv
           sunshinecloud-version
+          command -v curl
+          command -v wget
+          command -v python3
+          if command -v caddy >/dev/null 2>&1; then
+            echo "Core installation unexpectedly installed Caddy" >&2
+            exit 1
+          fi
