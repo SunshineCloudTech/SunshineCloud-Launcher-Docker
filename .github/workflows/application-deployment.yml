@@ -89,7 +89,7 @@ jobs:
           actual_commit="$("${git_as_service[@]}" rev-parse HEAD)"
           test "$actual_commit" = "82a973c04367123ae98bd9abdf80d9eda9b910e2"
           printf 'Verified AUTOMATIC1111 commit as sdwebui: %s\\n' "$actual_commit"
-          sudo python3 - <<'PY'
+          sudo env BACKEND="$BACKEND" python3 - <<'PY'
           import json
           from pathlib import Path
           import os
@@ -109,7 +109,7 @@ jobs:
         run: |
           set -euo pipefail
           python="/opt/sunshinecloud/runtimes/environments/automatic1111/bin/python"
-          sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 PYTHONNOUSERSITE=1 "$python" - <<'PY'
+          sudo -u sdwebui env BACKEND="$BACKEND" HOME=/var/lib/sunshinecloud/automatic1111 PYTHONNOUSERSITE=1 "$python" - <<'PY'
           import importlib
           import json
           import os
