@@ -42,3 +42,8 @@ These jobs prove actual CPU and CUDA software-backend deployment and physical CU
 ## Debian package removal and Supervisor isolation
 
 The Debian `prerm remove` hook must stop and remove only `sunshinecloud-automatic1111`. After deleting that program's generated configuration, it runs `supervisorctl reread` and calls `supervisorctl update sunshinecloud-automatic1111` only when Supervisor reports that exact program as disappeared. It must never run an unscoped `supervisorctl update`, which could activate unrelated pending configuration changes for other services.
+
+
+## Core package upgrade and service-manifest synchronization
+
+On a Debian package upgrade, `postinst` invokes `sunshinecloud-admin reconfigure automatic1111` only when an existing installation record is present. This operation validates the installed source, environment and data paths; regenerates and validates only the managed Supervisor program configuration; and restarts the WebUI only when it was previously running so that it loads the updated manifest. A previously stopped/installed service is returned to STOPPED if Supervisor autostart starts it during the update. It does not rebuild micromamba/uv environments, replace the A1111 checkout, or delete models, outputs, or user configuration. If Supervisor is not running, the new configuration is validated in isolation and left for Supervisor to load on its next start.
