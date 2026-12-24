@@ -333,17 +333,17 @@ def _run_automatic1111_extension_installers(adapter, command, env, working_direc
         extension_env = env.copy()
         extension_env["PIP_CONSTRAINT"] = str(constraint_path)
         installer_code = (
-            "import sys\\n"
-            "sys.argv = sys.argv[1:]\\n"
-            "from modules import errors, launch_utils\\n"
-            "failures = []\\n"
-            "def _record_extension_error(message, *, exc_info=False):\\n"
-            "    failures.append(str(message))\\n"
-            "    print('*** Extension installer failed: ' + str(message), file=sys.stderr)\\n"
-            "errors.report = _record_extension_error\\n"
-            f"launch_utils.run_extensions_installers({str(Path(manifest.data_path) / 'config.json')!r})\\n"
-            "if failures:\\n"
-            "    raise RuntimeError('Extension dependency installation failed: ' + '; '.join(failures))\\n"
+            "import sys\n"
+            "sys.argv = sys.argv[1:]\n"
+            "from modules import errors, launch_utils\n"
+            "failures = []\n"
+            "def _record_extension_error(message, *, exc_info=False):\n"
+            "    failures.append(str(message))\n"
+            "    print('*** Extension installer failed: ' + str(message), file=sys.stderr)\n"
+            "errors.report = _record_extension_error\n"
+            f"launch_utils.run_extensions_installers({str(Path(manifest.data_path) / 'config.json')!r})\n"
+            "if failures:\n"
+            "    raise RuntimeError('Extension dependency installation failed: ' + '; '.join(failures))\n"
         )
         print("Preparing AUTOMATIC1111 extension dependencies...")
         subprocess.run(
