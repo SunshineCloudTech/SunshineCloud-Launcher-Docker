@@ -80,10 +80,10 @@ def secure_tree(
         for filename in files:
             entry = current_path / filename
             if entry.is_symlink():
-                os.chown(entry, 0, group_id, follow_symlinks=False)
+                os.chown(entry, owner_id, group_id, follow_symlinks=False)
                 continue
             mode = entry.stat(follow_symlinks=False).st_mode
-            os.chown(entry, 0, group_id)
+            os.chown(entry, owner_id, group_id)
             os.chmod(entry, 0o750 if mode & 0o111 else 0o640)
 
 
