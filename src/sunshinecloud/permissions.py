@@ -1,3 +1,4 @@
+import errno
 import filecmp
 import grp
 import os
@@ -49,6 +50,26 @@ def require_administrator() -> None:
     )
 
 
+def _remove_posix_acls(path: Path) -> None:
+    """Remove inherited access/default ACLs from a managed runtime entry.
+
+    Managed environments must have deterministic owner/group/mode semantics.
+    Inherited ACL entries (for example, a CI runner's named-user ACL) survive
+    chown/chmod and can otherwise make runtime access differ from the mode bits.
+    """
+    for attribute in ("system.posix_acl_access", "system.posix_acl_default"):
+        try:
+            os.removexattr(path, attribute, follow_symlinks=False)
+        except OSError as exc:
+            if exc.errno not in {
+                errno.ENODATA,
+                errno.ENOTSUP,
+                errno.EOPNOTSUPP,
+                errno.EINVAL,
+            }:
+                raise
+
+
 def secure_tree(
     path: Path, group_name: str = "micromamba", *, owner_name: str | None = None
 ) -> None:
@@ -68,6 +89,7 @@ def secure_tree(
     for current, directories, files in os.walk(path, topdown=True, followlinks=False):
         current_path = Path(current)
         os.chown(current_path, owner_id, group_id)
+        _remove_posix_acls(current_path)
         os.chmod(current_path, 0o750)
         for directory in tuple(directories):
             entry = current_path / directory
@@ -76,6 +98,7 @@ def secure_tree(
                 os.chown(entry, owner_id, group_id, follow_symlinks=False)
             else:
                 os.chown(entry, owner_id, group_id)
+                _remove_posix_acls(entry)
                 os.chmod(entry, 0o750)
         for filename in files:
             entry = current_path / filename
@@ -84,6 +107,7 @@ def secure_tree(
                 continue
             mode = entry.stat(follow_symlinks=False).st_mode
             os.chown(entry, owner_id, group_id)
+            _remove_posix_acls(entry)
             os.chmod(entry, 0o750 if mode & 0o111 else 0o640)
 
 
