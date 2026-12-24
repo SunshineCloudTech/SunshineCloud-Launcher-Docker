@@ -62,11 +62,23 @@ jobs:
         env:
           BACKEND: ${{ matrix.backend }}
         run: |
-          set -euo pipefail
-          test -d /apps/automatic1111/.git
-          test -x /opt/sunshinecloud/runtimes/environments/automatic1111/bin/python
-          test -s /etc/supervisor/conf.d/sunshinecloud-automatic1111.conf
-          test -s /etc/caddy/conf.d/sunshinecloud-automatic1111.caddy
+          set -euxo pipefail
+          check_path() {
+            local path="$1" kind="$2"
+            if [[ "$kind" == directory ]]; then
+              test -d "$path"
+            elif [[ "$kind" == executable ]]; then
+              test -x "$path"
+            else
+              test -s "$path"
+            fi
+            printf 'Verified %s: %s\\n' "$kind" "$path"
+            ls -ld "$path"
+          }
+          check_path /apps/automatic1111/.git directory
+          check_path /opt/sunshinecloud/runtimes/environments/automatic1111/bin/python executable
+          check_path /etc/supervisor/conf.d/sunshinecloud-automatic1111.conf file
+          check_path /etc/caddy/conf.d/sunshinecloud-automatic1111.caddy file
           git -C /apps/automatic1111 rev-parse HEAD
           python3 - <<'PY'
           import json
