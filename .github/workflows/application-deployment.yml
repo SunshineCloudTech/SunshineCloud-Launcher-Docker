@@ -102,9 +102,22 @@ jobs:
           assert state["service_state"] == "installed", state
           print(json.dumps({k: state[k] for k in ("backend", "commit", "model_state", "service_state")}, indent=2))
           PY
-          supervisor_status="$(sudo supervisorctl status sunshinecloud-automatic1111)"
+          # supervisorctl returns exit code 3 when the process is STOPPED.
+          # Capture that expected non-zero status instead of letting bash -e
+          # abort before we can verify the actual process state.
+          set +e
+          supervisor_status="$(sudo supervisorctl status sunshinecloud-automatic1111 2>&1)"
+          supervisor_rc=$?
+          set -e
           printf '%s\n' "$supervisor_status"
-          grep -Eq '^sunshinecloud-automatic1111[[:space:]]+STOPPED([[:space:]]|$)' <<<"$supervisor_status"
+          if ! grep -Eq '^sunshinecloud-automatic1111[[:space:]]+STOPPED([[:space:]]|$)' <<<"$supervisor_status"; then
+            echo "Expected AUTOMATIC1111 to be STOPPED; supervisorctl exit code: $supervisor_rc" >&2
+            exit 1
+          fi
+          if [[ "$supervisor_rc" -ne 0 && "$supervisor_rc" -ne 3 ]]; then
+            echo "Unexpected supervisorctl exit code: $supervisor_rc" >&2
+            exit 1
+          fi
 
       - name: Verify real PyTorch runtime and AUTOMATIC1111 imports
         env:
