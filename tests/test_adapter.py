@@ -137,9 +137,11 @@ class AdapterLifecycleTest(unittest.TestCase):
             home = Path(manifest.data_path)
             home.mkdir(parents=True)
             calls = []
+            run_kwargs = []
 
             def fake_run(command, **kwargs):
                 calls.append(command)
+                run_kwargs.append(kwargs)
                 if "--get-all" in command:
                     return SimpleNamespace(returncode=1, stdout="")
                 if "--add" in command:
@@ -164,6 +166,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                                 for command in calls))
             self.assertTrue(all("--file" in command for command in calls))
             self.assertTrue(all("--no-includes" in command for command in calls))
+            self.assertTrue(all(kwargs.get("cwd") == home for kwargs in run_kwargs))
 
     def test_git_safe_directory_is_idempotent_and_preserves_other_entries(self):
         with tempfile.TemporaryDirectory() as directory:
