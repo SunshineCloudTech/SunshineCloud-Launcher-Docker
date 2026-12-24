@@ -1,6 +1,6 @@
 # Test coverage and verification status
 
-The test suite keeps the following categories separate. CUDA backend installation validation must pass on CPU-only CI runners: installation checks the selected CUDA Wheel metadata, never the presence of a physical GPU or an accessible CUDA device.
+The test suite separates unit tests, package installation, real application deployment, and physical GPU execution. A successful Debian package build is not evidence that AUTOMATIC1111 has been deployed successfully.
 
 ## Unit tests
 
@@ -12,16 +12,28 @@ make test
 
 These tests cover manifest validation and override precedence, package ordering and filtering, PyTorch configuration, checksums, environment/source transactions, injected lifecycle failures and rollback, Git tracked/untracked/ignored-file guards, persistent-data collision/symlink protection, Supervisor/Caddy rendering and restoration, and Debian remove/upgrade/purge maintainer-script behavior.
 
-`make test` is the canonical local test entry point. Debian packaging invokes that same suite through `override_dh_auto_test`; it does not rely on pybuild discovering tests inside the built package directory.
-
 ## Simulated integration tests
 
-Service process execution, configuration validation/reload, package-manager calls, and install activation are injected or simulated in temporary directories. These tests verify control flow and rollback behavior; they do not start Supervisor/Caddy or install AUTOMATIC1111.
+Some service process execution, configuration validation/reload, package-manager calls, and install activation tests use injected commands or temporary directories. These tests verify control flow and rollback behavior; they are not substitutes for deployment tests.
 
-## Debian build tests
+## Debian package and core installer tests
 
-GitHub Actions runs `make test` and builds the `.deb` in Debian 12 and Debian 13 amd64 containers. Package construction repeats the suite via `dh_auto_test`. The generated packages are stored as Actions artifacts. This does not install the package into a clean Debian host or validate maintainer-script behavior end-to-end.
+GitHub Actions builds the Debian package and installs the core package on Debian 12/13. The official installer workflow also installs the core package on Ubuntu 24.04/26.04 and Debian 12/13. These jobs validate the core framework, packaged Runtime tools, and installer behavior. They do not install AUTOMATIC1111.
 
-## Real application and GPU tests
+## Real AUTOMATIC1111 deployment tests
 
-Not performed by the ordinary CPU-only CI jobs. The CUDA software environment is installable and its Wheel metadata is checked without GPU passthrough. Runtime diagnostics use the installed environment to perform a real CUDA tensor operation and synchronization; these diagnostics are expected to report unavailable on CPU-only hosts. A separate GPU-enabled runner or target host is required to validate actual GPU execution. The AUTOMATIC1111 commit expects Python 3.10 and upstream's default torch 2.1.2/torchvision 0.16.2 CUDA 12.1 setup. The manifest candidate torch 2.7.1/torchvision 0.22.1 CPU and CUDA 12.8 wheels were confirmed present in the official CPython 3.10 amd64 indexes, but have not been tested with this A1111 commit. No real NVIDIA GPU generation test has been run. These configurations remain unverified until startup and generation succeed on the target Debian hosts.
+The `AUTOMATIC1111 deployment integration` GitHub Actions workflow runs the official Ubuntu 24.04 installer twice, once with `--backend cpu` and once with `--backend cuda-12.8`. Each job performs a full SunshineCloud core installation and a real AUTOMATIC1111 application installation, including its pinned source repositories, Python 3.10 environment, PyTorch/torchvision wheels, application requirements, service configuration, and installation record.
+
+After deployment, the workflow verifies the pinned AUTOMATIC1111 commit, Supervisor and Caddy configuration, recorded backend, actual imports of PyTorch/torchvision/Gradio/FastAPI/CLIP components, and a real PyTorch CPU tensor operation. The CPU job asserts that the CPU wheel has no CUDA runtime; the CUDA job asserts that the installed wheel is built against CUDA 12.8. On ordinary hosted runners, `torch.cuda.is_available()` is expected to be false for the CUDA job because no physical GPU is passed through.
+
+The workflow also invokes the AUTOMATIC1111 `launch.py --help` entrypoint and `sunshinecloud-doctor`. It does not claim to have started the WebUI or generated an image: SunshineCloud deliberately leaves the service stopped when no user-provided Stable Diffusion checkpoint is installed. No checkpoint is downloaded by CI.
+
+## Physical NVIDIA GPU test
+
+The same workflow has an optional `workflow_dispatch` input, `run_gpu_e2e`. When enabled, it requires a clean, disposable self-hosted Linux x64 runner carrying the `nvidia-gpu` label and a working NVIDIA driver/`nvidia-smi`. That job installs the full CUDA 12.8 AUTOMATIC1111 environment and must successfully allocate CUDA tensors, perform matrix multiplication on `cuda:0`, synchronize, and report the GPU name and compute capability. A missing GPU or failed CUDA operation fails the job.
+
+The GPU job is not run on standard GitHub-hosted runners. It remains pending/unavailable until an appropriately labelled self-hosted GPU runner is configured and the workflow is manually dispatched with `run_gpu_e2e=true`.
+
+## Remaining verification boundary
+
+These jobs prove actual CPU and CUDA software-backend deployment and physical CUDA tensor execution when a GPU runner is configured. They do not yet prove end-to-end Stable Diffusion image generation. That additionally requires a known-good, legally distributable test checkpoint and a GPU runner with sufficient VRAM; the workflow must not silently substitute a dummy checkpoint or label a wheel/import test as successful image generation.
