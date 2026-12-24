@@ -154,7 +154,7 @@ def _supervisor_process_is_alive() -> bool:
 
 
 def _detect_service_manager() -> str | None:
-    """Identify the init system actually running as PID 1, not merely installed tools."""
+    """Detect OpenRC or SysVinit from PID 1 and the corresponding service interface."""
     try:
         pid1_comm = Path("/proc/1/comm").read_text(encoding="ascii").strip().lower()
     except OSError:
@@ -164,25 +164,26 @@ def _detect_service_manager() -> str | None:
     except OSError:
         pid1_exe = ""
 
-    if (
-        (pid1_comm == "systemd" or pid1_exe == "systemd")
-        and shutil.which("systemctl")
-        and Path("/run/systemd/system").is_dir()
-    ):
-        return "systemd"
-
+    # OpenRC can provide compatibility with traditional /etc/init.d scripts,
+    # so prefer its native interface when OpenRC itself is PID 1.
     openrc_pid1 = "openrc" in pid1_comm or "openrc" in pid1_exe
-    if (
-        openrc_pid1
-        and shutil.which("rc-service")
-        and Path("/run/openrc").exists()
-    ):
+    if openrc_pid1 and shutil.which("rc-service") and Path("/run/openrc").exists():
         return "openrc"
+
+    # Do not infer SysVinit merely from the presence of the 'service' wrapper.
+    # Require an init-style PID 1 and the Supervisor init script.
+    sysvinit_pid1 = pid1_comm in {"init", "sysvinit"} or pid1_exe in {"init", "sysvinit"}
+    if (
+        sysvinit_pid1
+        and Path("/etc/init.d/supervisor").is_file()
+        and shutil.which("service")
+    ):
+        return "sysvinit"
     return None
 
 
 def _start_supervisor_service() -> bool:
-    """Start Supervisor through the active init system; never daemonize it ourselves."""
+    """Start Supervisor through OpenRC or SysVinit; never daemonize it ourselves."""
     manager = _detect_service_manager()
     if manager is None:
         logging.getLogger("sunshinecloud.supervisor").info(
@@ -190,11 +191,11 @@ def _start_supervisor_service() -> bool:
         )
         return False
 
-    if manager == "systemd":
-        executable = shutil.which("systemctl")
-        command = [executable, "start", "supervisor"] if executable else []
-    elif manager == "openrc":
+    if manager == "openrc":
         executable = shutil.which("rc-service")
+        command = [executable, "supervisor", "start"] if executable else []
+    elif manager == "sysvinit":
+        executable = shutil.which("service")
         command = [executable, "supervisor", "start"] if executable else []
     else:
         raise SunshineCloudError(f"unsupported service manager: {manager}")
