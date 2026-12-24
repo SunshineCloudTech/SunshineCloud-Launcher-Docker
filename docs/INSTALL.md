@@ -37,7 +37,7 @@ Install with the CPU backend:
 ./scripts/install-debian.sh --backend cpu
 ```
 
-For a machine with an already-installed and working NVIDIA driver:
+To install the CUDA 12.8 PyTorch backend:
 
 ```bash
 ./scripts/install-ubuntu.sh --backend cuda-12.8
@@ -45,7 +45,9 @@ For a machine with an already-installed and working NVIDIA driver:
 ./scripts/install-debian.sh --backend cuda-12.8
 ```
 
-SunshineCloud does not install, update, downgrade, or remove NVIDIA drivers, DKMS packages, or kernel modules. GPU mode requires a working preinstalled driver and `nvidia-smi`. Application installation is invoked only through `sudo sunshinecloud-admin install`; the regular service lifecycle remains controlled by the SunshineCloud CLI.
+This installs the CUDA-enabled software stack and deliberately does **not** require a GPU, NVIDIA driver, `nvidia-smi`, or container GPU passthrough on the installation/build host. This allows package installation and Docker image construction on ordinary CPU-only CI runners. SunshineCloud does not install, update, downgrade, or remove NVIDIA drivers, DKMS packages, or kernel modules.
+
+GPU access is a runtime requirement, not an installation requirement. On deployment, the host must provide a compatible NVIDIA driver and, for containers, the NVIDIA Container Toolkit/device and driver-library injection. Run `sunshinecloud-doctor` inside the deployed environment to perform a real CUDA tensor operation and report whether the installed CUDA backend can access the GPU. A missing GPU is reported as a runtime diagnostic and does not invalidate the installed software environment. Application installation is invoked only through `sudo sunshinecloud-admin install`; the regular service lifecycle remains controlled by the SunshineCloud CLI.
 
 AUTOMATIC1111 does not bundle or automatically download a Stable Diffusion checkpoint. If no model is present, installation still completes and the service remains stopped rather than reporting a failed Python/runtime installation. Put a trusted `.safetensors` model (preferred) or trusted `.ckpt` model in:
 
