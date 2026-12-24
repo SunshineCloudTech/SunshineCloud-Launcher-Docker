@@ -156,11 +156,19 @@ jobs:
           for name in ("gradio", "fastapi", "pytorch_lightning", "clip", "open_clip"):
               importlib.import_module(name)
 
+          # get_arch_list() returns [] when no CUDA device is visible, which
+          # is expected on GitHub-hosted runners. Read the wheel's compiled
+          # architecture flags directly instead; this does not execute kernels.
+          arch_flag_reader = getattr(torch._C, "_cuda_getArchFlags", None)
+          compiled_cuda_architectures = (
+              arch_flag_reader().split() if callable(arch_flag_reader) else []
+          )
+
           if backend == "cpu":
               assert torch.version.cuda is None, torch.version.cuda
           elif backend == "cuda-12.6":
               assert torch.version.cuda == "12.6", torch.version.cuda
-              assert "sm_60" in torch.cuda.get_arch_list(), torch.cuda.get_arch_list()
+              assert "sm_60" in compiled_cuda_architectures, compiled_cuda_architectures
           else:
               assert torch.version.cuda == "12.8", torch.version.cuda
 
@@ -176,7 +184,7 @@ jobs:
               "cuda_device_available": torch.cuda.is_available(),
               "cpu_tensor_operation": "passed",
               "opencv": cv2.__version__,
-              "compiled_cuda_architectures": torch.cuda.get_arch_list(),
+              "compiled_cuda_architectures": compiled_cuda_architectures,
               "application_imports": "passed"
           }, indent=2))
           PY
