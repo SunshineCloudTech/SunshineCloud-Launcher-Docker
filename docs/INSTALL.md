@@ -27,6 +27,22 @@ The default operation installs or upgrades only `sunshinecloud-core`. The script
 
 The local package is installed with APT, which performs an in-place install/upgrade. The Core package explicitly depends on `curl`, `wget`, and `python3` in addition to its framework dependencies. It does not install or manage a reverse proxy. The installer does not run `apt remove`, `apt purge`, or `dpkg --purge`. It does not delete `/opt/sunshinecloud/bin`, application environments, models, outputs, or configuration. The post-install Runtime check is idempotent and uses the binaries bundled in the installed package; it does not download moving upstream releases.
 
+## Rebuild an existing AUTOMATIC1111 environment
+
+When changing the PyTorch/CUDA backend, do not manually delete only the Python environment directory: the installation record will then correctly classify the application as incomplete. Remove the managed application installation first, without purging persistent data:
+
+```bash
+sudo sunshinecloud-admin uninstall automatic1111
+```
+
+This removes the managed AUTOMATIC1111 source checkout, Python environment, Supervisor configuration, and installation record. It preserves the persistent data directory at `/var/lib/sunshinecloud/automatic1111`, including user models, outputs, and configuration. Do **not** add `--purge-data`.
+
+Then install the new package and recreate the application environment using the desired backend, for example:
+
+```bash
+./scripts/install-ubuntu.sh --backend cuda-12.6
+```
+
 ## Install AUTOMATIC1111
 
 Install with the CPU backend:
