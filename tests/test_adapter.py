@@ -1050,6 +1050,8 @@ class AdapterLifecycleTest(unittest.TestCase):
                 stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.CONFIG_DIR", config_dir))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.manager_is_running", return_value=True))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.secure_tree"))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.verify_application_permissions"))
                 configure_git = stack.enter_context(patch("sunshinecloud.adapters.automatic1111._configure_git_safe_directory"))
                 generate = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
                 control = stack.enter_context(patch(
@@ -1090,6 +1092,8 @@ class AdapterLifecycleTest(unittest.TestCase):
                 stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.CONFIG_DIR", config_dir))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.manager_is_running", return_value=True))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.secure_tree"))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.verify_application_permissions"))
                 configure_git = stack.enter_context(patch("sunshinecloud.adapters.automatic1111._configure_git_safe_directory"))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
                 control = stack.enter_context(patch(
