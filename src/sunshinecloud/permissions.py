@@ -406,7 +406,9 @@ def verify_application_permissions(
                 if entry.is_symlink():
                     continue
                 entry_stat = entry.stat()
-                if entry_stat.st_uid != 0:
+                if entry_stat.st_uid != 0 and not (
+                    is_writable_environment and entry_stat.st_uid == service_uid
+                ):
                     raise SunshineCloudError(f"production file is not root-owned: {entry}")
                 if is_writable_environment:
                     if entry_stat.st_uid not in (0, service_uid):
