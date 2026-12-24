@@ -152,10 +152,13 @@ def doctor() -> int:
         print(f"  {gpu_name}")
     if gpu.get("error"):
         print(f"NVIDIA host visibility error: {gpu['error']}")
+    failed = False
     for manifest in list_manifests():
         adapter = adapter_for(manifest.id)
         report = adapter.installation_report()
         print(f"{manifest.id}: {report['state']}")
+        if report["state"] in ("incomplete", "unhealthy", "not-installed"):
+            failed = True
         for issue in report["issues"]:
             print(f"  {issue}")
         try:
@@ -176,7 +179,7 @@ def doctor() -> int:
                 )
             else:
                 print(f"  CUDA runtime: unavailable ({runtime.get('error', 'unknown error')})")
-    return 0
+    return 1 if failed else 0
 
 
 def main() -> int:
