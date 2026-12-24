@@ -106,5 +106,12 @@ class DebianMaintainerScriptTest(unittest.TestCase):
         self.assertIn("%micromamba-admin ", sudoers)
 
 
+
+    def test_postinst_reconfigures_existing_application_only_on_package_upgrade(self):
+        contents = (REPOSITORY / "debian/postinst").read_text(encoding="utf-8")
+        self.assertIn('if [ -n "${2:-}" ]', contents)
+        self.assertIn('/var/lib/sunshinecloud/apps/automatic1111.json', contents)
+        self.assertIn('sunshinecloud-admin reconfigure automatic1111', contents)
+
 if __name__ == "__main__":
     unittest.main()
