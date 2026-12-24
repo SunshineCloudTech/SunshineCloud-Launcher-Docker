@@ -744,11 +744,23 @@ class Automatic1111Adapter(ApplicationAdapter):
                             staged, self.manifest, backend
                         ),
                     ) as transaction:
-                        secure_tree(environment)
+                        # AUTOMATIC1111 extensions install Python dependencies from the
+                        # WebUI process. Keep root ownership, but grant only the dedicated
+                        # sdwebui primary group write access to this isolated environment.
+                        secure_tree(
+                            environment,
+                            group_name=self.manifest.user,
+                            group_writable=True,
+                        )
                         secure_tree(application)
                         _configure_git_safe_directory(self.manifest)
                         logging.getLogger("sunshinecloud.install").info("phase: configure Git trust and filesystem permissions")
-                        verify_application_permissions(application, environment, data_path)
+                        verify_application_permissions(
+                            application,
+                            environment,
+                            data_path,
+                            environment_group=self.manifest.user,
+                        )
                         service_changes_started = True
                         try:
                             logging.getLogger("sunshinecloud.install").info("phase: generate Supervisor configuration and write installation record")
