@@ -33,7 +33,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("-v", "--verbose", action="store_true")
     subcommands = parser.add_subparsers(dest="command", required=True)
 
-    lifecycle = ("launch", "start", "stop", "restart", "status", "logs", "install", "upgrade", "uninstall")
+    lifecycle = ("launch", "start", "stop", "restart", "status", "logs", "install", "upgrade", "reconfigure", "uninstall")
     for command in lifecycle:
         item = subcommands.add_parser(command)
         item.add_argument("application")
@@ -116,6 +116,13 @@ def application_lifecycle(argv: list[str]) -> int:
             require_administrator()
             adapter.upgrade(args.backend)
             print(f"{args.application}: upgraded")
+            return 0
+        if args.command == "reconfigure":
+            require_administrator()
+            if adapter.reconfigure_service():
+                print(f"{args.application}: service configuration synchronized")
+            else:
+                print(f"{args.application}: not installed; nothing to reconfigure")
             return 0
         if args.command == "uninstall":
             require_administrator()
@@ -342,7 +349,7 @@ def admin_entry() -> int:
         )
         return 1
     args = sys.argv[1:]
-    if not args or args[0] not in ("install", "upgrade", "uninstall", "launch", "init-runtime"):
+    if not args or args[0] not in ("install", "upgrade", "reconfigure", "uninstall", "launch", "init-runtime"):
         print(
             "usage: sunshinecloud-admin {install|upgrade|uninstall|launch|init-runtime} [arguments]",
             file=sys.stderr,

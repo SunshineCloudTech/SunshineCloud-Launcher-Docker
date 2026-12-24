@@ -30,10 +30,20 @@ The workflow also invokes the AUTOMATIC1111 `launch.py --help` entrypoint and `s
 
 ## Physical NVIDIA GPU test
 
-The same workflow has an optional `workflow_dispatch` input, `run_gpu_e2e`. When enabled, it requires a clean, disposable self-hosted Linux x64 runner carrying the `nvidia-gpu` label and a working NVIDIA driver/`nvidia-smi`. That job installs the full CUDA 12.8 AUTOMATIC1111 environment and must successfully allocate CUDA tensors, perform matrix multiplication on `cuda:0`, synchronize, and report the GPU name and compute capability. A missing GPU or failed CUDA operation fails the job.
+The same workflow has an optional `workflow_dispatch` input, `run_gpu_e2e`. When enabled, it requires a clean, disposable self-hosted Linux x64 runner carrying the `nvidia-gpu` label and a working NVIDIA driver/`nvidia-smi`. That job installs the full CUDA 12.8 AUTOMATIC1111 environment and must successfully allocate CUDA tensors, perform matrix multiplication on `cuda:0`, synchronize, and report the GPU name and compute capability. Separately, a user-owned NVIDIA GeForce GTX 1050 Ti (compute capability 6.1) has already passed CUDA 12.6 tensor execution and AUTOMATIC1111 v1.10.1 512×512 image-generation acceptance; this is a local hardware result, not a GitHub-hosted CI result. A missing GPU or failed CUDA operation fails the job.
 
 The GPU job is not run on standard GitHub-hosted runners. It remains pending/unavailable until an appropriately labelled self-hosted GPU runner is configured and the workflow is manually dispatched with `run_gpu_e2e=true`.
 
 ## Remaining verification boundary
 
 These jobs prove actual CPU and CUDA software-backend deployment and physical CUDA tensor execution when a GPU runner is configured. They do not yet prove end-to-end Stable Diffusion image generation. That additionally requires a known-good, legally distributable test checkpoint and a GPU runner with sufficient VRAM; the workflow must not silently substitute a dummy checkpoint or label a wheel/import test as successful image generation.
+
+
+## Debian package removal and Supervisor isolation
+
+The Debian `prerm remove` hook must stop and remove only `sunshinecloud-automatic1111`. After deleting that program's generated configuration, it runs `supervisorctl reread` and calls `supervisorctl update sunshinecloud-automatic1111` only when Supervisor reports that exact program as disappeared. It must never run an unscoped `supervisorctl update`, which could activate unrelated pending configuration changes for other services.
+
+
+## Core package upgrade and service-manifest synchronization
+
+On a Debian package upgrade, `postinst` invokes `sunshinecloud-admin reconfigure automatic1111` only when an existing installation record is present. This operation validates the installed source, environment and data paths; regenerates and validates only the managed Supervisor program configuration; and restarts the WebUI only when it was previously running so that it loads the updated manifest. A previously stopped/installed service is returned to STOPPED if Supervisor autostart starts it during the update. It does not rebuild micromamba/uv environments, replace the A1111 checkout, or delete models, outputs, or user configuration. If Supervisor is not running, the new configuration is validated in isolation and left for Supervisor to load on its next start.

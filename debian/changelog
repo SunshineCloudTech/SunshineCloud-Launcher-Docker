@@ -1,3 +1,14 @@
+sunshinecloud (0.1.4-1) unstable; urgency=medium
+
+  * Fix AUTOMATIC1111 Python TLS trust using Debian system CA certificates.
+  * Enable the requested WebUI API and extension-management launch options.
+  * Scope Supervisor program updates during package removal.
+  * Align Python package and CLI versions with the Debian package release.
+  * Correct backend verification metadata and deployment documentation.
+  * Synchronize the installed Supervisor service after Core package upgrades without rebuilding user environments.
+
+ -- SunshineCloud <maintainer@sunshinecloud.invalid>  Thu, 24 Dec 2026 19:49:00 +0800
+
 sunshinecloud (0.1.3-1) unstable; urgency=medium
 
   * Add a CUDA 12.6 PyTorch backend with sm_61 validation for Pascal GPUs.

@@ -1051,6 +1051,77 @@ class Automatic1111Adapter(ApplicationAdapter):
             )
         self.install(backend, force=True)
 
+    def reconfigure_service(self) -> bool:
+        """Apply the installed package's manifest without rebuilding user runtimes."""
+        require_administrator()
+        with _installation_lock(self.manifest.id):
+            record = self._installation_record()
+            if record is None:
+                return False
+            if record.get("application") != self.manifest.id:
+                raise SunshineCloudError("installation record belongs to a different application")
+            expected_paths = {
+                "application_path": self.manifest.application_path,
+                "environment_path": self.manifest.environment_path,
+                "data_path": self.manifest.data_path,
+            }
+            for key, expected in expected_paths.items():
+                if record.get(key) != expected:
+                    raise SunshineCloudError(
+                        f"installation record {key} does not match the installed manifest"
+                    )
+                path = Path(expected)
+                assert_no_symlink_components(path)
+                if not path.is_dir():
+                    raise SunshineCloudError(
+                        f"cannot reconfigure an incomplete application; directory is missing: {path}"
+                    )
+
+            config_path = supervisor.CONFIG_DIR / f"{self.manifest.supervisor_program}.conf"
+            expected_config = supervisor.render_config(self.manifest).encode("utf-8")
+            config_changed = (
+                not config_path.is_file()
+                or config_path.is_symlink()
+                or config_path.read_bytes() != expected_config
+            )
+            was_running = record.get("service_state") == "running"
+            manager_running = supervisor.manager_is_running()
+            if manager_running and config_path.is_file():
+                current = supervisor.control(
+                    self.manifest.supervisor_program, "status", self.manifest.id
+                )
+                was_running = "RUNNING" in current
+
+            # Never call install()/upgrade() here: package upgrades must preserve
+            # the existing source, micromamba environment, models and user data.
+            supervisor.generate_config(self.manifest, allow_inactive=True)
+            if not manager_running:
+                return True
+
+            current = supervisor.control(
+                self.manifest.supervisor_program, "status", self.manifest.id
+            )
+            if was_running:
+                if "RUNNING" in current:
+                    if not config_changed:
+                        # The runner reads the new manifest at process start.
+                        supervisor.control(
+                            self.manifest.supervisor_program, "restart", self.manifest.id
+                        )
+                else:
+                    supervisor.control(
+                        self.manifest.supervisor_program, "start", self.manifest.id
+                    )
+                if not self.wait_for_healthcheck():
+                    raise SunshineCloudError(
+                        f"{self.manifest.id} failed its health check after package reconfiguration"
+                    )
+            elif "RUNNING" in current:
+                supervisor.control(
+                    self.manifest.supervisor_program, "stop", self.manifest.id
+                )
+            return True
+
     def uninstall(self, purge_data: bool = False) -> None:
         require_administrator()
         for managed_path in (

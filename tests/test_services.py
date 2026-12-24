@@ -359,5 +359,45 @@ class SupervisorTest(unittest.TestCase):
             self.assertEqual(calls, [])
 
 
+
+    def test_generate_config_can_validate_and_write_when_supervisor_is_inactive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with ExitStack() as stack:
+                self._patch_paths(root, stack)
+                stack.enter_context(patch(
+                    "sunshinecloud.services.supervisor._run",
+                    return_value=self._result(["supervisorctl", "pid"], 1, stderr="connection refused"),
+                ))
+                stack.enter_context(patch(
+                    "sunshinecloud.services.supervisor._supervisor_process_is_alive",
+                    return_value=False,
+                ))
+                stack.enter_context(patch("sunshinecloud.services.supervisor._validate_isolated"))
+                path = supervisor.generate_config(load_manifest("automatic1111"), allow_inactive=True)
+            self.assertTrue(path.is_file())
+
+
+    def test_no_supervisor_changes_accepts_stopped_program_exit_three(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            def run(command, **_kwargs):
+                if command[-1] == "pid":
+                    return self._result(command, stdout="7121\n")
+                if command[-1] == "reread":
+                    return self._result(command, stdout="No config updates to processes\n")
+                if command[-2:] == ["status", "sunshinecloud-automatic1111"]:
+                    return self._result(
+                        command, 3,
+                        stdout="sunshinecloud-automatic1111 STOPPED Not started\n",
+                    )
+                raise AssertionError(f"unexpected Supervisor command: {command}")
+            with ExitStack() as stack:
+                self._patch_paths(root, stack)
+                stack.enter_context(patch(
+                    "sunshinecloud.services.supervisor.subprocess.run", side_effect=run
+                ))
+                supervisor.reload_supervisor("sunshinecloud-automatic1111")
+
 if __name__ == "__main__":
     unittest.main()

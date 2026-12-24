@@ -13,6 +13,11 @@ from sunshinecloud.manifest import load_manifest
 
 
 class CliTest(unittest.TestCase):
+    def test_python_package_version_matches_cli_version(self):
+        project = Path(__file__).resolve().parents[1] / "pyproject.toml"
+        version_line = next(line for line in project.read_text(encoding="utf-8").splitlines() if line.startswith("version = "))
+        self.assertEqual(version_line.split('"')[1], cli.__version__)
+
     @patch("sunshinecloud.cli.configure_logging")
     def test_unknown_application_returns_error(self, logging_mock):
         logging_mock.return_value = unittest.mock.Mock()
@@ -115,6 +120,8 @@ class CliTest(unittest.TestCase):
             self.assertEqual(command, "/usr/bin/env")
             self.assertEqual(args, ["/usr/bin/env"])
             self.assertEqual(environment["SUNSHINECLOUD_TEST"], "enabled")
+            self.assertEqual(environment["SSL_CERT_FILE"], "/etc/ssl/certs/ca-certificates.crt")
+            self.assertEqual(environment["SSL_CERT_DIR"], "/etc/ssl/certs")
             self.assertEqual(
                 environment["STABLE_DIFFUSION_REPO"],
                 "https://github.com/w-e-w/stablediffusion.git",
@@ -124,6 +131,24 @@ class CliTest(unittest.TestCase):
                 "cf1d67a6fd5ea1aa600c4df58e5b47da45f6bdbf",
             )
 
+
+
+    def test_reconfigure_command_requires_admin_and_calls_adapter(self):
+        adapter = SimpleNamespace(reconfigure_service=lambda: True)
+        with patch("sunshinecloud.cli.configure_logging"), \
+                patch("sunshinecloud.cli.adapter_for", return_value=adapter), \
+                patch("sunshinecloud.cli.require_administrator") as require_admin, \
+                redirect_stdout(io.StringIO()):
+            self.assertEqual(application_lifecycle(["reconfigure", "automatic1111"]), 0)
+        require_admin.assert_called_once()
+
+
+    def test_admin_entry_accepts_reconfigure_subcommand(self):
+        with patch("sunshinecloud.cli.application_lifecycle", return_value=0) as lifecycle, \
+                patch("sunshinecloud.cli.os.geteuid", return_value=0), \
+                patch("sys.argv", ["sunshinecloud-admin", "reconfigure", "automatic1111"]):
+            self.assertEqual(cli.admin_entry(), 0)
+        lifecycle.assert_called_once_with(["reconfigure", "automatic1111"])
 
 if __name__ == "__main__":
     unittest.main()

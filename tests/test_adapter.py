@@ -315,7 +315,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                     patch.object(adapter, "_set_service_state") as set_state:
                 adapter.restart()
             self.assertEqual(
-                [call.args[1] for call in control.call_args_list],
+                [entry.args[1] for entry in control.call_args_list],
                 ["status", "start"],
             )
             set_state.assert_called_once_with("running")
@@ -997,6 +997,90 @@ class AdapterLifecycleTest(unittest.TestCase):
                 list(application.parent.glob(".automatic1111.backup-*")), []
             )
 
+
+
+    def test_package_reconfigure_preserves_environment_data_and_stopped_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = self._manifest(root)
+            for value in (manifest.application_path, manifest.environment_path, manifest.data_path):
+                Path(value).mkdir(parents=True)
+            config_dir = root / "supervisor"
+            config_dir.mkdir()
+            config_path = config_dir / f"{manifest.supervisor_program}.conf"
+            config_path.write_text(supervisor.render_config(manifest), encoding="utf-8")
+            state_dir = root / "state"
+            state_dir.mkdir()
+            record = {
+                "application": manifest.id,
+                "application_path": manifest.application_path,
+                "environment_path": manifest.environment_path,
+                "data_path": manifest.data_path,
+                "service_state": "stopped",
+            }
+            adapter = Automatic1111Adapter(manifest)
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.STATE_DIR", state_dir))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111._installation_lock"))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.require_administrator"))
+                stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.CONFIG_DIR", config_dir))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.manager_is_running", return_value=True))
+                generate = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
+                control = stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.supervisor.control",
+                    side_effect=("sunshinecloud-automatic1111 STOPPED", "sunshinecloud-automatic1111 RUNNING", "sunshinecloud-automatic1111 stopped"),
+                ))
+                self.assertTrue(adapter.reconfigure_service())
+            generate.assert_called_once_with(manifest, allow_inactive=True)
+            self.assertEqual([call.args[1] for call in control.call_args_list], ["status", "status", "stop"])
+            self.assertTrue(Path(manifest.environment_path).is_dir())
+            self.assertTrue(Path(manifest.data_path).is_dir())
+
+    def test_package_reconfigure_restarts_running_service_to_apply_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = self._manifest(root)
+            for value in (manifest.application_path, manifest.environment_path, manifest.data_path):
+                Path(value).mkdir(parents=True)
+            config_dir = root / "supervisor"
+            config_dir.mkdir()
+            config_path = config_dir / f"{manifest.supervisor_program}.conf"
+            config_path.write_text(supervisor.render_config(manifest), encoding="utf-8")
+            state_dir = root / "state"
+            state_dir.mkdir()
+            record = {
+                "application": manifest.id,
+                "application_path": manifest.application_path,
+                "environment_path": manifest.environment_path,
+                "data_path": manifest.data_path,
+                "service_state": "running",
+            }
+            adapter = Automatic1111Adapter(manifest)
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.STATE_DIR", state_dir))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111._installation_lock"))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.require_administrator"))
+                stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.CONFIG_DIR", config_dir))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.manager_is_running", return_value=True))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
+                control = stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.supervisor.control",
+                    side_effect=("sunshinecloud-automatic1111 RUNNING pid 123", "sunshinecloud-automatic1111 RUNNING pid 456", "restarted"),
+                ))
+                stack.enter_context(patch.object(adapter, "wait_for_healthcheck", return_value=True))
+                self.assertTrue(adapter.reconfigure_service())
+            self.assertEqual([call.args[1] for call in control.call_args_list], ["status", "status", "restart"])
+
+    def test_package_reconfigure_does_not_touch_uninstalled_application(self):
+        adapter = Automatic1111Adapter(self._manifest(Path("/tmp/sunshinecloud-reconfigure-test")))
+        with patch("sunshinecloud.adapters.automatic1111._installation_lock"), \
+                patch("sunshinecloud.adapters.automatic1111.require_administrator"), \
+                patch.object(adapter, "_installation_record", return_value=None), \
+                patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate:
+            self.assertFalse(adapter.reconfigure_service())
+        generate.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()

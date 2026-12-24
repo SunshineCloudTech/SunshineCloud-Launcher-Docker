@@ -93,6 +93,11 @@ jobs:
           manifest = json.loads(Path("src/sunshinecloud/manifests/automatic1111.json").read_text())
           assert manifest["service"]["host"] == "0.0.0.0", manifest["service"]
           assert "--listen" in manifest["launch"]["command"], manifest["launch"]["command"]
+          assert "--no-download-sd-model" in manifest["launch"]["command"], manifest["launch"]["command"]
+          assert "--api" in manifest["launch"]["command"], manifest["launch"]["command"]
+          assert "--enable-insecure-extension-access" in manifest["launch"]["command"], manifest["launch"]["command"]
+          assert manifest["launch"]["environment"]["SSL_CERT_FILE"] == "/etc/ssl/certs/ca-certificates.crt"
+          assert manifest["launch"]["environment"]["SSL_CERT_DIR"] == "/etc/ssl/certs"
           assert manifest["service"]["port"] == 7860, manifest["service"]
           print("Verified direct LAN binding: 0.0.0.0:7860")
           PY
@@ -135,6 +140,46 @@ jobs:
             echo "Unexpected supervisorctl exit code: $supervisor_rc" >&2
             exit 1
           fi
+
+      - name: Verify Core package upgrade preserves installed application
+        env:
+          BACKEND: ${{ matrix.backend }}
+        run: |
+          set -euo pipefail
+          python="/opt/sunshinecloud/runtimes/environments/automatic1111/bin/python"
+          app_inode_before="$(stat -c %i /apps/automatic1111)"
+          env_inode_before="$(stat -c %i /opt/sunshinecloud/runtimes/environments/automatic1111)"
+          data_inode_before="$(stat -c %i /var/lib/sunshinecloud/automatic1111)"
+          python_sha_before="$(sha256sum "$python" | cut -d' ' -f1)"
+          source_commit_before="$(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /apps/automatic1111 rev-parse HEAD)"
+          state_sha_before="$(sudo sha256sum /var/lib/sunshinecloud/apps/automatic1111.json | cut -d' ' -f1)"
+
+          # Simulate dpkg's postinst configure call while supplying the prior
+          # package version, exactly as dpkg does during an upgrade.
+          sudo /var/lib/dpkg/info/sunshinecloud-core.postinst configure 0.1.3-1
+
+          test "$(stat -c %i /apps/automatic1111)" = "$app_inode_before"
+          test "$(stat -c %i /opt/sunshinecloud/runtimes/environments/automatic1111)" = "$env_inode_before"
+          test "$(stat -c %i /var/lib/sunshinecloud/automatic1111)" = "$data_inode_before"
+          test "$(sha256sum "$python" | cut -d' ' -f1)" = "$python_sha_before"
+          test "$(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /apps/automatic1111 rev-parse HEAD)" = "$source_commit_before"
+          test "$(sudo sha256sum /var/lib/sunshinecloud/apps/automatic1111.json | cut -d' ' -f1)" = "$state_sha_before"
+          # Supervisor reports STOPPED with exit code 3; accept that documented
+          # state while still requiring the exact program/status output.
+          set +e
+          upgrade_service_status="$(sudo supervisorctl status sunshinecloud-automatic1111 2>&1)"
+          upgrade_service_rc=$?
+          set -e
+          printf '%s\\n' "$upgrade_service_status"
+          if ! grep -Eq '^sunshinecloud-automatic1111[[:space:]]+STOPPED([[:space:]]|$)' <<<"$upgrade_service_status"; then
+            echo "Expected AUTOMATIC1111 to remain STOPPED after package upgrade (exit code: $upgrade_service_rc)" >&2
+            exit 1
+          fi
+          if [[ "$upgrade_service_rc" -ne 0 && "$upgrade_service_rc" -ne 3 ]]; then
+            echo "Unexpected supervisorctl exit code after package upgrade: $upgrade_service_rc" >&2
+            exit 1
+          fi
+          echo "Core package upgrade preserved the app checkout, Python environment, data directory, install record, and STOPPED service state."
 
       - name: Verify real PyTorch runtime and AUTOMATIC1111 imports
         env:
@@ -195,6 +240,10 @@ jobs:
           python="/opt/sunshinecloud/runtimes/environments/automatic1111/bin/python"
           sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 PYTHONNOUSERSITE=1 "$python" /apps/automatic1111/launch.py --help >/tmp/a1111-help.txt
           grep -q -- '--skip-prepare-environment' /tmp/a1111-help.txt
+          grep -q -- '--no-download-sd-model' /tmp/a1111-help.txt
+          grep -q -- '--api' /tmp/a1111-help.txt
+          grep -q -- '--enable-insecure-extension-access' /tmp/a1111-help.txt
+          sudo -u sdwebui env SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt SSL_CERT_DIR=/etc/ssl/certs "$python" -c 'import ssl; p=ssl.get_default_verify_paths(); assert p.cafile == "/etc/ssl/certs/ca-certificates.crt", p; assert p.capath == "/etc/ssl/certs", p; assert ssl.create_default_context().verify_mode == ssl.CERT_REQUIRED; print(p)'
           sunshinecloud-version
           sudo sunshinecloud-doctor
 
