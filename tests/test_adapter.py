@@ -55,7 +55,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                 _validate_environment(environment, manifest, "cuda-12.6")
             code = run_mock.call_args.args[0][-1]
             self.assertIn("torch.version.cuda == '12.6'", code)
-            self.assertIn("'sm_61' in torch.cuda.get_arch_list()", code)
+            self.assertIn("'sm_60' in torch.cuda.get_arch_list()", code)
             self.assertNotIn("torch.cuda.is_available()", code)
             self.assertNotIn("torch.cuda.synchronize()", code)
 
