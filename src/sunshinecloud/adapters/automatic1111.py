@@ -1123,6 +1123,22 @@ class Automatic1111Adapter(ApplicationAdapter):
                 )
                 was_running = "RUNNING" in current
 
+            # Repair runtime permissions on package upgrades without rebuilding
+            # the environment. This also enables plugin pip installs for users who
+            # already deployed an earlier package version.
+            environment = Path(self.manifest.environment_path)
+            secure_tree(
+                environment,
+                group_name=self.manifest.user,
+                group_writable=True,
+            )
+            verify_application_permissions(
+                Path(self.manifest.application_path),
+                environment,
+                Path(self.manifest.data_path),
+                environment_group=self.manifest.user,
+            )
+
             # Existing checkouts are root-owned while AUTOMATIC1111 runs as the
             # service account. Trust only the exact pinned repositories it uses;
             # the upstream assets repository is cloned during native startup.
