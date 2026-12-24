@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from sunshinecloud import logging as sunshine_logging
+from sunshinecloud import runtime
 
 
 class OperationLoggingTest(unittest.TestCase):
@@ -51,6 +52,21 @@ class OperationLoggingTest(unittest.TestCase):
                     self.assertIn("simulated failure", content)
                 finally:
                     logger.setLevel(old_level)
+
+    def test_runtime_run_records_command_output_and_exit_status(self):
+        import subprocess
+
+        completed = subprocess.CompletedProcess(
+            ["echo", "hello"], 0, "hello from command\\n"
+        )
+        with patch("sunshinecloud.runtime.subprocess.run", return_value=completed):
+            with self.assertLogs("sunshinecloud.command", level="INFO") as captured:
+                result = runtime.run(["echo", "hello"])
+        self.assertEqual(result.returncode, 0)
+        transcript = "\\n".join(captured.output)
+        self.assertIn("$ echo hello", transcript)
+        self.assertIn("hello from command", transcript)
+        self.assertIn("command exit code: 0", transcript)
 
     def test_redact_command_hides_passwords_and_url_credentials(self):
         result = sunshine_logging.redact_command([
