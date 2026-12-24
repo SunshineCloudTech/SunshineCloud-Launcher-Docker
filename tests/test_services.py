@@ -54,6 +54,105 @@ class SupervisorTest(unittest.TestCase):
     def _result(command, returncode=0, stdout="", stderr=""):
         return subprocess.CompletedProcess(command, returncode, stdout, stderr)
 
+    def test_detects_openrc_pid_one(self):
+        with ExitStack() as stack:
+            stack.enter_context(patch(
+                "sunshinecloud.services.supervisor.Path.read_text",
+                return_value="openrc-init\n",
+            ))
+            stack.enter_context(patch(
+                "sunshinecloud.services.supervisor.Path.resolve",
+                return_value=Path("/sbin/openrc-init"),
+            ))
+            stack.enter_context(patch(
+                "sunshinecloud.services.supervisor.Path.exists", return_value=True
+            ))
+            stack.enter_context(patch(
+                "sunshinecloud.services.supervisor.shutil.which", return_value="/sbin/rc-service"
+            ))
+            self.assertEqual(supervisor._detect_service_manager(), "openrc")
+
+    def test_detects_sysvinit_only_with_init_pid_one_and_script(self):
+        with ExitStack() as stack:
+            stack.enter_context(patch(
+                "sunshinecloud.services.supervisor.Path.read_text",
+                return_value="init\n",
+            ))
+            stack.enter_context(patch(
+                "sunshinecloud.services.supervisor.Path.resolve",
+                return_value=Path("/lib/sysvinit/init"),
+            ))
+            stack.enter_context(patch(
+                "sunshinecloud.services.supervisor.Path.is_file", return_value=True
+            ))
+            stack.enter_context(patch(
+                "sunshinecloud.services.supervisor.shutil.which", return_value="/usr/sbin/service"
+            ))
+            self.assertEqual(supervisor._detect_service_manager(), "sysvinit")
+
+    def test_does_not_detect_sysvinit_from_service_wrapper_alone(self):
+        with ExitStack() as stack:
+            stack.enter_context(patch(
+                "sunshinecloud.services.supervisor.Path.read_text",
+                return_value="bash\n",
+            ))
+            stack.enter_context(patch(
+                "sunshinecloud.services.supervisor.Path.resolve",
+                return_value=Path("/usr/bin/bash"),
+            ))
+            stack.enter_context(patch(
+                "sunshinecloud.services.supervisor.shutil.which", return_value="/usr/sbin/service"
+            ))
+            self.assertIsNone(supervisor._detect_service_manager())
+
+    def test_does_not_start_supervisor_without_supported_init(self):
+        with patch(
+            "sunshinecloud.services.supervisor._detect_service_manager",
+            return_value=None,
+        ), patch("sunshinecloud.services.supervisor._execute") as execute:
+            self.assertFalse(supervisor._start_supervisor_service())
+            execute.assert_not_called()
+
+    def test_starts_supervisor_with_openrc(self):
+        with ExitStack() as stack:
+            stack.enter_context(patch(
+                "sunshinecloud.services.supervisor._detect_service_manager",
+                return_value="openrc",
+            ))
+            stack.enter_context(patch(
+                "sunshinecloud.services.supervisor.shutil.which",
+                return_value="/sbin/rc-service",
+            ))
+            execute = stack.enter_context(patch(
+                "sunshinecloud.services.supervisor._execute"
+            ))
+            stack.enter_context(patch(
+                "sunshinecloud.services.supervisor._run",
+                return_value=self._result(["supervisorctl", "pid"], stdout="7121\n"),
+            ))
+            self.assertTrue(supervisor._start_supervisor_service())
+        execute.assert_called_once_with(["/sbin/rc-service", "supervisor", "start"])
+
+    def test_starts_supervisor_with_sysvinit(self):
+        with ExitStack() as stack:
+            stack.enter_context(patch(
+                "sunshinecloud.services.supervisor._detect_service_manager",
+                return_value="sysvinit",
+            ))
+            stack.enter_context(patch(
+                "sunshinecloud.services.supervisor.shutil.which",
+                return_value="/usr/sbin/service",
+            ))
+            execute = stack.enter_context(patch(
+                "sunshinecloud.services.supervisor._execute"
+            ))
+            stack.enter_context(patch(
+                "sunshinecloud.services.supervisor._run",
+                return_value=self._result(["supervisorctl", "pid"], stdout="7121\n"),
+            ))
+            self.assertTrue(supervisor._start_supervisor_service())
+        execute.assert_called_once_with(["/usr/sbin/service", "supervisor", "start"])
+
     def test_explicit_stopped_status_exit_three_is_accepted(self):
         program = "sunshinecloud-automatic1111"
         command = [supervisor.SUPERVISORCTL, "status", program]
@@ -72,10 +171,10 @@ class SupervisorTest(unittest.TestCase):
         command = [supervisor.SUPERVISORCTL, "status", "sunshinecloud-automatic1111"]
         invalid_results = (
             self._result(command, 3, stderr="ERROR (no such process)"),
-            self._result(command, 3, stdout="unrelated-program STOPPED Not started\\n"),
-            self._result(command, 3, stdout="sunshinecloud-automatic1111 STOPPED\\n",
+            self._result(command, 3, stdout="unrelated-program STOPPED Not started\n"),
+            self._result(command, 3, stdout="sunshinecloud-automatic1111 STOPPED\n",
                          stderr="permission denied"),
-            self._result(command, 1, stdout="sunshinecloud-automatic1111 STOPPED\\n"),
+            self._result(command, 1, stdout="sunshinecloud-automatic1111 STOPPED\n"),
             self._result(command, 3, stdout=""),
         )
         for result in invalid_results:
