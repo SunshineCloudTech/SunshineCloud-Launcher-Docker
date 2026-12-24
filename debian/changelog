@@ -5,7 +5,7 @@ sunshinecloud (0.1.8-1) unstable; urgency=medium
   * Verify runtime group ownership and reject world-accessible writable runtime paths.
   * Add permission tests for extension dependency installation and runtime isolation.
 
- -- SunshineCloud <maintainer@sunshinecloud.invalid>  Fri, 25 Dec 2026 00:30:00 +0800
+ -- SunshineCloud <maintainer@sunshinecloud.invalid>  Thu, 24 Dec 2026 22:40:00 +0800
 
 sunshinecloud (0.1.6-1) unstable; urgency=medium
 
