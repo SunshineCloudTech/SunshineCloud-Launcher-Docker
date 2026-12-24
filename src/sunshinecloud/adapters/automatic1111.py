@@ -119,10 +119,16 @@ def _tracked_repository_paths(repository: Path) -> frozenset[str]:
 
 
 def _configure_git_safe_directory(manifest: Manifest) -> None:
-    """Trust only this root-owned application checkout for the service account."""
+    """Trust only the pinned application and dependency checkouts for the service account."""
     account = pwd.getpwnam(manifest.user)
     home = Path(manifest.data_path)
     application = Path(manifest.application_path)
+    repositories = application / "repositories"
+    trusted_repositories = [
+        application,
+        repositories / "stable-diffusion-webui-assets",
+        *(repositories / repository["name"] for repository in manifest.repositories),
+    ]
     if home.is_symlink() or not home.is_dir():
         raise SunshineCloudError(f"service HOME is missing or unsafe: {home}")
     if home.stat().st_uid != account.pw_uid:
@@ -171,11 +177,14 @@ def _configure_git_safe_directory(manifest: Manifest) -> None:
     trusted_paths = {
         line.strip() for line in result.stdout.splitlines() if line.strip()
     }
-    if str(application) not in trusted_paths:
-        run(
-            [*command, "--add", "safe.directory", str(application)],
-            cwd=home,
-        )
+    for repository in trusted_repositories:
+        trusted_path = str(repository)
+        if trusted_path not in trusted_paths:
+            run(
+                [*command, "--add", "safe.directory", trusted_path],
+                cwd=home,
+            )
+            trusted_paths.add(trusted_path)
 
     metadata = config.stat()
     if metadata.st_uid != account.pw_uid:
@@ -1091,6 +1100,11 @@ class Automatic1111Adapter(ApplicationAdapter):
                     self.manifest.supervisor_program, "status", self.manifest.id
                 )
                 was_running = "RUNNING" in current
+
+            # Existing checkouts are root-owned while AUTOMATIC1111 runs as the
+            # service account. Trust only the exact pinned repositories it uses;
+            # the upstream assets repository is cloned during native startup.
+            _configure_git_safe_directory(self.manifest)
 
             # Never call install()/upgrade() here: package upgrades must preserve
             # the existing source, micromamba environment, models and user data.
