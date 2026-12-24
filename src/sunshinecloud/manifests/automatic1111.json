@@ -98,7 +98,6 @@
       "{environment}/bin/python",
       "{application}/launch.py",
       "--skip-prepare-environment",
-      "--skip-install",
       "--skip-torch-cuda-test",
       "--skip-version-check",
       "--no-download-sd-model",
