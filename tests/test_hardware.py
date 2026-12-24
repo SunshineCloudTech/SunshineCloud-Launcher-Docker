@@ -22,6 +22,14 @@ class HardwareTest(unittest.TestCase):
         )
         smi_mock.assert_not_called()
 
+    @patch("sunshinecloud.hardware.nvidia_status", side_effect=AssertionError("must not be called"))
+    def test_pascal_cuda_selection_does_not_require_gpu_on_ci(self, smi_mock):
+        self.assertEqual(
+            validate_backend("cuda-12.6"),
+            {"backend": "cuda-12.6", "gpu": None},
+        )
+        smi_mock.assert_not_called()
+
     def test_unknown_backend_is_rejected(self):
         with self.assertRaisesRegex(SunshineCloudError, "unsupported backend"):
             validate_backend("cuda-99")
