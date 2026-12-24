@@ -377,7 +377,7 @@ def verify_application_permissions(
             current_stat = current_path.stat()
             if current_stat.st_uid != expected_uid:
                 raise SunshineCloudError(
-                    f"production directory is not owned by {owner_label}: {current_path}"
+                    f"production directory is not root-owned: {current_path}" if owner_label == "root" else f"production directory is not owned by {owner_label}: {current_path}"
                 )
             if current_stat.st_mode & 0o022:
                 raise SunshineCloudError(f"production directory is group/world writable: {current_path}")
@@ -388,7 +388,7 @@ def verify_application_permissions(
                 entry_stat = entry.stat()
                 if entry_stat.st_uid != expected_uid:
                     raise SunshineCloudError(
-                        f"production file is not owned by {owner_label}: {entry}"
+                        f"production file is not root-owned: {entry}" if owner_label == "root" else f"production file is not owned by {owner_label}: {entry}"
                     )
                 if entry_stat.st_mode & 0o022:
                     raise SunshineCloudError(f"production file is group/world writable: {entry}")
