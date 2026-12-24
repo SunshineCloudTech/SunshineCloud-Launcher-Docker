@@ -82,6 +82,7 @@ class ManifestTest(unittest.TestCase):
         document["service"]["host"] = "0.0.0.0"
         manifest = Manifest.from_dict(document)
         self.assertEqual(manifest.host, "0.0.0.0")
+        self.assertIn("--listen", manifest.launch_command)
 
     def test_manifest_rejects_arbitrary_service_bind_address(self):
         document = copy.deepcopy(self.document)
