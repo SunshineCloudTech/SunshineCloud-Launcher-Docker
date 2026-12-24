@@ -352,18 +352,23 @@ def prepare_user_data(
 
 
 def verify_application_permissions(
-    application: Path, environment: Path, data: Path, *, environment_user: str = "sdwebui"
+    application: Path, environment: Path, data: Path, *, environment_user: str | None = None
 ) -> None:
-    try:
-        environment_uid = pwd.getpwnam(environment_user).pw_uid
-    except KeyError as exc:
-        raise SunshineCloudError(
-            f"required application user does not exist: {environment_user}"
-        ) from exc
+    if environment_user is None:
+        environment_uid = 0
+        environment_owner = "root"
+    else:
+        try:
+            environment_uid = pwd.getpwnam(environment_user).pw_uid
+        except KeyError as exc:
+            raise SunshineCloudError(
+                f"required application user does not exist: {environment_user}"
+            ) from exc
+        environment_owner = environment_user
 
     for managed, expected_uid, owner_label in (
         (Path(application), 0, "root"),
-        (Path(environment), environment_uid, environment_user),
+        (Path(environment), environment_uid, environment_owner),
     ):
         if managed.is_symlink():
             raise SunshineCloudError(f"managed production path cannot be a symlink: {managed}")
