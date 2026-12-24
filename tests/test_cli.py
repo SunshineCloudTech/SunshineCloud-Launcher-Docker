@@ -132,5 +132,15 @@ class CliTest(unittest.TestCase):
             )
 
 
+
+    def test_reconfigure_command_requires_admin_and_calls_adapter(self):
+        adapter = SimpleNamespace(reconfigure_service=lambda: True)
+        with patch("sunshinecloud.cli.configure_logging"), \
+                patch("sunshinecloud.cli.adapter_for", return_value=adapter), \
+                patch("sunshinecloud.cli.require_administrator") as require_admin, \
+                redirect_stdout(io.StringIO()):
+            self.assertEqual(application_lifecycle(["reconfigure", "automatic1111"]), 0)
+        require_admin.assert_called_once()
+
 if __name__ == "__main__":
     unittest.main()
