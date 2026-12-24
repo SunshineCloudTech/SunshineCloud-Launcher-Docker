@@ -408,10 +408,10 @@ def _validate_environment(environment: Path, manifest: Manifest, backend: str) -
     if backend == "cpu":
         code += "; assert torch.version.cuda is None, torch.version.cuda"
     else:
-        code += (
-            f"; assert torch.version.cuda == {spec.cuda!r}, torch.version.cuda"
-            "; assert torch.cuda.is_available(), 'CUDA wheel cannot access a GPU'"
-        )
+        # Verify the installed wheel's build metadata only. A GPU, driver, and
+        # container device mapping are runtime resources and are not present
+        # during ordinary CI or image builds.
+        code += f"; assert torch.version.cuda == {spec.cuda!r}, torch.version.cuda"
     run([str(python), "-c", code])
 
 
