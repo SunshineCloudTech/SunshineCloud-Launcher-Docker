@@ -364,9 +364,12 @@ def verify_application_permissions(
         writable_group_id = (
             grp.getgrnam(environment_group).gr_gid if environment_group else None
         )
+        service_uid = (
+            pwd.getpwnam(environment_group).pw_uid if environment_group else None
+        )
     except KeyError as exc:
         raise SunshineCloudError(
-            f"required environment group does not exist: {environment_group}"
+            f"required environment account/group does not exist: {environment_group}"
         ) from exc
 
     for managed in (Path(application), Path(environment)):
@@ -379,13 +382,22 @@ def verify_application_permissions(
             if current_stat.st_uid != 0:
                 raise SunshineCloudError(f"production directory is not root-owned: {current_path}")
             if is_writable_environment:
+                if current_stat.st_uid not in (0, service_uid):
+                    raise SunshineCloudError(
+                        f"runtime directory has an unexpected owner: {current_path}"
+                    )
                 if current_stat.st_gid != writable_group_id:
                     raise SunshineCloudError(
                         f"runtime directory has an unexpected group: {current_path}"
                     )
-                if not current_stat.st_mode & 0o020 or current_stat.st_mode & 0o007:
+                writable_by_service = (
+                    current_stat.st_mode & 0o200
+                    if current_stat.st_uid == service_uid
+                    else current_stat.st_mode & 0o020
+                )
+                if not writable_by_service or current_stat.st_mode & 0o002:
                     raise SunshineCloudError(
-                        f"runtime directory must be group-writable and inaccessible to others: {current_path}"
+                        f"runtime directory must be writable by the service account and not world-writable: {current_path}"
                     )
             elif current_stat.st_mode & 0o022:
                 raise SunshineCloudError(f"production directory is group/world writable: {current_path}")
@@ -397,13 +409,22 @@ def verify_application_permissions(
                 if entry_stat.st_uid != 0:
                     raise SunshineCloudError(f"production file is not root-owned: {entry}")
                 if is_writable_environment:
+                    if entry_stat.st_uid not in (0, service_uid):
+                        raise SunshineCloudError(
+                            f"runtime file has an unexpected owner: {entry}"
+                        )
                     if entry_stat.st_gid != writable_group_id:
                         raise SunshineCloudError(
                             f"runtime file has an unexpected group: {entry}"
                         )
-                    if not entry_stat.st_mode & 0o020 or entry_stat.st_mode & 0o007:
+                    writable_by_service = (
+                        entry_stat.st_mode & 0o200
+                        if entry_stat.st_uid == service_uid
+                        else entry_stat.st_mode & 0o020
+                    )
+                    if not writable_by_service or entry_stat.st_mode & 0o002:
                         raise SunshineCloudError(
-                            f"runtime file must be group-writable and inaccessible to others: {entry}"
+                            f"runtime file must be writable by the service account and not world-writable: {entry}"
                         )
                 elif entry_stat.st_mode & 0o022:
                     raise SunshineCloudError(f"production file is group/world writable: {entry}")
