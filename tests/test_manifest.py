@@ -33,7 +33,10 @@ class ManifestTest(unittest.TestCase):
             "/opt/sunshinecloud/runtimes/environments/automatic1111",
         )
         self.assertEqual(manifest.application_path, "/apps/automatic1111")
-        self.assertIn("--skip-prepare-environment", manifest.launch_command)
+        self.assertNotIn("--skip-prepare-environment", manifest.launch_command)
+        self.assertNotIn("--skip-install", manifest.launch_command)
+        self.assertNotIn("--skip-version-check", manifest.launch_command)
+        self.assertIn("--skip-torch-cuda-test", manifest.launch_command)
         self.assertIn("--no-download-sd-model", manifest.launch_command)
         self.assertIn("--api", manifest.launch_command)
         self.assertIn("--enable-insecure-extension-access", manifest.launch_command)
