@@ -71,6 +71,7 @@ jobs:
           trap 'rm -rf "$wheelhouse"' EXIT
           "$python" -m pip download --only-binary=:all: --no-deps \
             --dest "$wheelhouse" chardet==5.2.0
+          chmod 755 "$wheelhouse"
           sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 \
             "$python" -m pip install --no-index --find-links "$wheelhouse" \
             --no-deps --disable-pip-version-check chardet==5.2.0
