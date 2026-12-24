@@ -234,6 +234,13 @@ jobs:
           }, indent=2))
           PY
 
+      - name: Verify WebUI extension dependency installation as sdwebui
+        run: |
+          set -euo pipefail
+          python="/opt/sunshinecloud/runtimes/environments/automatic1111/bin/python"
+          sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 PYTHONNOUSERSITE=1 "$python" -m pip install chardet --prefer-binary
+          sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 PYTHONNOUSERSITE=1 "$python" -c 'import chardet; print("chardet", chardet.__version__, chardet.__file__)'
+
       - name: Verify AUTOMATIC1111 entrypoint and SunshineCloud diagnostics
         run: |
           set -euo pipefail
