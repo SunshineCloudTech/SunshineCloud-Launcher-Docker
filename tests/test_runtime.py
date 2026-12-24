@@ -484,5 +484,38 @@ class RuntimeTest(unittest.TestCase):
 
 
 
+class NativeSystemPackageInstallTest(unittest.TestCase):
+    @patch("sunshinecloud.runtime.run")
+    def test_native_package_alternatives_are_resolved_without_network_or_gpu(self, run_mock):
+        runtime.install_system_packages([
+            ["libgl1"],
+            ["libglib2.0-0", "libglib2.0-0t64"],
+        ])
+        commands = [call.args[0] for call in run_mock.call_args_list]
+        self.assertEqual(
+            commands,
+            [
+                ["apt-cache", "show", "libgl1"],
+                ["apt-cache", "show", "libglib2.0-0"],
+                ["apt-get", "install", "-y", "--no-install-recommends",
+                 "libgl1", "libglib2.0-0"],
+            ],
+        )
+
+    @patch("sunshinecloud.runtime.run")
+    def test_native_package_resolution_uses_t64_alternative_when_legacy_name_is_absent(self, run_mock):
+        def fake_run(command, **_kwargs):
+            if command == ["apt-cache", "show", "libglib2.0-0"]:
+                raise SunshineCloudError("package not found")
+            return subprocess.CompletedProcess(command, 0, "")
+
+        run_mock.side_effect = fake_run
+        runtime.install_system_packages([["libglib2.0-0", "libglib2.0-0t64"]])
+        self.assertEqual(
+            run_mock.call_args_list[-1].args[0],
+            ["apt-get", "install", "-y", "--no-install-recommends", "libglib2.0-0t64"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

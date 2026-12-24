@@ -15,7 +15,7 @@
     "python": "3.10",
     "environment_manager": "micromamba",
     "package_manager": "uv",
-    "compute_backends": ["cpu", "cuda-12.8"],
+    "compute_backends": ["cpu", "cuda-12.6", "cuda-12.8"],
     "pytorch": {
       "cpu": {
         "torch": "2.7.1",
@@ -25,6 +25,15 @@
         "cuda": null,
         "verification": "unverified",
         "note": "Official CPython 3.10 amd64 CPU wheels are available. AUTOMATIC1111 v1.10.1 defaults to torch 2.1.2/torchvision 0.16.2; this candidate has not passed an application startup or generation test."
+      },
+      "cuda-12.6": {
+        "torch": "2.7.1",
+        "torchvision": "0.22.1",
+        "torchaudio": null,
+        "index_url": "https://download.pytorch.org/whl/cu126",
+        "cuda": "12.6",
+        "verification": "unverified",
+        "note": "Legacy CUDA 12.6 wheel build retained for Pascal GPUs such as sm_61, using the CUDA-compatible sm_60 cubin. CI verifies the wheel metadata and compiled architecture list without requiring a physical GPU; real inference remains a local hardware acceptance test."
       },
       "cuda-12.8": {
         "torch": "2.7.1",
@@ -37,6 +46,7 @@
       }
     },
     "dependencies": {
+      "system_packages": [["libgl1"], ["libglib2.0-0", "libglib2.0-0t64"]],
       "requirements": [
         "requirements_versions.txt",
         "requirements.txt"

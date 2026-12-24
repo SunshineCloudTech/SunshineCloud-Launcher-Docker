@@ -47,7 +47,7 @@ def nvidia_status() -> dict:
 
 def validate_backend(backend: str) -> dict:
     """Validate the requested software backend, not the build host's hardware."""
-    if backend not in ("cpu", "cuda-12.8"):
+    if backend not in ("cpu", "cuda-12.6", "cuda-12.8"):
         raise SunshineCloudError(f"unsupported backend: {backend}")
     # GPU access is intentionally deferred until the application runs. Image
     # builds and CI runners commonly have no NVIDIA device or driver mounted.

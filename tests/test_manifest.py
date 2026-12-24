@@ -58,6 +58,17 @@ class ManifestTest(unittest.TestCase):
         clip = manifest.python_packages[0]
         self.assertEqual(clip["build_constraints"], ["setuptools==80.9.0"])
 
+    def test_manifest_declares_pascal_cuda_backend_and_native_libraries(self):
+        manifest = Manifest.from_dict(self.document)
+        self.assertIn("cuda-12.6", manifest.compute_backends)
+        self.assertEqual(manifest.pytorch["cuda-12.6"].cuda, "12.6")
+        self.assertEqual(
+            manifest.pytorch["cuda-12.6"].index_url,
+            "https://download.pytorch.org/whl/cu126",
+        )
+        self.assertIn(("libgl1",), manifest.system_packages)
+        self.assertIn(("libglib2.0-0", "libglib2.0-0t64"), manifest.system_packages)
+
     def test_package_manifest_loader_preserves_clip_build_constraints(self):
         with tempfile.TemporaryDirectory() as directory:
             with patch("sunshinecloud.manifest.SYSTEM_MANIFEST_DIR", Path(directory)):

@@ -68,6 +68,29 @@ class CliTest(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertIn("automatic1111: installed", output.getvalue())
 
+    def test_doctor_skips_cuda_kernel_execution_without_visible_gpu(self):
+        manifest = SimpleNamespace(
+            id="automatic1111",
+            environment_path="/opt/sunshinecloud/runtimes/environments/automatic1111",
+        )
+        adapter = SimpleNamespace(
+            installation_report=lambda: {"state": "installed", "issues": []},
+            _installation_record=lambda: {"backend": "cuda-12.6"},
+        )
+        output = io.StringIO()
+        with patch("sunshinecloud.cli.list_manifests", return_value=[manifest]), \
+                patch("sunshinecloud.cli.adapter_for", return_value=adapter), \
+                patch("sunshinecloud.cli.nvidia_status", return_value={
+                    "gpu_present": False, "nvidia_smi": False, "gpus": [],
+                }), \
+                patch("sunshinecloud.cli.cuda_runtime_status",
+                      side_effect=AssertionError("GPU-less CI must not execute CUDA kernels")), \
+                patch("sunshinecloud.cli.shutil.which", return_value="/usr/bin/tool"), \
+                redirect_stdout(output):
+            result = cli.doctor()
+        self.assertEqual(result, 0)
+        self.assertIn("CUDA runtime: skipped", output.getvalue())
+
     def test_internal_runner_accepts_manifest_command_without_second_file_argument(self):
         with tempfile.TemporaryDirectory() as directory:
             application = Path(directory)

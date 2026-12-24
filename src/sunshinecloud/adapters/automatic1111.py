@@ -27,6 +27,7 @@ from ..runtime import (
     create_environment,
     ensure_core_tools,
     install_python_packages,
+    install_system_packages,
     install_python_requirements,
     install_pytorch,
     record_install,
@@ -419,10 +420,12 @@ def _validate_environment(environment: Path, manifest: Manifest, backend: str) -
     if backend == "cpu":
         code += "; assert torch.version.cuda is None, torch.version.cuda"
     else:
-        # Verify the installed wheel's build metadata only. A GPU, driver, and
-        # container device mapping are runtime resources and are not present
-        # during ordinary CI or image builds.
+        # Verify wheel metadata and compiled architectures only. CI runners do
+        # not need a physical GPU; Pascal support is proven by the wheel's
+        # architecture list rather than torch.cuda.is_available().
         code += f"; assert torch.version.cuda == {spec.cuda!r}, torch.version.cuda"
+        if backend == "cuda-12.6":
+            code += "; assert 'sm_60' in (torch._C._cuda_getArchFlags() or '').split(), torch._C._cuda_getArchFlags()"
     run([str(python), "-c", code])
 
 
@@ -643,6 +646,8 @@ class Automatic1111Adapter(ApplicationAdapter):
                     f"cannot upgrade {self.manifest.id} from state {report['state']}: "
                     + "; ".join(report["issues"])
                 )
+
+            install_system_packages(self.manifest.system_packages)
 
             supervisor_snapshot = supervisor.config_snapshot(self.manifest)
             was_running = False
