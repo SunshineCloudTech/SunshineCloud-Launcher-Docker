@@ -41,6 +41,7 @@ class Manifest:
     python: str
     compute_backends: tuple[str, ...]
     pytorch: dict[str, TorchSpec]
+    system_packages: tuple[tuple[str, ...], ...]
     requirements: tuple[str, ...]
     python_packages: tuple[dict, ...]
     repositories: tuple[dict, ...]
@@ -107,6 +108,23 @@ class Manifest:
         if (not isinstance(requirements, list) or
                 any(not isinstance(item, str) or not item or "/" in item or ".." in item for item in requirements)):
             raise ValueError("runtime.dependencies.requirements must be a list of root-level filenames")
+        system_packages = dependencies.get("system_packages", [])
+        if (
+            not isinstance(system_packages, list)
+            or any(
+                not isinstance(group, list)
+                or not group
+                or any(
+                    not isinstance(package, str)
+                    or not re.fullmatch(r"[a-z0-9][a-z0-9+.-]+", package)
+                    for package in group
+                )
+                for group in system_packages
+            )
+        ):
+            raise ValueError(
+                "runtime.dependencies.system_packages must be a list of non-empty package alternative lists"
+            )
         python_packages = dependencies.get("python_packages", [])
         repositories = dependencies.get("repositories", [])
         if not isinstance(python_packages, list) or any(not isinstance(item, dict) for item in python_packages):
@@ -202,6 +220,7 @@ class Manifest:
             python=python,
             compute_backends=tuple(backends),
             pytorch=pytorch,
+            system_packages=tuple(tuple(group) for group in system_packages),
             requirements=tuple(requirements),
             python_packages=tuple(python_packages),
             repositories=tuple(repositories),
@@ -263,11 +282,12 @@ def _torch_spec(backend: str, value: object) -> TorchSpec:
     index_url = _https_url(spec["index_url"], f"runtime.pytorch.{backend}.index_url")
     expected_index = {
         "cpu": "https://download.pytorch.org/whl/cpu",
+        "cuda-12.6": "https://download.pytorch.org/whl/cu126",
         "cuda-12.8": "https://download.pytorch.org/whl/cu128",
     }.get(backend)
     if expected_index is None or index_url != expected_index:
         raise ValueError(f"runtime.pytorch.{backend} has an unsupported official wheel index")
-    expected_cuda = "12.8" if backend == "cuda-12.8" else None
+    expected_cuda = {"cuda-12.6": "12.6", "cuda-12.8": "12.8"}.get(backend)
     if spec.get("cuda") != expected_cuda:
         raise ValueError(f"runtime.pytorch.{backend}.cuda does not match the backend")
     if spec["verification"] not in ("verified", "unverified"):
