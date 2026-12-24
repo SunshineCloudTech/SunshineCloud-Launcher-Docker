@@ -1060,6 +1060,7 @@ class AdapterLifecycleTest(unittest.TestCase):
             with ExitStack() as stack:
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.STATE_DIR", state_dir))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111._installation_lock"))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.require_administrator"))
                 stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.CONFIG_DIR", config_dir))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.manager_is_running", return_value=True))
