@@ -115,6 +115,8 @@ class CliTest(unittest.TestCase):
             self.assertEqual(command, "/usr/bin/env")
             self.assertEqual(args, ["/usr/bin/env"])
             self.assertEqual(environment["SUNSHINECLOUD_TEST"], "enabled")
+            self.assertEqual(environment["SSL_CERT_FILE"], "/etc/ssl/certs/ca-certificates.crt")
+            self.assertEqual(environment["SSL_CERT_DIR"], "/etc/ssl/certs")
             self.assertEqual(
                 environment["STABLE_DIFFUSION_REPO"],
                 "https://github.com/w-e-w/stablediffusion.git",
