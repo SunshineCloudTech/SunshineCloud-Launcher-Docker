@@ -62,7 +62,7 @@ class PermissionTest(unittest.TestCase):
             executable = root / "bin"
             executable.mkdir()
             python = executable / "python"
-            python.write_text("#!/bin/sh\\n", encoding="utf-8")
+            python.write_text("binary", encoding="utf-8")
             python.chmod(0o755)
             secure_tree(root, group_name="sdwebui", group_writable=True)
             self.assertEqual(root.stat().st_mode & 0o7777, 0o2770)
