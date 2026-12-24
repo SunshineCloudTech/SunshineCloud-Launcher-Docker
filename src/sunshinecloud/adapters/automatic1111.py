@@ -783,6 +783,11 @@ class Automatic1111Adapter(ApplicationAdapter):
                                         previous_service_state if force else "installed"
                                     )
                             else:
+                                # Loading a new autostart=true Supervisor program can
+                                # spawn it immediately. Without a checkpoint, explicitly
+                                # stop and verify the process instead of assuming that
+                                # skipping self.start() leaves it stopped.
+                                self._ensure_service_stopped()
                                 self._set_service_state("installed")
                                 print(
                                     "AUTOMATIC1111 is installed, but no checkpoint was found; "
@@ -920,6 +925,29 @@ class Automatic1111Adapter(ApplicationAdapter):
         except Exception as exc:
             failures.append(f"could not verify restored installation: {exc}")
         return failures
+
+    def _ensure_service_stopped(self) -> None:
+        """Stop any process spawned by Supervisor autostart and verify STOPPED."""
+        program = self.manifest.supervisor_program
+
+        def current_state(output: str) -> str | None:
+            for line in output.splitlines():
+                fields = line.split()
+                if len(fields) >= 2 and fields[0].split(":", 1)[0] == program:
+                    return fields[1]
+            return None
+
+        status = supervisor.control(program, "status", self.manifest.id)
+        if current_state(status) != "STOPPED":
+            supervisor.control(program, "stop", self.manifest.id)
+            status = supervisor.control(program, "status", self.manifest.id)
+
+        state = current_state(status)
+        if state != "STOPPED":
+            raise SunshineCloudError(
+                f"{self.manifest.id} could not be left stopped without a checkpoint; "
+                f"Supervisor reported {status or '(empty status)'}"
+            )
 
     def start(self) -> None:
         if not self._installed():
