@@ -52,7 +52,7 @@ def _run(command: list[str]) -> subprocess.CompletedProcess[str]:
         result = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
         output = _output(result)
         if output:
-            logger.info("service command output:\\n%s", output)
+            logger.info("service command output:\n%s", output)
         logger.info("service command exit code: %s", result.returncode)
         return result
     except FileNotFoundError as exc:
