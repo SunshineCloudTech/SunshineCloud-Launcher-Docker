@@ -149,9 +149,13 @@ def _configure_git_safe_directory(manifest: Manifest) -> None:
     if not runuser:
         raise SunshineCloudError("runuser is required to configure the service user's Git settings")
 
+    # Use only the service account's dedicated config file. The invoking
+    # administrator may inherit Git/XDG configuration from CI (for example,
+    # checkout's safe.directory entry or includeIf directives that reference
+    # an inaccessible workspace). Those settings must not affect this check.
     command = [
         runuser, "--user", manifest.user, "--", "env",
-        f"HOME={home}", "git", "config", "--global",
+        f"HOME={home}", "git", "config", "--file", str(config), "--no-includes",
     ]
     result = run([*command, "--get-all", "safe.directory"], check=False)
     if result.returncode not in (0, 1):
