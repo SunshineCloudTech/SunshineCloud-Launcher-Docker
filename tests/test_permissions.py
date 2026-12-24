@@ -313,6 +313,45 @@ class PermissionTest(unittest.TestCase):
             with self.assertRaisesRegex(SunshineCloudError, "local-cache"):
                 _assert_repository_has_no_local_files(repository)
 
+    @patch("sunshinecloud.permissions.grp.getgrnam")
+    def test_verify_accepts_group_writable_service_runtime(self, group_mock):
+        group_mock.return_value.gr_gid = os.getgid()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "app"
+            environment = root / "environment"
+            data = root / "data"
+            app.mkdir(mode=0o750)
+            environment.mkdir(mode=0o2770)
+            data.mkdir()
+            package = environment / "site-packages"
+            package.mkdir(mode=0o2770)
+            (package / "module.so").write_text("binary", encoding="utf-8")
+            (package / "module.so").chmod(0o660)
+            environment.chmod(0o2770)
+            package.chmod(0o2770)
+            with self._production_stat_as(root, 0):
+                verify_application_permissions(
+                    app, environment, data, environment_group="sdwebui"
+                )
+
+    @patch("sunshinecloud.permissions.grp.getgrnam")
+    def test_verify_rejects_runtime_environment_with_wrong_group(self, group_mock):
+        group_mock.return_value.gr_gid = os.getgid() + 1
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "app"
+            environment = root / "environment"
+            data = root / "data"
+            app.mkdir(mode=0o750)
+            environment.mkdir(mode=0o2770)
+            data.mkdir()
+            with self._production_stat_as(root, 0):
+                with self.assertRaisesRegex(SunshineCloudError, "unexpected group"):
+                    verify_application_permissions(
+                        app, environment, data, environment_group="sdwebui"
+                    )
+
     def test_verify_rejects_group_writable_production_files(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
