@@ -1,5 +1,7 @@
 import unittest
 import tempfile
+import io
+from contextlib import redirect_stdout
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,6 +21,52 @@ class CliTest(unittest.TestCase):
     def test_list_outputs_manifest(self):
         with patch("sys.stdout") as stdout:
             self.assertEqual(application_lifecycle(["list"]), 0)
+
+    def test_doctor_returns_nonzero_for_unhealthy_application(self):
+        manifest = SimpleNamespace(id="automatic1111")
+        adapter = SimpleNamespace(
+            installation_report=lambda: {
+                "state": "unhealthy",
+                "issues": ["process is running but HTTP health check failed"],
+            },
+            _installation_record=lambda: (_ for _ in ()).throw(
+                cli.SunshineCloudError("not available")
+            ),
+        )
+        output = io.StringIO()
+        with patch("sunshinecloud.cli.list_manifests", return_value=[manifest]), \
+                patch("sunshinecloud.cli.adapter_for", return_value=adapter), \
+                patch("sunshinecloud.cli.nvidia_status", return_value={
+                    "nvidia_smi": False, "gpus": [], "error": None,
+                }), \
+                patch("sunshinecloud.cli.shutil.which", return_value="/usr/bin/tool"), \
+                redirect_stdout(output):
+            result = cli.doctor()
+        self.assertEqual(result, 1)
+        self.assertIn("automatic1111: unhealthy", output.getvalue())
+        self.assertIn("process is running but HTTP health check failed", output.getvalue())
+
+    def test_doctor_accepts_installed_application_without_model(self):
+        manifest = SimpleNamespace(id="automatic1111")
+        adapter = SimpleNamespace(
+            installation_report=lambda: {
+                "state": "installed", "issues": [], "model_state": "missing",
+            },
+            _installation_record=lambda: (_ for _ in ()).throw(
+                cli.SunshineCloudError("not available")
+            ),
+        )
+        output = io.StringIO()
+        with patch("sunshinecloud.cli.list_manifests", return_value=[manifest]), \
+                patch("sunshinecloud.cli.adapter_for", return_value=adapter), \
+                patch("sunshinecloud.cli.nvidia_status", return_value={
+                    "nvidia_smi": False, "gpus": [], "error": None,
+                }), \
+                patch("sunshinecloud.cli.shutil.which", return_value="/usr/bin/tool"), \
+                redirect_stdout(output):
+            result = cli.doctor()
+        self.assertEqual(result, 0)
+        self.assertIn("automatic1111: installed", output.getvalue())
 
     def test_internal_runner_accepts_manifest_command_without_second_file_argument(self):
         with tempfile.TemporaryDirectory() as directory:
