@@ -19,19 +19,19 @@ sunshinecloud_install() {
         ;;
       --backend)
         shift
-        (($#)) || { echo "ERROR: --backend requires cpu or cuda-12.8" >&2; return 2; }
+        (($#)) || { echo "ERROR: --backend requires cpu, cuda-12.6, or cuda-12.8" >&2; return 2; }
         backend="$1"
         install_automatic1111=1
         ;;
       -h|--help)
         cat <<'HELP'
 Usage:
-  install-{ubuntu|debian}.sh [--core-only] [--with-automatic1111] [--backend cpu|cuda-12.8]
+  install-{ubuntu|debian}.sh [--core-only] [--with-automatic1111] [--backend cpu|cuda-12.6|cuda-12.8]
 
 Options:
   --core-only             Install/upgrade the SunshineCloud core package only (default).
   --with-automatic1111    Also install the AUTOMATIC1111 application using CPU backend.
-  --backend BACKEND       Also install AUTOMATIC1111 with cpu or cuda-12.8 backend.
+  --backend BACKEND       Also install AUTOMATIC1111 with cpu, cuda-12.6, or cuda-12.8 backend.
   -h, --help              Show this help.
 HELP
         return 0
@@ -45,9 +45,9 @@ HELP
   done
 
   case "$backend" in
-    cpu|cuda-12.8) ;;
+    cpu|cuda-12.6|cuda-12.8) ;;
     *)
-      echo "ERROR: unsupported backend '$backend' (expected cpu or cuda-12.8)" >&2
+      echo "ERROR: unsupported backend '$backend' (expected cpu, cuda-12.6, or cuda-12.8)" >&2
       return 2
       ;;
   esac
