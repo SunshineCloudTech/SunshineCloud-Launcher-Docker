@@ -93,6 +93,7 @@ jobs:
           manifest = json.loads(Path("src/sunshinecloud/manifests/automatic1111.json").read_text())
           assert manifest["service"]["host"] == "0.0.0.0", manifest["service"]
           assert "--listen" in manifest["launch"]["command"], manifest["launch"]["command"]
+          assert "--no-download-sd-model" in manifest["launch"]["command"], manifest["launch"]["command"]
           assert "--api" in manifest["launch"]["command"], manifest["launch"]["command"]
           assert "--enable-insecure-extension-access" in manifest["launch"]["command"], manifest["launch"]["command"]
           assert manifest["launch"]["environment"]["SSL_CERT_FILE"] == "/etc/ssl/certs/ca-certificates.crt"
@@ -199,6 +200,10 @@ jobs:
           python="/opt/sunshinecloud/runtimes/environments/automatic1111/bin/python"
           sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 PYTHONNOUSERSITE=1 "$python" /apps/automatic1111/launch.py --help >/tmp/a1111-help.txt
           grep -q -- '--skip-prepare-environment' /tmp/a1111-help.txt
+          grep -q -- '--no-download-sd-model' /tmp/a1111-help.txt
+          grep -q -- '--api' /tmp/a1111-help.txt
+          grep -q -- '--enable-insecure-extension-access' /tmp/a1111-help.txt
+          sudo -u sdwebui env SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt SSL_CERT_DIR=/etc/ssl/certs "$python" -c 'import ssl; p=ssl.get_default_verify_paths(); assert p.cafile == "/etc/ssl/certs/ca-certificates.crt", p; assert p.capath == "/etc/ssl/certs", p; assert ssl.create_default_context().verify_mode == ssl.CERT_REQUIRED; print(p)'
           sunshinecloud-version
           sudo sunshinecloud-doctor
 
