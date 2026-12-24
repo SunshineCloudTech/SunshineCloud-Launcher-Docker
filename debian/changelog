@@ -1,3 +1,12 @@
+sunshinecloud (0.1.5-1) unstable; urgency=medium
+
+  * Run enabled AUTOMATIC1111 extension installers before WebUI startup without invoking full environment preparation.
+  * Permit extension pip dependencies while constraining PyTorch, torchvision, and torchaudio to the selected backend versions.
+  * Surface extension installer failures instead of silently continuing with unusable extensions.
+  * Add a dedicated service-user command and CI integration coverage for extension dependency installation.
+
+ -- SunshineCloud <maintainer@sunshinecloud.invalid>  Thu, 24 Dec 2026 20:30:00 +0800
+
 sunshinecloud (0.1.4-1) unstable; urgency=medium
 
   * Fix AUTOMATIC1111 Python TLS trust using Debian system CA certificates.
