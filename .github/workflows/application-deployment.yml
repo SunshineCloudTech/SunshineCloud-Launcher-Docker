@@ -158,7 +158,7 @@ jobs:
               assert torch.version.cuda is None, torch.version.cuda
           elif backend == "cuda-12.6":
               assert torch.version.cuda == "12.6", torch.version.cuda
-              assert "sm_61" in torch.cuda.get_arch_list(), torch.cuda.get_arch_list()
+              assert "sm_60" in torch.cuda.get_arch_list(), torch.cuda.get_arch_list()
           else:
               assert torch.version.cuda == "12.8", torch.version.cuda
 
