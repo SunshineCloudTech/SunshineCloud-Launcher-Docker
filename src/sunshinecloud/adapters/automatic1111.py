@@ -425,7 +425,7 @@ def _validate_environment(environment: Path, manifest: Manifest, backend: str) -
         # architecture list rather than torch.cuda.is_available().
         code += f"; assert torch.version.cuda == {spec.cuda!r}, torch.version.cuda"
         if backend == "cuda-12.6":
-            code += "; assert 'sm_60' in torch.cuda.get_arch_list(), torch.cuda.get_arch_list()"
+            code += "; assert 'sm_60' in (torch._C._cuda_getArchFlags() or '').split(), torch._C._cuda_getArchFlags()"
     run([str(python), "-c", code])
 
 
