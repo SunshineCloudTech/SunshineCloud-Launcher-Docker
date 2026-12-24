@@ -28,6 +28,21 @@ class AdapterLifecycleTest(unittest.TestCase):
             data_path=str(root / "data" / "automatic1111"),
         )
 
+    def test_cuda_environment_validation_does_not_require_a_visible_gpu(self):
+        manifest = load_manifest("automatic1111")
+        with tempfile.TemporaryDirectory() as directory:
+            environment = Path(directory)
+            with patch(
+                "sunshinecloud.adapters.automatic1111.run",
+                return_value=SimpleNamespace(stdout=""),
+            ) as run_mock:
+                _validate_environment(environment, manifest, "cuda-12.8")
+            command = run_mock.call_args.args[0]
+            code = command[-1]
+            self.assertIn("torch.version.cuda == '12.8'", code)
+            self.assertNotIn("torch.cuda.is_available()", code)
+            self.assertNotIn("torch.cuda.synchronize()", code)
+
     def test_torch_load_compatibility_patch_is_idempotent(self):
         with tempfile.TemporaryDirectory() as directory:
             application = Path(directory)
