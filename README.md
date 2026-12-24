@@ -11,7 +11,7 @@ SunshineCloud is a Debian AI application lifecycle framework. The first implemen
 - `/etc/supervisor/conf.d/sunshinecloud-<app>.conf`: Supervisor service.
 - `/etc/caddy/conf.d/sunshinecloud-<app>.caddy`: HTTPS proxy configuration.
 
-The NVIDIA driver is not installed or modified. CPU mode does not require NVIDIA. GPU mode requires a preinstalled driver and working `nvidia-smi`.
+The NVIDIA driver is not installed, updated, or modified. Selecting the CUDA backend installs and validates the CUDA-enabled PyTorch software stack without requiring a GPU on the installation host. GPU access is checked separately at runtime; a container must be started with compatible NVIDIA Container Toolkit/device and driver-library injection.
 
 ## Official installation scripts
 
