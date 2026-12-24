@@ -6,6 +6,7 @@ import pwd
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from . import __version__
@@ -257,31 +258,19 @@ def init_runtime_entry() -> int:
     raise SystemExit(application_lifecycle(["init-runtime"]))
 
 
-def internal_run_entry() -> int:
-    if len(sys.argv) < 2:
-        print("usage: sunshinecloud-internal-run <application-id>", file=sys.stderr)
-        return 2
-    application_id = sys.argv[1]
-    try:
-        adapter = adapter_for(application_id)
-    except (SunshineCloudError, ValueError) as exc:
-        print(exc, file=sys.stderr)
-        return 1
+def _application_runtime_context(adapter):
     manifest = adapter.manifest
     if os.geteuid() == 0:
-        print("application processes must not run as root", file=sys.stderr)
-        return 1
+        raise SunshineCloudError("application processes must not run as root")
     try:
         current_user = pwd.getpwuid(os.geteuid()).pw_name
-    except KeyError:
-        print("current application user is not registered", file=sys.stderr)
-        return 1
+    except KeyError as exc:
+        raise SunshineCloudError("current application user is not registered") from exc
     if current_user != manifest.user:
-        print(
-            f"{manifest.name} must run as {manifest.user}, not {current_user}",
-            file=sys.stderr,
+        raise SunshineCloudError(
+            f"{manifest.name} must run as {manifest.user}, not {current_user}"
         )
-        return 1
+
     replacements = {
         "application": manifest.application_path,
         "environment": manifest.environment_path,
@@ -294,19 +283,118 @@ def internal_run_entry() -> int:
     executable = command[0]
     if (("/" in executable and not Path(executable).is_file())
             or ("/" not in executable and shutil.which(executable) is None)):
-        print(f"application launch executable is missing: {executable}", file=sys.stderr)
-        return 1
+        raise SunshineCloudError(f"application launch executable is missing: {executable}")
     working_directory = Path(manifest.application_path)
     if not working_directory.is_dir():
-        print(f"application working directory is missing: {working_directory}", file=sys.stderr)
-        return 1
+        raise SunshineCloudError(
+            f"application working directory is missing: {working_directory}"
+        )
+
     env = os.environ.copy()
     for name, setting in manifest.launch_environment:
         env[name] = setting.format_map(replacements)
+    return command, env, working_directory
+
+
+def _run_automatic1111_extension_installers(adapter, command, env, working_directory):
+    """Run only A1111's extension installers, without its full environment preparation."""
+    manifest = adapter.manifest
+    if manifest.id != "automatic1111":
+        return
+
+    record = adapter._installation_record()
+    if not isinstance(record, dict):
+        raise SunshineCloudError(
+            "AUTOMATIC1111 installation record is missing; refusing to run extension installers"
+        )
+    backend = record.get("backend")
+    spec = manifest.pytorch.get(backend)
+    if spec is None:
+        raise SunshineCloudError(
+            f"AUTOMATIC1111 installation record has an unsupported backend: {backend!r}"
+        )
+
+    pinned_packages = [f"torch=={spec.torch}", f"torchvision=={spec.torchvision}"]
+    if spec.torchaudio:
+        pinned_packages.append(f"torchaudio=={spec.torchaudio}")
+
+    constraint_path = None
     try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            prefix="sunshinecloud-a1111-extension-constraints-",
+            suffix=".txt",
+            delete=False,
+        ) as constraints:
+            constraints.write("\n".join(pinned_packages) + "\n")
+            constraint_path = Path(constraints.name)
+
+        extension_env = env.copy()
+        extension_env["PIP_CONSTRAINT"] = str(constraint_path)
+        installer_code = (
+            "import sys\\n"
+            "sys.argv = sys.argv[1:]\\n"
+            "from modules import errors, launch_utils\\n"
+            "failures = []\\n"
+            "def _record_extension_error(message, *, exc_info=False):\\n"
+            "    failures.append(str(message))\\n"
+            "    print('*** Extension installer failed: ' + str(message), file=sys.stderr)\\n"
+            "errors.report = _record_extension_error\\n"
+            f"launch_utils.run_extensions_installers({str(Path(manifest.data_path) / 'config.json')!r})\\n"
+            "if failures:\\n"
+            "    raise RuntimeError('Extension dependency installation failed: ' + '; '.join(failures))\\n"
+        )
+        print("Preparing AUTOMATIC1111 extension dependencies...")
+        subprocess.run(
+            [command[0], "-c", installer_code, *command[1:]],
+            cwd=working_directory,
+            env=extension_env,
+            check=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        raise SunshineCloudError(
+            "AUTOMATIC1111 extension dependency installation failed; "
+            "see the preceding extension installer output"
+        ) from exc
+    finally:
+        if constraint_path is not None:
+            constraint_path.unlink(missing_ok=True)
+
+
+def internal_install_extensions_entry() -> int:
+    if len(sys.argv) != 2:
+        print(
+            "usage: sunshinecloud-internal-install-extensions <application-id>",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        adapter = adapter_for(sys.argv[1])
+        command, env, working_directory = _application_runtime_context(adapter)
+        _run_automatic1111_extension_installers(
+            adapter, command, env, working_directory
+        )
+        print(f"{sys.argv[1]}: extension dependency installation complete")
+        return 0
+    except (OSError, SunshineCloudError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+
+def internal_run_entry() -> int:
+    if len(sys.argv) != 2:
+        print("usage: sunshinecloud-internal-run <application-id>", file=sys.stderr)
+        return 2
+    try:
+        adapter = adapter_for(sys.argv[1])
+        command, env, working_directory = _application_runtime_context(adapter)
+        _run_automatic1111_extension_installers(
+            adapter, command, env, working_directory
+        )
         os.chdir(working_directory)
-        os.execvpe(executable, command, env)
-    except OSError as exc:
+        os.execvpe(command[0], command, env)
+    except (OSError, SunshineCloudError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
 
