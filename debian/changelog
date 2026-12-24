@@ -1,11 +1,11 @@
-sunshinecloud (0.1.7-1) unstable; urgency=medium
+sunshinecloud (0.1.8-1) unstable; urgency=medium
 
-  * Start Supervisor through OpenRC or SysVinit when the corresponding init system is PID 1.
-  * Detect the init system from PID 1 and preserve no-init container entrypoint ownership.
-  * Verify Supervisor RPC readiness before activating generated program configuration.
-  * Add unit coverage for OpenRC, SysVinit, and no-init service startup behavior.
+  * Allow the AUTOMATIC1111 service account to install extension Python dependencies.
+  * Keep the runtime root-owned while granting write access only to the dedicated sdwebui group.
+  * Verify runtime group ownership and reject world-accessible writable runtime paths.
+  * Add permission tests for extension dependency installation and runtime isolation.
 
- -- SunshineCloud <maintainer@sunshinecloud.invalid>  Thu, 24 Dec 2026 23:40:00 +0800
+ -- SunshineCloud <maintainer@sunshinecloud.invalid>  Fri, 25 Dec 2026 00:30:00 +0800
 
 sunshinecloud (0.1.6-1) unstable; urgency=medium
 
