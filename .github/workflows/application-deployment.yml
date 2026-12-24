@@ -83,12 +83,13 @@ jobs:
           # Git permits .git to be either a directory or a text file pointing
           # to the actual gitdir (for example, linked worktrees). Validate the
           # repository through Git itself instead of assuming its on-disk form.
-          test "$(git -C /apps/automatic1111 rev-parse --is-inside-work-tree)" = "true"
-          git -C /apps/automatic1111 rev-parse --git-dir
-          actual_commit="$(git -C /apps/automatic1111 rev-parse HEAD)"
+          git_as_service=(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /apps/automatic1111)
+          test "$("${git_as_service[@]}" rev-parse --is-inside-work-tree)" = "true"
+          "${git_as_service[@]}" rev-parse --git-dir
+          actual_commit="$("${git_as_service[@]}" rev-parse HEAD)"
           test "$actual_commit" = "82a973c04367123ae98bd9abdf80d9eda9b910e2"
-          printf 'Verified AUTOMATIC1111 commit: %s\\n' "$actual_commit"
-          python3 - <<'PY'
+          printf 'Verified AUTOMATIC1111 commit as sdwebui: %s\\n' "$actual_commit"
+          sudo python3 - <<'PY'
           import json
           from pathlib import Path
           import os
@@ -108,7 +109,7 @@ jobs:
         run: |
           set -euo pipefail
           python="/opt/sunshinecloud/runtimes/environments/automatic1111/bin/python"
-          "$python" - <<'PY'
+          sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 PYTHONNOUSERSITE=1 "$python" - <<'PY'
           import importlib
           import json
           import os
