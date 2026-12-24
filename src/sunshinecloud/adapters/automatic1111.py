@@ -124,11 +124,11 @@ def _configure_git_safe_directory(manifest: Manifest) -> None:
     home = Path(manifest.data_path)
     application = Path(manifest.application_path)
     repositories = application / "repositories"
-    trusted_repositories = [
+    trusted_repositories = list(dict.fromkeys([
         application,
         repositories / "stable-diffusion-webui-assets",
         *(repositories / repository["name"] for repository in manifest.repositories),
-    ]
+    ]))
     if home.is_symlink() or not home.is_dir():
         raise SunshineCloudError(f"service HOME is missing or unsafe: {home}")
     if home.stat().st_uid != account.pw_uid:
