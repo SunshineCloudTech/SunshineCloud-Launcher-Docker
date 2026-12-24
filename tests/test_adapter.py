@@ -162,6 +162,8 @@ class AdapterLifecycleTest(unittest.TestCase):
             self.assertEqual(sum("--add" in command for command in calls), 1)
             self.assertTrue(all(command[1:4] == ["--user", manifest.user, "--"]
                                 for command in calls))
+            self.assertTrue(all("--file" in command for command in calls))
+            self.assertTrue(all("--no-includes" in command for command in calls))
 
     def test_git_safe_directory_is_idempotent_and_preserves_other_entries(self):
         with tempfile.TemporaryDirectory() as directory:
