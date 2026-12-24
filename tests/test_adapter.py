@@ -44,6 +44,21 @@ class AdapterLifecycleTest(unittest.TestCase):
             self.assertNotIn("torch.cuda.is_available()", code)
             self.assertNotIn("torch.cuda.synchronize()", code)
 
+    def test_pascal_cuda_environment_validation_checks_wheel_architecture_without_gpu(self):
+        manifest = load_manifest("automatic1111")
+        with tempfile.TemporaryDirectory() as directory:
+            environment = Path(directory)
+            with patch(
+                "sunshinecloud.adapters.automatic1111.run",
+                return_value=SimpleNamespace(stdout=""),
+            ) as run_mock:
+                _validate_environment(environment, manifest, "cuda-12.6")
+            code = run_mock.call_args.args[0][-1]
+            self.assertIn("torch.version.cuda == '12.6'", code)
+            self.assertIn("'sm_61' in torch.cuda.get_arch_list()", code)
+            self.assertNotIn("torch.cuda.is_available()", code)
+            self.assertNotIn("torch.cuda.synchronize()", code)
+
     def test_torch_load_compatibility_patch_is_idempotent(self):
         with tempfile.TemporaryDirectory() as directory:
             application = Path(directory)
@@ -486,6 +501,7 @@ class AdapterLifecycleTest(unittest.TestCase):
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.prepare_user_data"))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.install_python_requirements"))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.install_python_packages"))
+        stack.enter_context(patch("sunshinecloud.adapters.automatic1111.install_system_packages"))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.install_pytorch"))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.ensure_core_tools"))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.secure_tree"))
