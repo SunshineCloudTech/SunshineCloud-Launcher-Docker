@@ -35,6 +35,11 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(manifest.application_path, "/apps/automatic1111")
         self.assertIn("--skip-prepare-environment", manifest.launch_command)
         self.assertIn("--no-download-sd-model", manifest.launch_command)
+        self.assertIn("--api", manifest.launch_command)
+        self.assertIn("--enable-insecure-extension-access", manifest.launch_command)
+        launch_environment = dict(manifest.launch_environment)
+        self.assertEqual(launch_environment["SSL_CERT_FILE"], "/etc/ssl/certs/ca-certificates.crt")
+        self.assertEqual(launch_environment["SSL_CERT_DIR"], "/etc/ssl/certs")
         self.assertEqual(manifest.pytorch["cpu"].torchaudio, None)
         sd_repository = next(
             item for item in manifest.repositories
