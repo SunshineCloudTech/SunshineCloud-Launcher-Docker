@@ -93,6 +93,10 @@ jobs:
           manifest = json.loads(Path("src/sunshinecloud/manifests/automatic1111.json").read_text())
           assert manifest["service"]["host"] == "0.0.0.0", manifest["service"]
           assert "--listen" in manifest["launch"]["command"], manifest["launch"]["command"]
+          assert "--api" in manifest["launch"]["command"], manifest["launch"]["command"]
+          assert "--enable-insecure-extension-access" in manifest["launch"]["command"], manifest["launch"]["command"]
+          assert manifest["launch"]["environment"]["SSL_CERT_FILE"] == "/etc/ssl/certs/ca-certificates.crt"
+          assert manifest["launch"]["environment"]["SSL_CERT_DIR"] == "/etc/ssl/certs"
           assert manifest["service"]["port"] == 7860, manifest["service"]
           print("Verified direct LAN binding: 0.0.0.0:7860")
           PY
