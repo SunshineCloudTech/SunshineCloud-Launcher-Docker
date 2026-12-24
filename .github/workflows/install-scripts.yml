@@ -51,6 +51,8 @@ jobs:
         release: ["24.04", "26.04"]
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare a Caddy-free Ubuntu runner
+        run: sudo apt-get remove -y caddy || true
       - name: Run official Ubuntu installer (core only)
         run: ./scripts/install-ubuntu.sh
       - name: Verify installed package and Runtime tools
@@ -84,6 +86,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends sudo
+          apt-get remove -y caddy || true
           useradd --create-home --shell /bin/bash sunshinecloud-ci
           printf 'sunshinecloud-ci ALL=(ALL) NOPASSWD:ALL\n' >/etc/sudoers.d/sunshinecloud-ci
           chmod 0440 /etc/sudoers.d/sunshinecloud-ci
