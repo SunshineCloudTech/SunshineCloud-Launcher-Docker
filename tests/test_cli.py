@@ -13,6 +13,11 @@ from sunshinecloud.manifest import load_manifest
 
 
 class CliTest(unittest.TestCase):
+    def test_python_package_version_matches_cli_version(self):
+        project = Path(__file__).resolve().parents[1] / "pyproject.toml"
+        version_line = next(line for line in project.read_text(encoding="utf-8").splitlines() if line.startswith("version = "))
+        self.assertEqual(version_line.split('"')[1], cli.__version__)
+
     @patch("sunshinecloud.cli.configure_logging")
     def test_unknown_application_returns_error(self, logging_mock):
         logging_mock.return_value = unittest.mock.Mock()
