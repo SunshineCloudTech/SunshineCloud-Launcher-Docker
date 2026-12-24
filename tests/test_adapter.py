@@ -1029,7 +1029,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                 generate = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
                 control = stack.enter_context(patch(
                     "sunshinecloud.adapters.automatic1111.supervisor.control",
-                    side_effect=("sunshinecloud-automatic1111 STOPPED", "sunshinecloud-automatic1111 RUNNING"),
+                    side_effect=("sunshinecloud-automatic1111 STOPPED", "sunshinecloud-automatic1111 RUNNING", "sunshinecloud-automatic1111 stopped"),
                 ))
                 self.assertTrue(adapter.reconfigure_service())
             generate.assert_called_once_with(manifest, allow_inactive=True)
