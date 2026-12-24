@@ -379,7 +379,9 @@ def verify_application_permissions(
         for current, directories, files in os.walk(managed, followlinks=False):
             current_path = Path(current)
             current_stat = current_path.stat()
-            if current_stat.st_uid != 0:
+            if current_stat.st_uid != 0 and not (
+                is_writable_environment and current_stat.st_uid == service_uid
+            ):
                 raise SunshineCloudError(f"production directory is not root-owned: {current_path}")
             if is_writable_environment:
                 if current_stat.st_uid not in (0, service_uid):
