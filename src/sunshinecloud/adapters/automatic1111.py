@@ -1018,7 +1018,7 @@ class Automatic1111Adapter(ApplicationAdapter):
 
     def healthcheck(self) -> bool:
         url = (
-            f"http://127.0.0.1:{self.manifest.port}
+            f"http://127.0.0.1:{self.manifest.port}"
             f"{self.manifest.healthcheck_path}"
         )
         try:
