@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import os
 import re
 import shlex
@@ -14,6 +15,7 @@ from typing import Callable, Iterable, Iterator
 
 from .errors import SunshineCloudError
 from .manifest import TorchSpec
+from .logging import redact_command
 
 
 MICROMAMBA = "/opt/sunshinecloud/bin/micromamba"
@@ -231,22 +233,28 @@ def run(
     check: bool = True,
     env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess:
+    logger = logging.getLogger("sunshinecloud.command")
+    logger.info("$ %s", shlex.join(redact_command(command)))
+    if cwd is not None:
+        logger.info("working directory: %s", cwd)
     try:
-        return subprocess.run(
-            command,
-            cwd=str(cwd) if cwd else None,
-            env=env,
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            check=check,
+        result = subprocess.run(
+            command, cwd=str(cwd) if cwd else None, env=env, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=check,
         )
+        if result.stdout and result.stdout.strip():
+            logger.info("command output:\n%s", result.stdout.rstrip())
+        logger.info("command exit code: %s", result.returncode)
+        return result
     except FileNotFoundError as exc:
+        logger.exception("command executable was not found")
         raise SunshineCloudError(f"required executable not found: {command[0]}") from exc
     except subprocess.CalledProcessError as exc:
         detail = exc.stdout if exc.stdout else "command failed without output"
+        logger.error("command exit code: %s", exc.returncode)
+        logger.error("command output:\n%s", detail.rstrip())
         raise SunshineCloudError(
-            f"command failed ({shlex.join(command)}):\n{detail.rstrip()}"
+            f"command failed ({shlex.join(redact_command(command))}):\n{detail.rstrip()}"
         ) from exc
 
 

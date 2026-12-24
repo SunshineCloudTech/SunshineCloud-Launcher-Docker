@@ -153,15 +153,30 @@ class AdapterLifecycleTest(unittest.TestCase):
             home.mkdir(parents=True)
             calls = []
             run_kwargs = []
+            trusted_paths = []
+            expected_paths = list(dict.fromkeys([
+                manifest.application_path,
+                str(Path(manifest.application_path) / "repositories" / "stable-diffusion-webui-assets"),
+                *[
+                    str(Path(manifest.application_path) / "repositories" / repository["name"])
+                    for repository in manifest.repositories
+                ],
+            ]))
 
             def fake_run(command, **kwargs):
                 calls.append(command)
                 run_kwargs.append(kwargs)
                 if "--get-all" in command:
-                    return SimpleNamespace(returncode=1, stdout="")
+                    return SimpleNamespace(
+                        returncode=0 if trusted_paths else 1,
+                        stdout="\n".join(trusted_paths),
+                    )
                 if "--add" in command:
+                    trusted_paths.append(command[-1])
                     (home / ".gitconfig").write_text(
-                        "[safe]\n\tdirectory = " + manifest.application_path + "\n",
+                        "[safe]\n" + "".join(
+                            f"\tdirectory = {path}\n" for path in trusted_paths
+                        ),
                         encoding="utf-8",
                     )
                 return SimpleNamespace(returncode=0, stdout="")
@@ -176,7 +191,8 @@ class AdapterLifecycleTest(unittest.TestCase):
 
             self.assertTrue((home / ".gitconfig").is_file())
             self.assertEqual(os.stat(home / ".gitconfig").st_mode & 0o777, 0o600)
-            self.assertEqual(sum("--add" in command for command in calls), 1)
+            self.assertEqual(sum("--add" in command for command in calls), len(expected_paths))
+            self.assertEqual(set(trusted_paths), set(expected_paths))
             self.assertTrue(all(command[1:4] == ["--user", manifest.user, "--"]
                                 for command in calls))
             self.assertTrue(all("--file" in command for command in calls))
@@ -190,9 +206,17 @@ class AdapterLifecycleTest(unittest.TestCase):
             home = Path(manifest.data_path)
             home.mkdir(parents=True)
             config = home / ".gitconfig"
+            expected_paths = [
+                manifest.application_path,
+                str(Path(manifest.application_path) / "repositories" / "stable-diffusion-webui-assets"),
+                *[
+                    str(Path(manifest.application_path) / "repositories" / repository["name"])
+                    for repository in manifest.repositories
+                ],
+            ]
             config.write_text(
                 "[safe]\n\tdirectory = /apps/another-repository\n"
-                f"\tdirectory = {manifest.application_path}\n",
+                + "".join(f"\tdirectory = {path}\n" for path in expected_paths),
                 encoding="utf-8",
             )
             calls = []
@@ -201,7 +225,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                 calls.append(command)
                 return SimpleNamespace(
                     returncode=0,
-                    stdout=f"/apps/another-repository\n{manifest.application_path}\n",
+                    stdout="\n".join(["/apps/another-repository", *expected_paths]),
                 )
 
             with patch("sunshinecloud.adapters.automatic1111.pwd.getpwnam",
@@ -1026,12 +1050,14 @@ class AdapterLifecycleTest(unittest.TestCase):
                 stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.CONFIG_DIR", config_dir))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.manager_is_running", return_value=True))
+                configure_git = stack.enter_context(patch("sunshinecloud.adapters.automatic1111._configure_git_safe_directory"))
                 generate = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
                 control = stack.enter_context(patch(
                     "sunshinecloud.adapters.automatic1111.supervisor.control",
                     side_effect=("sunshinecloud-automatic1111 STOPPED", "sunshinecloud-automatic1111 RUNNING", "sunshinecloud-automatic1111 stopped"),
                 ))
                 self.assertTrue(adapter.reconfigure_service())
+            configure_git.assert_called_once_with(manifest)
             generate.assert_called_once_with(manifest, allow_inactive=True)
             self.assertEqual([call.args[1] for call in control.call_args_list], ["status", "status", "stop"])
             self.assertTrue(Path(manifest.environment_path).is_dir())
@@ -1064,6 +1090,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                 stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.CONFIG_DIR", config_dir))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.manager_is_running", return_value=True))
+                configure_git = stack.enter_context(patch("sunshinecloud.adapters.automatic1111._configure_git_safe_directory"))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
                 control = stack.enter_context(patch(
                     "sunshinecloud.adapters.automatic1111.supervisor.control",

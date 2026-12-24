@@ -15,3 +15,28 @@ AUTOMATIC1111 is launched with `--listen` and binds to `0.0.0.0:7860`. The frame
 The WebUI process explicitly uses Debian system CA certificates through `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` and `SSL_CERT_DIR=/etc/ssl/certs`. The core package depends on `ca-certificates`. This keeps normal TLS certificate verification enabled for Extensions and other HTTPS requests. Do not disable certificate verification; environments using TLS-inspecting proxies must install their trusted root CA into Debian system trust.
 
 The WebUI also starts with `--api` and `--enable-insecure-extension-access` to enable API access and extension management. Extension installation executes third-party code. Because the service listens on `0.0.0.0`, port 7860 must be restricted to trusted LAN clients and must not be exposed directly to the public internet.
+
+
+## Installation and operation logs
+
+Administrative installation, first-launch deployment, and upgrade operations write a separate persistent transcript to `/var/log/sunshinecloud/operations/`. Each transcript records the operation metadata, invoked command lines, working directories, command output, exit codes, and the final success or failure. Logs are created with root ownership and the `micromamba` group, using mode `0640`; the directory uses mode `0750`. Common inline password/token arguments and credentials embedded in HTTP(S) URLs are redacted before command lines are recorded. Environment variables are not dumped.
+
+The WebUI process has its own Supervisor log at `/var/log/sunshinecloud/automatic1111.log`. This includes AUTOMATIC1111's native `prepare_environment()` and Extension installer output, which runs after the administrative deployment step in the supervised process.
+
+Show the latest deployment transcript with:
+
+```bash
+sunshinecloud logs automatic1111 --operations --lines 500
+```
+
+List previous installation and upgrade transcripts with:
+
+```bash
+sunshinecloud logs automatic1111 --list-operations
+```
+
+Show the WebUI runtime log (including upstream initialization and Extension installation output) with:
+
+```bash
+sunshinecloud logs automatic1111 --lines 500
+```
