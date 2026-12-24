@@ -10,11 +10,11 @@ Run the project unit suite with:
 make test
 ```
 
-These tests cover manifest validation and override precedence, package ordering and filtering, PyTorch configuration, checksums, environment/source transactions, injected lifecycle failures and rollback, Git tracked/untracked/ignored-file guards, persistent-data collision/symlink protection, Supervisor/Caddy rendering and restoration, and Debian remove/upgrade/purge maintainer-script behavior.
+These tests cover manifest validation and override precedence, package ordering and filtering, PyTorch configuration, checksums, environment/source transactions, injected lifecycle failures and rollback, Git tracked/untracked/ignored-file guards, persistent-data collision/symlink protection, Supervisor configuration rendering and restoration, and Debian remove/upgrade/purge maintainer-script behavior.
 
 ## Simulated integration tests
 
-Some service process execution, configuration validation/reload, package-manager calls, and install activation tests use injected commands or temporary directories. These tests verify control flow and rollback behavior; they are not substitutes for deployment tests.
+Supervisor process execution, configuration validation/reload, package-manager calls, and install activation tests use injected commands or temporary directories. These tests verify control flow and rollback behavior; they are not substitutes for deployment tests.
 
 ## Debian package and core installer tests
 
@@ -24,7 +24,7 @@ GitHub Actions builds the Debian package and installs the core package on Debian
 
 The `AUTOMATIC1111 deployment integration` GitHub Actions workflow runs the official Ubuntu 24.04 installer twice, once with `--backend cpu` and once with `--backend cuda-12.8`. Each job performs a full SunshineCloud core installation and a real AUTOMATIC1111 application installation, including its pinned source repositories, Python 3.10 environment, PyTorch/torchvision wheels, application requirements, service configuration, and installation record.
 
-After deployment, the workflow verifies the pinned AUTOMATIC1111 commit, Supervisor and Caddy configuration, recorded backend, actual imports of PyTorch/torchvision/Gradio/FastAPI/CLIP components, and a real PyTorch CPU tensor operation. The CPU job asserts that the CPU wheel has no CUDA runtime; the CUDA job asserts that the installed wheel is built against CUDA 12.8. On ordinary hosted runners, `torch.cuda.is_available()` is expected to be false for the CUDA job because no physical GPU is passed through.
+After deployment, the workflow verifies the pinned AUTOMATIC1111 commit, Supervisor configuration, recorded backend, actual imports of PyTorch/torchvision/Gradio/FastAPI/CLIP components, and a real PyTorch CPU tensor operation. The CPU job asserts that the CPU wheel has no CUDA runtime; the CUDA job asserts that the installed wheel is built against CUDA 12.8. On ordinary hosted runners, `torch.cuda.is_available()` is expected to be false for the CUDA job because no physical GPU is passed through.
 
 The workflow also invokes the AUTOMATIC1111 `launch.py --help` entrypoint and `sunshinecloud-doctor`. It does not claim to have started the WebUI or generated an image: SunshineCloud deliberately leaves the service stopped when no user-provided Stable Diffusion checkpoint is installed. No checkpoint is downloaded by CI.
 
