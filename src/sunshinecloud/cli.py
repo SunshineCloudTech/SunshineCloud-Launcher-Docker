@@ -12,7 +12,7 @@ from . import __version__
 from .adapters import ADAPTERS
 from .errors import NotInstalledError, SunshineCloudError, UnsupportedApplicationError
 from .hardware import cuda_runtime_status, nvidia_status
-from .logging import configure_logging
+from .logging import configure_logging, operation_log, read_operation_logs
 from .manifest import list_manifests, load_manifest
 from .permissions import require_administrator, require_application_access
 from .runtime import initialize_core_tools
@@ -41,6 +41,8 @@ def build_parser() -> argparse.ArgumentParser:
             item.add_argument("--backend", choices=("cpu", "cuda-12.6", "cuda-12.8"), default="cpu")
         if command == "logs":
             item.add_argument("--lines", type=int, default=200)
+            item.add_argument("--operations", action="store_true", help="show the latest install/upgrade operation log")
+            item.add_argument("--list-operations", action="store_true", help="list saved install/upgrade operation logs")
         if command == "uninstall":
             item.add_argument("--purge-data", action="store_true")
 
@@ -78,15 +80,21 @@ def application_lifecycle(argv: list[str]) -> int:
             state = Path("/var/lib/sunshinecloud/apps") / f"{args.application}.json"
             if not state.is_file():
                 require_administrator()
-                adapter.install(args.backend)
+                with operation_log(args.application, "launch", args.backend, ["launch", args.application, "--backend", args.backend]) as log_path:
+                    print(f"Deployment log: {log_path}", file=sys.stderr)
+                    adapter.install(args.backend)
+                    adapter.start()
+                    print(f"{args.application}: {adapter.status()}")
             else:
                 require_application_access()
-            adapter.start()
-            print(f"{args.application}: {adapter.status()}")
+                adapter.start()
+                print(f"{args.application}: {adapter.status()}")
             return 0
         if args.command == "install":
             require_administrator()
-            adapter.install(args.backend)
+            with operation_log(args.application, "install", args.backend, ["install", args.application, "--backend", args.backend]) as log_path:
+                print(f"Deployment log: {log_path}", file=sys.stderr)
+                adapter.install(args.backend)
             print(f"{args.application}: installed")
             return 0
         if args.command == "start":
@@ -110,11 +118,18 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "logs":
             require_application_access()
-            print(adapter.logs(args.lines))
+            if args.operations and args.list_operations:
+                parser.error("--operations and --list-operations cannot be used together")
+            if args.operations or args.list_operations:
+                print(read_operation_logs(args.application, args.lines, list_only=args.list_operations))
+            else:
+                print(adapter.logs(args.lines))
             return 0
         if args.command == "upgrade":
             require_administrator()
-            adapter.upgrade(args.backend)
+            with operation_log(args.application, "upgrade", args.backend, ["upgrade", args.application, "--backend", args.backend]) as log_path:
+                print(f"Upgrade log: {log_path}", file=sys.stderr)
+                adapter.upgrade(args.backend)
             print(f"{args.application}: upgraded")
             return 0
         if args.command == "reconfigure":
