@@ -314,9 +314,11 @@ class PermissionTest(unittest.TestCase):
             with self.assertRaisesRegex(SunshineCloudError, "local-cache"):
                 _assert_repository_has_no_local_files(repository)
 
+    @patch("sunshinecloud.permissions.pwd.getpwnam")
     @patch("sunshinecloud.permissions.grp.getgrnam")
-    def test_verify_accepts_group_writable_service_runtime(self, group_mock):
+    def test_verify_accepts_group_writable_service_runtime(self, group_mock, user_mock):
         group_mock.return_value.gr_gid = os.getgid()
+        user_mock.return_value.pw_uid = 1234
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             app = root / "app"
@@ -336,9 +338,11 @@ class PermissionTest(unittest.TestCase):
                     app, environment, data, environment_group="sdwebui"
                 )
 
+    @patch("sunshinecloud.permissions.pwd.getpwnam")
     @patch("sunshinecloud.permissions.grp.getgrnam")
-    def test_verify_rejects_runtime_environment_with_wrong_group(self, group_mock):
+    def test_verify_rejects_runtime_environment_with_wrong_group(self, group_mock, user_mock):
         group_mock.return_value.gr_gid = os.getgid() + 1
+        user_mock.return_value.pw_uid = 1234
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             app = root / "app"
