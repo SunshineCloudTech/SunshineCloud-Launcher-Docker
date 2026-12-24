@@ -164,7 +164,21 @@ jobs:
           test "$(sha256sum "$python" | cut -d' ' -f1)" = "$python_sha_before"
           test "$(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /apps/automatic1111 rev-parse HEAD)" = "$source_commit_before"
           test "$(sudo sha256sum /var/lib/sunshinecloud/apps/automatic1111.json | cut -d' ' -f1)" = "$state_sha_before"
-          sudo supervisorctl status sunshinecloud-automatic1111 | grep -Eq '^sunshinecloud-automatic1111[[:space:]]+STOPPED([[:space:]]|$)'
+          # Supervisor reports STOPPED with exit code 3; accept that documented
+          # state while still requiring the exact program/status output.
+          set +e
+          upgrade_service_status="$(sudo supervisorctl status sunshinecloud-automatic1111 2>&1)"
+          upgrade_service_rc=$?
+          set -e
+          printf '%s\\n' "$upgrade_service_status"
+          if ! grep -Eq '^sunshinecloud-automatic1111[[:space:]]+STOPPED([[:space:]]|$)' <<<"$upgrade_service_status"; then
+            echo "Expected AUTOMATIC1111 to remain STOPPED after package upgrade (exit code: $upgrade_service_rc)" >&2
+            exit 1
+          fi
+          if [[ "$upgrade_service_rc" -ne 0 && "$upgrade_service_rc" -ne 3 ]]; then
+            echo "Unexpected supervisorctl exit code after package upgrade: $upgrade_service_rc" >&2
+            exit 1
+          fi
           echo "Core package upgrade preserved the app checkout, Python environment, data directory, install record, and STOPPED service state."
 
       - name: Verify real PyTorch runtime and AUTOMATIC1111 imports
