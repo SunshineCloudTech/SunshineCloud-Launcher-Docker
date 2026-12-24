@@ -1,3 +1,13 @@
+sunshinecloud (0.1.3-1) unstable; urgency=medium
+
+  * Add a CUDA 12.6 PyTorch backend with sm_61 validation for Pascal GPUs.
+  * Keep CUDA backend installation and CI validation independent of physical GPU availability.
+  * Install AUTOMATIC1111 OpenCV native libraries, including GL and GLib runtime packages.
+  * Verify OpenCV imports during CPU and CUDA deployment integration tests.
+  * Validate compiled CUDA architecture metadata in GPU-less CI runners.
+
+ -- SunshineCloud <maintainer@sunshinecloud.invalid>  Thu, 24 Dec 2026 18:00:00 +0800
+
 sunshinecloud (0.1.2-1) unstable; urgency=medium
 
   * Remove Caddy integration and its package/install-time dependency.
