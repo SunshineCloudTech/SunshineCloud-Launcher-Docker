@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        backend: [cpu, cuda-12.8]
+        backend: [cpu, cuda-12.6, cuda-12.8]
     steps:
       - name: Check out SunshineCloud
         uses: actions/checkout@v4
@@ -146,6 +146,7 @@ jobs:
           import os
           import torch
           import torchvision
+          import cv2
 
           backend = os.environ["BACKEND"]
           assert torch.__version__.split("+")[0] == "2.7.1", torch.__version__
@@ -155,6 +156,9 @@ jobs:
 
           if backend == "cpu":
               assert torch.version.cuda is None, torch.version.cuda
+          elif backend == "cuda-12.6":
+              assert torch.version.cuda == "12.6", torch.version.cuda
+              assert "sm_61" in torch.cuda.get_arch_list(), torch.cuda.get_arch_list()
           else:
               assert torch.version.cuda == "12.8", torch.version.cuda
 
@@ -169,6 +173,8 @@ jobs:
               "torch_cuda_build": torch.version.cuda,
               "cuda_device_available": torch.cuda.is_available(),
               "cpu_tensor_operation": "passed",
+              "opencv": cv2.__version__,
+              "compiled_cuda_architectures": torch.cuda.get_arch_list(),
               "application_imports": "passed"
           }, indent=2))
           PY
