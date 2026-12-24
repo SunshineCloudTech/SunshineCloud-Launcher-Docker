@@ -102,6 +102,10 @@ jobs:
           assert state["service_state"] == "installed", state
           print(json.dumps({k: state[k] for k in ("backend", "commit", "model_state", "service_state")}, indent=2))
           PY
+          supervisor_status="$(sudo supervisorctl status sunshinecloud-automatic1111)"
+          printf '%s\\n' "$supervisor_status"
+          grep -Eq '^sunshinecloud-automatic1111[[:space:]]+STOPPED([[:space:]]|$)' <<<"$supervisor_status"
+          PY
 
       - name: Verify real PyTorch runtime and AUTOMATIC1111 imports
         env:
