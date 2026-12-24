@@ -96,6 +96,76 @@ class CliTest(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertIn("CUDA runtime: skipped", output.getvalue())
 
+    def test_a1111_extension_installer_runs_without_full_environment_preparation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = root / "data"
+            data.mkdir()
+            manifest = replace(
+                load_manifest("automatic1111"),
+                application_path=str(root),
+                environment_path=str(root / "environment"),
+                data_path=str(data),
+            )
+            adapter = SimpleNamespace(
+                manifest=manifest,
+                _installation_record=lambda: {"backend": "cuda-12.6"},
+            )
+            command = (
+                "/fake/environment/bin/python",
+                str(root / "launch.py"),
+                "--skip-prepare-environment",
+                "--data-dir",
+                str(data),
+            )
+
+            def inspect_installer(args, *, cwd, env, check):
+                self.assertEqual(args[0], command[0])
+                self.assertEqual(args[1], "-c")
+                self.assertIn("sys.argv = sys.argv[1:]", args[2])
+                self.assertIn("run_extensions_installers", args[2])
+                self.assertIn("errors.report = _record_extension_error", args[2])
+                self.assertIn(str(data / "config.json"), args[2])
+                self.assertNotIn("--skip-install", args)
+                self.assertEqual(cwd, root)
+                self.assertTrue(check)
+                constraints = Path(env["PIP_CONSTRAINT"])
+                self.assertEqual(
+                    constraints.read_text(encoding="utf-8").splitlines(),
+                    ["torch==2.7.1", "torchvision==0.22.1"],
+                )
+                self.assertEqual(
+                    env["SSL_CERT_FILE"], "/etc/ssl/certs/ca-certificates.crt"
+                )
+                self.assertEqual(env["SSL_CERT_DIR"], "/etc/ssl/certs")
+                self.assertTrue(constraints.is_file())
+
+            with patch("sunshinecloud.cli.subprocess.run", side_effect=inspect_installer) as run:
+                cli._run_automatic1111_extension_installers(
+                    adapter,
+                    command,
+                    {
+                        "SSL_CERT_FILE": "/etc/ssl/certs/ca-certificates.crt",
+                        "SSL_CERT_DIR": "/etc/ssl/certs",
+                    },
+                    root,
+                )
+            run.assert_called_once()
+
+    def test_a1111_extension_installer_rejects_unknown_backend_record(self):
+        manifest = load_manifest("automatic1111")
+        adapter = SimpleNamespace(
+            manifest=manifest,
+            _installation_record=lambda: {"backend": "unknown"},
+        )
+        with self.assertRaisesRegex(cli.SunshineCloudError, "unsupported backend"):
+            cli._run_automatic1111_extension_installers(
+                adapter,
+                (manifest.environment_path + "/bin/python", manifest.application_path + "/launch.py"),
+                {},
+                Path(manifest.application_path),
+            )
+
     def test_internal_runner_accepts_manifest_command_without_second_file_argument(self):
         with tempfile.TemporaryDirectory() as directory:
             application = Path(directory)
@@ -112,10 +182,12 @@ class CliTest(unittest.TestCase):
                     patch("sys.argv", ["sunshinecloud-internal-run", "automatic1111"]), \
                     patch("sunshinecloud.cli.os.geteuid", return_value=1000), \
                     patch("sunshinecloud.cli.pwd.getpwuid", return_value=SimpleNamespace(pw_name=manifest.user)), \
-                    patch("sunshinecloud.cli.os.chdir") as chdir, \
+                    patch("sunshinecloud.cli.os.chdir") as chdir,
+                    patch("sunshinecloud.cli._run_automatic1111_extension_installers") as install_extensions, \
                     patch("sunshinecloud.cli.os.execvpe", side_effect=OSError("exec sentinel")) as execute:
                 self.assertEqual(cli.internal_run_entry(), 1)
             chdir.assert_called_once_with(application)
+            install_extensions.assert_called_once()
             command, args, environment = execute.call_args.args
             self.assertEqual(command, "/usr/bin/env")
             self.assertEqual(args, ["/usr/bin/env"])
