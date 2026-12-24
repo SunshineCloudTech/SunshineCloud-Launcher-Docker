@@ -12,6 +12,7 @@ from sunshinecloud.adapters.automatic1111 import Automatic1111Adapter
 from sunshinecloud.adapters.automatic1111 import (
     _application_source,
     _install_pinned_repositories,
+    _validate_environment,
 )
 from sunshinecloud.errors import SunshineCloudError
 from sunshinecloud.manifest import load_manifest
