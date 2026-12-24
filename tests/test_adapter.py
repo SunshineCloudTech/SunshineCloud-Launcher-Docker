@@ -315,7 +315,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                     patch.object(adapter, "_set_service_state") as set_state:
                 adapter.restart()
             self.assertEqual(
-                [call.args[1] for call in control.call_args_list],
+                [entry.args[1] for entry in control.call_args_list],
                 ["status", "start"],
             )
             set_state.assert_called_once_with("running")
@@ -1022,6 +1022,7 @@ class AdapterLifecycleTest(unittest.TestCase):
             with ExitStack() as stack:
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.STATE_DIR", state_dir))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111._installation_lock"))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.require_administrator"))
                 stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.CONFIG_DIR", config_dir))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.manager_is_running", return_value=True))
@@ -1074,6 +1075,7 @@ class AdapterLifecycleTest(unittest.TestCase):
     def test_package_reconfigure_does_not_touch_uninstalled_application(self):
         adapter = Automatic1111Adapter(self._manifest(Path("/tmp/sunshinecloud-reconfigure-test")))
         with patch("sunshinecloud.adapters.automatic1111._installation_lock"), \
+                patch("sunshinecloud.adapters.automatic1111.require_administrator"), \
                 patch.object(adapter, "_installation_record", return_value=None), \
                 patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate:
             self.assertFalse(adapter.reconfigure_service())
