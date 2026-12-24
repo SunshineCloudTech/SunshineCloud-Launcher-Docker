@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from ..errors import SunshineCloudError
@@ -152,6 +153,80 @@ def _supervisor_process_is_alive() -> bool:
     return False
 
 
+def _detect_service_manager() -> str | None:
+    """Identify the init system actually running as PID 1, not merely installed tools."""
+    try:
+        pid1_comm = Path("/proc/1/comm").read_text(encoding="ascii").strip().lower()
+    except OSError:
+        pid1_comm = ""
+    try:
+        pid1_exe = Path("/proc/1/exe").resolve().name.lower()
+    except OSError:
+        pid1_exe = ""
+
+    if (
+        (pid1_comm == "systemd" or pid1_exe == "systemd")
+        and shutil.which("systemctl")
+        and Path("/run/systemd/system").is_dir()
+    ):
+        return "systemd"
+
+    openrc_pid1 = "openrc" in pid1_comm or "openrc" in pid1_exe
+    if (
+        openrc_pid1
+        and shutil.which("rc-service")
+        and Path("/run/openrc").exists()
+    ):
+        return "openrc"
+    return None
+
+
+def _start_supervisor_service() -> bool:
+    """Start Supervisor through the active init system; never daemonize it ourselves."""
+    manager = _detect_service_manager()
+    if manager is None:
+        logging.getLogger("sunshinecloud.supervisor").info(
+            "no supported init system detected; leaving Supervisor lifecycle to the container entrypoint"
+        )
+        return False
+
+    if manager == "systemd":
+        executable = shutil.which("systemctl")
+        command = [executable, "start", "supervisor"] if executable else []
+    elif manager == "openrc":
+        executable = shutil.which("rc-service")
+        command = [executable, "supervisor", "start"] if executable else []
+    else:
+        raise SunshineCloudError(f"unsupported service manager: {manager}")
+
+    if not command:
+        raise SunshineCloudError(
+            f"{manager} was detected but its service control command is unavailable"
+        )
+
+    logger = logging.getLogger("sunshinecloud.supervisor")
+    logger.info("starting Supervisor through %s", manager)
+    _execute(command)
+
+    pid_command = [SUPERVISORCTL, "-c", str(MAIN_CONFIG), "pid"]
+    for attempt in range(20):
+        result = _run(pid_command)
+        if result.returncode == 0:
+            if (result.stdout or "").strip().isdigit():
+                logger.info("Supervisor RPC became available after %s startup check(s)", attempt + 1)
+                return True
+            raise SunshineCloudError(
+                f"Supervisor RPC returned an invalid pid after {manager} startup: "
+                f"{_output(result) or '(empty response)'}"
+            )
+        time.sleep(0.5)
+
+    raise SunshineCloudError(
+        f"{manager} reported Supervisor started, but its RPC interface did not become available: "
+        f"{_output(result) or f'exit code {result.returncode}'}"
+    )
+
+
 def _parse_reread_output(output: str) -> dict[str, str]:
     changes: dict[str, str] = {}
     lines = [line.strip() for line in output.splitlines() if line.strip()]
@@ -253,6 +328,12 @@ class _SupervisorConfigActivation:
                 "Supervisor appears to be running, but its RPC interface is "
                 f"unavailable (exit code {result.returncode}): {output}"
             )
+        if _start_supervisor_service():
+            self.manager_running = True
+            reread = _execute([SUPERVISORCTL, "-c", str(MAIN_CONFIG), "reread"])
+            self.changes = _parse_reread_output(reread)
+            return
+
         self.manager_running = False
         self.changes = {}
         _validate_isolated()
