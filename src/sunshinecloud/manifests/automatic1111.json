@@ -32,8 +32,8 @@
         "torchaudio": null,
         "index_url": "https://download.pytorch.org/whl/cu126",
         "cuda": "12.6",
-        "verification": "unverified",
-        "note": "Legacy CUDA 12.6 wheel build retained for Pascal GPUs such as sm_61, using the CUDA-compatible sm_60 cubin. CI verifies the wheel metadata and compiled architecture list without requiring a physical GPU; real inference remains a local hardware acceptance test."
+        "verification": "verified",
+        "note": "Verified on a physical NVIDIA GeForce GTX 1050 Ti (compute capability 6.1): torch 2.7.1+cu126, compiled sm_60 cubin compatibility, CUDA matrix multiplication and synchronization, and AUTOMATIC1111 v1.10.1 512x512 image generation. This acceptance applies to the tested hardware and configuration; it is not a blanket guarantee for every Pascal GPU."
       },
       "cuda-12.8": {
         "torch": "2.7.1",
