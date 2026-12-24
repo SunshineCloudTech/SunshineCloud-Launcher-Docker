@@ -13,8 +13,12 @@ case "$1" in
     fi
     rm -f "$supervisor_conf"
     if command -v supervisorctl >/dev/null 2>&1; then
-      supervisorctl reread
-      supervisorctl update
+      reread_output=$(supervisorctl reread)
+      case "$reread_output" in
+        *"sunshinecloud-automatic1111: disappeared"*)
+          supervisorctl update sunshinecloud-automatic1111
+          ;;
+      esac
     fi
     rm -f "$caddy_conf"
     ;;
