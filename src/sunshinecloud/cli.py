@@ -166,6 +166,9 @@ def doctor() -> int:
             record = None
             print(f"  GPU runtime diagnostic: unavailable ({exc})")
         if record and record.get("backend") in ("cuda-12.6", "cuda-12.8"):
+            if not gpu.get("gpu_present"):
+                print("  CUDA runtime: skipped (no NVIDIA GPU visible; real-device test deferred)")
+                continue
             runtime = cuda_runtime_status(
                 Path(manifest.environment_path) / "bin" / "python"
             )
