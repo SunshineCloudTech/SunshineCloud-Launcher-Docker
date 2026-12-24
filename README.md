@@ -17,9 +17,11 @@ The NVIDIA driver is not installed, updated, or modified. Selecting the CUDA bac
 
 You can install directly from the GitHub repository; a pre-existing local checkout is not required. The commands below clone the official `main` branch into a directory owned by the current user, then run the matching installer. They intentionally do not pipe a remote script directly into `sudo bash`, and the installer itself must be run as a normal user with sudo access.
 
-First, ensure `git` is available, then clone the repository:
+Install Git if it is not already present, then clone the repository:
 
 ```bash
+sudo apt-get update
+sudo apt-get install -y git
 git clone --depth 1 --branch main https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker.git
 cd SunshineCloud-Launcher-Docker
 ```
