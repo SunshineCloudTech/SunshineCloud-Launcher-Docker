@@ -75,11 +75,19 @@ jobs:
             printf 'Verified %s: %s\\n' "$kind" "$path"
             ls -ld "$path"
           }
-          check_path /apps/automatic1111/.git directory
+          check_path /apps/automatic1111 directory
           check_path /opt/sunshinecloud/runtimes/environments/automatic1111/bin/python executable
           check_path /etc/supervisor/conf.d/sunshinecloud-automatic1111.conf file
           check_path /etc/caddy/conf.d/sunshinecloud-automatic1111.caddy file
-          git -C /apps/automatic1111 rev-parse HEAD
+
+          # Git permits .git to be either a directory or a text file pointing
+          # to the actual gitdir (for example, linked worktrees). Validate the
+          # repository through Git itself instead of assuming its on-disk form.
+          test "$(git -C /apps/automatic1111 rev-parse --is-inside-work-tree)" = "true"
+          git -C /apps/automatic1111 rev-parse --git-dir
+          actual_commit="$(git -C /apps/automatic1111 rev-parse HEAD)"
+          test "$actual_commit" = "82a973c04367123ae98bd9abdf80d9eda9b910e2"
+          printf 'Verified AUTOMATIC1111 commit: %s\\n' "$actual_commit"
           python3 - <<'PY'
           import json
           from pathlib import Path
