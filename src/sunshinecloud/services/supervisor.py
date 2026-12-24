@@ -211,10 +211,12 @@ class _SupervisorConfigActivation:
         program: str,
         expected_present: bool,
         config_path: Path | None = None,
+        allow_inactive: bool = False,
     ):
         self.program = program
         self.expected_present = expected_present
         self.config_path = config_path
+        self.allow_inactive = allow_inactive
         self.manager_running = False
         self.changes: dict[str, str] = {}
 
@@ -252,7 +254,7 @@ class _SupervisorConfigActivation:
 
     def activate(self) -> None:
         if not self.manager_running:
-            if self.expected_present:
+            if self.expected_present and not self.allow_inactive:
                 raise SunshineCloudError(
                     "Supervisor is not running; configuration passed isolated validation "
                     "but could not be activated"
@@ -314,6 +316,25 @@ class _SupervisorConfigActivation:
         )
 
 
+def manager_is_running() -> bool:
+    """Return whether the configured Supervisor manager is reachable."""
+    if not Path(SUPERVISORCTL).is_file() or not MAIN_CONFIG.is_file():
+        return False
+    result = _run([SUPERVISORCTL, "-c", str(MAIN_CONFIG), "pid"])
+    if result.returncode == 0:
+        if not (result.stdout or "").strip().isdigit():
+            raise SunshineCloudError(
+                f"Supervisor RPC returned an invalid pid: {_output(result) or '(empty)'}"
+            )
+        return True
+    if _supervisor_process_is_alive():
+        raise SunshineCloudError(
+            "Supervisor appears to be running, but its RPC interface is unavailable: "
+            + (_output(result) or "(no command output)")
+        )
+    return False
+
+
 def validate_config() -> None:
     if not Path(SUPERVISORD).is_file():
         raise SunshineCloudError("supervisord is not installed")
@@ -327,7 +348,7 @@ def reload_supervisor(program: str, expected_present: bool = True) -> None:
     activation.activate()
 
 
-def generate_config(manifest: Manifest) -> Path:
+def generate_config(manifest: Manifest, *, allow_inactive: bool = False) -> Path:
     _require_root()
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     LOG_DIR.mkdir(parents=True, exist_ok=True)
@@ -341,6 +362,7 @@ def generate_config(manifest: Manifest) -> Path:
         manifest.supervisor_program,
         expected_present=True,
         config_path=path,
+        allow_inactive=allow_inactive,
     )
     apply_files(
         {path: render_config(manifest).encode("utf-8")},
