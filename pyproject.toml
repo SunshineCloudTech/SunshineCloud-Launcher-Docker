@@ -7,7 +7,7 @@ name = "sunshinecloud"
 version = "0.1.4"
 description = "Debian AI application lifecycle framework"
 requires-python = ">=3.10"
-license = "AGPL-3.0-only"
+license = {text = "AGPL-3.0-only"}
 dependencies = []
 
 [project.scripts]
