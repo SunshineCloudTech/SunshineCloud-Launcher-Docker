@@ -52,8 +52,8 @@ class OfficialInstallerScriptsTest(unittest.TestCase):
     def test_core_declares_base_runtime_dependencies_without_caddy(self):
         package = self.control.split("Package: sunshinecloud-core", 1)[1]
         for dependency in ("curl", "wget", "python3"):
-            self.assertRegex(package, rf"(?m)^\\s+{dependency},?$")
-        self.assertNotRegex(package, re.compile(r"(?i)\\bcaddy\\b"))
+            self.assertRegex(package, rf"(?m)^\s+{dependency},?$")
+        self.assertNotRegex(package, re.compile(r"(?i)\bcaddy\b"))
         self.assertNotRegex(self.common, re.compile(r"(?i)\\bcaddy\\b"))
 
     def test_no_nvidia_driver_mutation_or_tls_bypass(self):
