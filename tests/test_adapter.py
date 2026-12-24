@@ -169,13 +169,13 @@ class AdapterLifecycleTest(unittest.TestCase):
                 if "--get-all" in command:
                     return SimpleNamespace(
                         returncode=0 if trusted_paths else 1,
-                        stdout="\\n".join(trusted_paths),
+                        stdout="\n".join(trusted_paths),
                     )
                 if "--add" in command:
                     trusted_paths.append(command[-1])
                     (home / ".gitconfig").write_text(
-                        "[safe]\\n" + "".join(
-                            f"\\tdirectory = {path}\\n" for path in trusted_paths
+                        "[safe]\n" + "".join(
+                            f"\tdirectory = {path}\n" for path in trusted_paths
                         ),
                         encoding="utf-8",
                     )
@@ -215,8 +215,8 @@ class AdapterLifecycleTest(unittest.TestCase):
                 ],
             ]
             config.write_text(
-                "[safe]\\n\\tdirectory = /apps/another-repository\\n"
-                + "".join(f"\\tdirectory = {path}\\n" for path in expected_paths),
+                "[safe]\n\tdirectory = /apps/another-repository\n"
+                + "".join(f"\tdirectory = {path}\n" for path in expected_paths),
                 encoding="utf-8",
             )
             calls = []
@@ -225,7 +225,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                 calls.append(command)
                 return SimpleNamespace(
                     returncode=0,
-                    stdout="\\n".join(["/apps/another-repository", *expected_paths]),
+                    stdout="\n".join(["/apps/another-repository", *expected_paths]),
                 )
 
             with patch("sunshinecloud.adapters.automatic1111.pwd.getpwnam",
@@ -583,8 +583,6 @@ class AdapterLifecycleTest(unittest.TestCase):
             adapter = Automatic1111Adapter(self._manifest(root))
             with ExitStack() as stack:
                 self._install_patches(stack, adapter, root, events)
-                stack.enter_context(patch("sunshinecloud.adapters.automatic1111._configure_git_safe_directory") as configure_git)
-                stack.enter_context(patch("sunshinecloud.adapters.automatic1111._configure_git_safe_directory") as configure_git)
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
                 restore = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.restore_config"))
                 stack.enter_context(patch.object(adapter, "wait_for_healthcheck", return_value=False))
@@ -1052,12 +1050,14 @@ class AdapterLifecycleTest(unittest.TestCase):
                 stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.CONFIG_DIR", config_dir))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.manager_is_running", return_value=True))
+                configure_git = stack.enter_context(patch("sunshinecloud.adapters.automatic1111._configure_git_safe_directory"))
                 generate = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
                 control = stack.enter_context(patch(
                     "sunshinecloud.adapters.automatic1111.supervisor.control",
                     side_effect=("sunshinecloud-automatic1111 STOPPED", "sunshinecloud-automatic1111 RUNNING", "sunshinecloud-automatic1111 stopped"),
                 ))
                 self.assertTrue(adapter.reconfigure_service())
+            configure_git.assert_called_once_with(manifest)
             generate.assert_called_once_with(manifest, allow_inactive=True)
             self.assertEqual([call.args[1] for call in control.call_args_list], ["status", "status", "stop"])
             self.assertTrue(Path(manifest.environment_path).is_dir())
@@ -1090,6 +1090,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                 stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.CONFIG_DIR", config_dir))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.manager_is_running", return_value=True))
+                configure_git = stack.enter_context(patch("sunshinecloud.adapters.automatic1111._configure_git_safe_directory"))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
                 control = stack.enter_context(patch(
                     "sunshinecloud.adapters.automatic1111.supervisor.control",
