@@ -748,7 +748,10 @@ class Automatic1111Adapter(ApplicationAdapter):
                         secure_tree(application)
                         _configure_git_safe_directory(self.manifest)
                         logging.getLogger("sunshinecloud.install").info("phase: configure Git trust and filesystem permissions")
-                        verify_application_permissions(application, environment, data_path)
+                        verify_application_permissions(
+                            application, environment, data_path,
+                            environment_user=self.manifest.user,
+                        )
                         service_changes_started = True
                         try:
                             logging.getLogger("sunshinecloud.install").info("phase: generate Supervisor configuration and write installation record")
