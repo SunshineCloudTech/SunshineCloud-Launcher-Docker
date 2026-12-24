@@ -38,7 +38,7 @@ def build_parser() -> argparse.ArgumentParser:
         item = subcommands.add_parser(command)
         item.add_argument("application")
         if command in ("launch", "install", "upgrade"):
-            item.add_argument("--backend", choices=("cpu", "cuda-12.8"), default="cpu")
+            item.add_argument("--backend", choices=("cpu", "cuda-12.6", "cuda-12.8"), default="cpu")
         if command == "logs":
             item.add_argument("--lines", type=int, default=200)
         if command == "uninstall":
@@ -165,7 +165,7 @@ def doctor() -> int:
         except SunshineCloudError as exc:
             record = None
             print(f"  GPU runtime diagnostic: unavailable ({exc})")
-        if record and record.get("backend") == "cuda-12.8":
+        if record and record.get("backend") in ("cuda-12.6", "cuda-12.8"):
             runtime = cuda_runtime_status(
                 Path(manifest.environment_path) / "bin" / "python"
             )
