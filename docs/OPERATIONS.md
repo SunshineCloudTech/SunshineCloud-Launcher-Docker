@@ -45,3 +45,8 @@ To delete persistent data, use the explicit confirmation option:
 ```bash
 sudo sunshinecloud-admin uninstall automatic1111 --purge-data
 ```
+
+
+## Supervisor service manager compatibility
+
+When Supervisor is not reachable, SunshineCloud detects the init system actually running as PID 1. On systemd hosts it starts the `supervisor.service` unit with `systemctl`; on OpenRC hosts it starts the `supervisor` service with `rc-service`. It waits for the Supervisor RPC endpoint before applying program changes. In containers without a supported init system, SunshineCloud does not daemonize Supervisor itself: configuration is validated and written, and the container entrypoint remains responsible for starting the foreground `supervisord` process.
