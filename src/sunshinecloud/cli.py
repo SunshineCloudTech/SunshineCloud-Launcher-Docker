@@ -157,7 +157,7 @@ def doctor() -> int:
         adapter = adapter_for(manifest.id)
         report = adapter.installation_report()
         print(f"{manifest.id}: {report['state']}")
-        if report["state"] in ("incomplete", "unhealthy", "not-installed"):
+        if report["state"] in ("incomplete", "unhealthy"):
             failed = True
         for issue in report["issues"]:
             print(f"  {issue}")
