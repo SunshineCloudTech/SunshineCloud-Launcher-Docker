@@ -157,7 +157,11 @@ def _configure_git_safe_directory(manifest: Manifest) -> None:
         runuser, "--user", manifest.user, "--", "env",
         f"HOME={home}", "git", "config", "--file", str(config), "--no-includes",
     ]
-    result = run([*command, "--get-all", "safe.directory"], check=False)
+    result = run(
+        [*command, "--get-all", "safe.directory"],
+        cwd=home,
+        check=False,
+    )
     if result.returncode not in (0, 1):
         raise SunshineCloudError(
             f"could not read {manifest.user}'s Git global safe.directory settings: "
