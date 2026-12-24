@@ -113,5 +113,9 @@ class DebianMaintainerScriptTest(unittest.TestCase):
         self.assertIn('/var/lib/sunshinecloud/apps/automatic1111.json', contents)
         self.assertIn('sunshinecloud-admin reconfigure automatic1111', contents)
 
+
+    def test_postinst_is_valid_shell(self):
+        subprocess.run(["sh", "-n", str(REPOSITORY / "debian/postinst")], check=True)
+
 if __name__ == "__main__":
     unittest.main()
