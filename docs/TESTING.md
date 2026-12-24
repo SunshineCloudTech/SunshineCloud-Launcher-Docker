@@ -30,7 +30,7 @@ The workflow also invokes the AUTOMATIC1111 `launch.py --help` entrypoint and `s
 
 ## Physical NVIDIA GPU test
 
-The same workflow has an optional `workflow_dispatch` input, `run_gpu_e2e`. When enabled, it requires a clean, disposable self-hosted Linux x64 runner carrying the `nvidia-gpu` label and a working NVIDIA driver/`nvidia-smi`. That job installs the full CUDA 12.8 AUTOMATIC1111 environment and must successfully allocate CUDA tensors, perform matrix multiplication on `cuda:0`, synchronize, and report the GPU name and compute capability. A missing GPU or failed CUDA operation fails the job.
+The same workflow has an optional `workflow_dispatch` input, `run_gpu_e2e`. When enabled, it requires a clean, disposable self-hosted Linux x64 runner carrying the `nvidia-gpu` label and a working NVIDIA driver/`nvidia-smi`. That job installs the full CUDA 12.8 AUTOMATIC1111 environment and must successfully allocate CUDA tensors, perform matrix multiplication on `cuda:0`, synchronize, and report the GPU name and compute capability. Separately, a user-owned NVIDIA GeForce GTX 1050 Ti (compute capability 6.1) has already passed CUDA 12.6 tensor execution and AUTOMATIC1111 v1.10.1 512×512 image-generation acceptance; this is a local hardware result, not a GitHub-hosted CI result. A missing GPU or failed CUDA operation fails the job.
 
 The GPU job is not run on standard GitHub-hosted runners. It remains pending/unavailable until an appropriately labelled self-hosted GPU runner is configured and the workflow is manually dispatched with `run_gpu_e2e=true`.
 
