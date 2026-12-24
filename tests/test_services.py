@@ -359,5 +359,23 @@ class SupervisorTest(unittest.TestCase):
             self.assertEqual(calls, [])
 
 
+
+    def test_generate_config_can_validate_and_write_when_supervisor_is_inactive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with ExitStack() as stack:
+                self._patch_paths(root, stack)
+                stack.enter_context(patch(
+                    "sunshinecloud.services.supervisor._run",
+                    return_value=self._result(["supervisorctl", "pid"], 1, stderr="connection refused"),
+                ))
+                stack.enter_context(patch(
+                    "sunshinecloud.services.supervisor._supervisor_process_is_alive",
+                    return_value=False,
+                ))
+                stack.enter_context(patch("sunshinecloud.services.supervisor._validate_isolated"))
+                path = supervisor.generate_config(load_manifest("automatic1111"), allow_inactive=True)
+            self.assertTrue(path.is_file())
+
 if __name__ == "__main__":
     unittest.main()
