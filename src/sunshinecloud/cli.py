@@ -69,7 +69,9 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "init-runtime":
             require_administrator()
-            record = initialize_core_tools()
+            with operation_log("core", "init-runtime", None, ["init-runtime"]) as log_path:
+                print(f"Runtime initialization log: {log_path}", file=sys.stderr)
+                record = initialize_core_tools()
             print(json.dumps(record, indent=2, sort_keys=True))
             return 0
         if args.command == "doctor":
@@ -134,7 +136,10 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "reconfigure":
             require_administrator()
-            if adapter.reconfigure_service():
+            with operation_log(args.application, "reconfigure", None, ["reconfigure", args.application]) as log_path:
+                print(f"Reconfiguration log: {log_path}", file=sys.stderr)
+                changed = adapter.reconfigure_service()
+            if changed:
                 print(f"{args.application}: service configuration synchronized")
             else:
                 print(f"{args.application}: not installed; nothing to reconfigure")
