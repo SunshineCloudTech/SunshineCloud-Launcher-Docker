@@ -9,7 +9,7 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 
 
 class DebianMaintainerScriptTest(unittest.TestCase):
-    def _sandbox(self, directory):
+    def _sandbox(self, directory, reread_output="sunshinecloud-automatic1111: disappeared"):
         root = Path(directory)
         bindir = root / "bin"
         bindir.mkdir()
@@ -19,7 +19,7 @@ class DebianMaintainerScriptTest(unittest.TestCase):
             "supervisorctl": (
                 'printf "supervisorctl %s\\n" "$*" >> "$TEST_LOG"\n'
                 'if [ "$1" = status ]; then echo "sunshinecloud-automatic1111 RUNNING pid 123"; fi\n'
-                'if [ "$1" = reread ]; then echo "sunshinecloud-automatic1111: disappeared"; fi\n'
+                'if [ "$1" = reread ]; then echo "$TEST_REREAD_OUTPUT"; fi\n'
             ),
         }
         for name, body in scripts.items():
@@ -29,6 +29,7 @@ class DebianMaintainerScriptTest(unittest.TestCase):
         env = os.environ.copy()
         env["PATH"] = f"{bindir}:{env['PATH']}"
         env["TEST_LOG"] = str(log)
+        env["TEST_REREAD_OUTPUT"] = reread_output
         return env, log
 
     def test_package_upgrade_does_not_stop_or_remove_running_application(self):
@@ -59,6 +60,17 @@ class DebianMaintainerScriptTest(unittest.TestCase):
             )
             self.assertNotIn("/var/lib/sunshinecloud", calls)
             self.assertNotIn("sunshinecloud-comfyui", calls)
+
+    def test_remove_does_not_apply_unrelated_supervisor_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env, log = self._sandbox(directory, reread_output="other-service: changed")
+            subprocess.run(
+                ["sh", str(REPOSITORY / "debian/prerm"), "remove"],
+                env=env, check=True,
+            )
+            calls = log.read_text(encoding="utf-8")
+            self.assertIn("supervisorctl reread", calls)
+            self.assertNotIn("supervisorctl update", calls)
 
     def test_purge_removes_only_framework_owned_configuration_and_credentials(self):
         with tempfile.TemporaryDirectory() as directory:
