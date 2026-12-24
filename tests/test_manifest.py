@@ -77,10 +77,17 @@ class ManifestTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "non-root"):
             Manifest.from_dict(document)
 
-    def test_manifest_rejects_non_loopback_service(self):
+    def test_manifest_allows_all_interface_service_binding(self):
         document = copy.deepcopy(self.document)
         document["service"]["host"] = "0.0.0.0"
-        with self.assertRaisesRegex(ValueError, "127.0.0.1"):
+        manifest = Manifest.from_dict(document)
+        self.assertEqual(manifest.host, "0.0.0.0")
+        self.assertIn("--listen", manifest.launch_command)
+
+    def test_manifest_rejects_arbitrary_service_bind_address(self):
+        document = copy.deepcopy(self.document)
+        document["service"]["host"] = "192.168.1.10"
+        with self.assertRaisesRegex(ValueError, "0.0.0.0"):
             Manifest.from_dict(document)
 
     def test_manifest_rejects_undeclared_launch_placeholder(self):

@@ -17,13 +17,6 @@ case "$1" in
       supervisorctl update
     fi
     rm -f "$caddy_conf"
-    if command -v caddy >/dev/null 2>&1 && [ -f /etc/caddy/Caddyfile ]; then
-      caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-      if command -v systemctl >/dev/null 2>&1 &&
-        systemctl is-active --quiet caddy; then
-        systemctl reload caddy
-      fi
-    fi
     ;;
 esac
 

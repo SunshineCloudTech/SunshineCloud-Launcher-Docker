@@ -16,7 +16,7 @@ from sunshinecloud.adapters.automatic1111 import (
 )
 from sunshinecloud.errors import SunshineCloudError
 from sunshinecloud.manifest import load_manifest
-from sunshinecloud.services import caddy, supervisor
+from sunshinecloud.services import supervisor
 
 
 class AdapterLifecycleTest(unittest.TestCase):
@@ -137,9 +137,11 @@ class AdapterLifecycleTest(unittest.TestCase):
             home = Path(manifest.data_path)
             home.mkdir(parents=True)
             calls = []
+            run_kwargs = []
 
             def fake_run(command, **kwargs):
                 calls.append(command)
+                run_kwargs.append(kwargs)
                 if "--get-all" in command:
                     return SimpleNamespace(returncode=1, stdout="")
                 if "--add" in command:
@@ -162,6 +164,9 @@ class AdapterLifecycleTest(unittest.TestCase):
             self.assertEqual(sum("--add" in command for command in calls), 1)
             self.assertTrue(all(command[1:4] == ["--user", manifest.user, "--"]
                                 for command in calls))
+            self.assertTrue(all("--file" in command for command in calls))
+            self.assertTrue(all("--no-includes" in command for command in calls))
+            self.assertTrue(all(kwargs.get("cwd") == home for kwargs in run_kwargs))
 
     def test_git_safe_directory_is_idempotent_and_preserves_other_entries(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -224,16 +229,25 @@ class AdapterLifecycleTest(unittest.TestCase):
                 start = stack.enter_context(patch.object(adapter, "start"))
                 set_state = stack.enter_context(patch.object(adapter, "_set_service_state"))
                 healthcheck = stack.enter_context(patch.object(adapter, "wait_for_healthcheck"))
-                stack.enter_context(patch(
-                    "sunshinecloud.adapters.automatic1111.supervisor.generate_config"
+                supervisor_control = stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.supervisor.control",
+                    side_effect=(
+                        f"{adapter.manifest.supervisor_program} STARTING",
+                        "stopped",
+                        f"{adapter.manifest.supervisor_program} STOPPED",
+                    ),
                 ))
                 stack.enter_context(patch(
-                    "sunshinecloud.adapters.automatic1111.caddy.generate_config"
+                    "sunshinecloud.adapters.automatic1111.supervisor.generate_config"
                 ))
                 adapter.install("cpu")
             start.assert_not_called()
             healthcheck.assert_not_called()
             set_state.assert_called_once_with("installed")
+            self.assertEqual(
+                [call.args[1] for call in supervisor_control.call_args_list],
+                ["status", "stop", "status"],
+            )
 
     def test_status_reports_missing_checkpoint_without_marking_install_incomplete(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -317,10 +331,6 @@ class AdapterLifecycleTest(unittest.TestCase):
             data = Path(manifest.data_path)
             app.mkdir(parents=True)
             environment.mkdir(parents=True)
-            credentials = root / "etc" / "sunshinecloud" / "caddy"
-            credentials.mkdir(parents=True)
-            credential = credentials / "automatic1111.credentials"
-            credential.write_text("test credential", encoding="utf-8")
             (data / "models").mkdir(parents=True)
             (data / "models" / "user-model.bin").write_text("preserve", encoding="utf-8")
             (data / "outputs").mkdir()
@@ -336,22 +346,16 @@ class AdapterLifecycleTest(unittest.TestCase):
             )
             with patch("sunshinecloud.adapters.automatic1111.STATE_DIR", state_dir), \
                     patch("sunshinecloud.adapters.automatic1111.require_administrator"), \
-                    patch("sunshinecloud.adapters.automatic1111.caddy.CREDENTIAL_DIR", credentials), \
                     patch(
                         "sunshinecloud.adapters.automatic1111.supervisor.remove_config"
                     ) as supervisor_remove, \
-                    patch(
-                        "sunshinecloud.adapters.automatic1111.caddy.remove_config"
-                    ) as caddy_remove, \
                     patch.object(adapter, "status", return_value="STOPPED"):
                 adapter.uninstall()
 
             supervisor_remove.assert_called_once_with(manifest)
-            caddy_remove.assert_called_once_with(manifest)
             self.assertFalse(app.exists())
             self.assertFalse(environment.exists())
             self.assertFalse((state_dir / "automatic1111.json").exists())
-            self.assertFalse(credential.exists())
             self.assertEqual(
                 (data / "models" / "user-model.bin").read_text(), "preserve"
             )
@@ -366,26 +370,15 @@ class AdapterLifecycleTest(unittest.TestCase):
             environment = Path(manifest.environment_path)
             app.mkdir(parents=True)
             environment.mkdir(parents=True)
-            credentials = root / "credentials"
-            credentials.mkdir()
-            credential = credentials / "automatic1111.credentials"
-            credential.write_text("preserve until authorized", encoding="utf-8")
             adapter = Automatic1111Adapter(manifest)
             with patch(
                 "sunshinecloud.adapters.automatic1111.require_administrator",
                 side_effect=SunshineCloudError("administrator privileges are required"),
-            ), patch(
-                "sunshinecloud.adapters.automatic1111.caddy.CREDENTIAL_DIR",
-                credentials,
             ):
                 with self.assertRaisesRegex(SunshineCloudError, "administrator privileges"):
                     adapter.uninstall()
             self.assertTrue(app.is_dir())
             self.assertTrue(environment.is_dir())
-            self.assertEqual(
-                credential.read_text(encoding="utf-8"),
-                "preserve until authorized",
-            )
 
     def test_manifest_launch_repository_must_match_installed_dependency_pin(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -435,7 +428,6 @@ class AdapterLifecycleTest(unittest.TestCase):
                     patch("sunshinecloud.adapters.automatic1111._tracked_repository_paths", return_value=frozenset()), \
                     patch("sunshinecloud.adapters.automatic1111.prepare_user_data"), \
                     patch("sunshinecloud.adapters.automatic1111.supervisor.config_snapshot", return_value={}), \
-                    patch("sunshinecloud.adapters.automatic1111.caddy.config_snapshot", return_value={}), \
                     patch("sunshinecloud.adapters.automatic1111.supervisor.control", return_value="STOPPED"), \
                     patch("sunshinecloud.adapters.automatic1111.os.chown"), \
                     patch("sunshinecloud.adapters.automatic1111.create_environment", failing_environment):
@@ -511,68 +503,39 @@ class AdapterLifecycleTest(unittest.TestCase):
             lambda *_args, **_kwargs: self._environment(events),
         ))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.config_snapshot", return_value={}))
-        stack.enter_context(patch("sunshinecloud.adapters.automatic1111.caddy.config_snapshot", return_value={}))
         stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.control", return_value="STOPPED"))
         stack.enter_context(patch.object(adapter, "start"))
         stack.enter_context(patch.object(adapter, "stop"))
 
-    def test_supervisor_update_then_caddy_failure_restores_both_and_allows_source_env_rollback(self):
+    def test_supervisor_activation_failure_restores_service_and_application_files(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             events = []
             adapter = Automatic1111Adapter(self._manifest(root))
             with ExitStack() as stack:
                 self._install_patches(stack, adapter, root, events)
-                supervisor_path = (
-                    supervisor.CONFIG_DIR
-                    / f"{adapter.manifest.supervisor_program}.conf"
-                )
-                caddy_path = (
-                    caddy.CONFIG_DIR
-                    / f"sunshinecloud-{adapter.manifest.id}.caddy"
-                )
+                supervisor_path = supervisor.CONFIG_DIR / f"{adapter.manifest.supervisor_program}.conf"
                 stack.enter_context(patch(
                     "sunshinecloud.adapters.automatic1111.supervisor.config_snapshot",
                     return_value={supervisor_path: None},
                 ))
                 stack.enter_context(patch(
-                    "sunshinecloud.adapters.automatic1111.caddy.config_snapshot",
-                    return_value={
-                        caddy.CADDYFILE: (b"old Caddyfile", 0o644),
-                        caddy_path: None,
-                        caddy.CREDENTIAL_DIR
-                        / f"{adapter.manifest.id}.credentials": None,
-                    },
-                ))
-                stack.enter_context(patch(
                     "sunshinecloud.adapters.automatic1111.supervisor.generate_config",
-                    side_effect=lambda _manifest: events.append("supervisor-updated"),
+                    side_effect=SunshineCloudError("injected Supervisor activation failure"),
                 ))
-                stack.enter_context(patch(
-                    "sunshinecloud.adapters.automatic1111.caddy.generate_config",
-                    side_effect=SunshineCloudError("injected Caddy activation failure"),
-                ))
-                supervisor_restore = stack.enter_context(patch(
+                restore = stack.enter_context(patch(
                     "sunshinecloud.adapters.automatic1111.supervisor.restore_config",
                     side_effect=lambda *_args: events.append("supervisor-restored"),
                 ))
-                caddy_restore = stack.enter_context(patch(
-                    "sunshinecloud.adapters.automatic1111.caddy.restore_config",
-                    side_effect=lambda *_args: events.append("caddy-restored"),
-                ))
-                stack.enter_context(patch.object(adapter, "wait_for_healthcheck", return_value=True))
-                with self.assertRaisesRegex(SunshineCloudError, "injected Caddy"):
+                with self.assertRaisesRegex(SunshineCloudError, "Supervisor activation failure"):
                     adapter.install("cpu")
-            supervisor_restore.assert_called_once()
-            caddy_restore.assert_called_once()
-            self.assertIsNone(supervisor_restore.call_args.args[1][supervisor_path])
-            self.assertIsNone(caddy_restore.call_args.args[1][caddy_path])
+            restore.assert_called_once()
+            self.assertIsNone(restore.call_args.args[1][supervisor_path])
             self.assertIn("supervisor-restored", events)
-            self.assertIn("caddy-restored", events)
             self.assertIn("environment-rollback", events)
             self.assertIn("source-rollback", events)
 
-    def test_caddy_activation_then_failed_health_check_rolls_back_all_components(self):
+    def test_failed_health_check_rolls_back_application_and_supervisor(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             events = []
@@ -580,37 +543,34 @@ class AdapterLifecycleTest(unittest.TestCase):
             with ExitStack() as stack:
                 self._install_patches(stack, adapter, root, events)
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
-                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.caddy.generate_config"))
-                supervisor_restore = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.restore_config"))
-                caddy_restore = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.caddy.restore_config"))
+                restore = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.restore_config"))
                 stack.enter_context(patch.object(adapter, "wait_for_healthcheck", return_value=False))
                 with self.assertRaisesRegex(SunshineCloudError, "health check failed"):
                     adapter.install("cpu")
-            supervisor_restore.assert_called_once()
-            caddy_restore.assert_called_once()
+            restore.assert_called_once()
             self.assertIn("environment-rollback", events)
             self.assertIn("source-rollback", events)
 
-    def test_service_rollback_error_names_the_component_and_reason(self):
+    def test_supervisor_rollback_error_names_component_and_reason(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             adapter = Automatic1111Adapter(self._manifest(root))
             with ExitStack() as stack:
                 self._install_patches(stack, adapter, root, [])
-                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
+                supervisor_path = supervisor.CONFIG_DIR / f"{adapter.manifest.supervisor_program}.conf"
                 stack.enter_context(patch(
-                    "sunshinecloud.adapters.automatic1111.caddy.generate_config",
-                    side_effect=SunshineCloudError("new proxy rejected"),
+                    "sunshinecloud.adapters.automatic1111.supervisor.config_snapshot",
+                    return_value={supervisor_path: None},
                 ))
-                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.restore_config"))
                 stack.enter_context(patch(
-                    "sunshinecloud.adapters.automatic1111.caddy.restore_config",
-                    side_effect=SunshineCloudError("old proxy also rejected"),
+                    "sunshinecloud.adapters.automatic1111.supervisor.generate_config",
+                    side_effect=SunshineCloudError("new Supervisor config rejected"),
                 ))
-                stack.enter_context(patch.object(adapter, "wait_for_healthcheck", return_value=True))
-                with self.assertRaisesRegex(
-                    SunshineCloudError, "Caddy: old proxy also rejected"
-                ):
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.supervisor.restore_config",
+                    side_effect=SunshineCloudError("old Supervisor config also rejected"),
+                ))
+                with self.assertRaisesRegex(SunshineCloudError, "Supervisor: old Supervisor config also rejected"):
                     adapter.install("cpu")
 
     def test_install_running_application_is_idempotent_without_source_replacement(self):
@@ -690,8 +650,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                 json.dumps({"application": "automatic1111"}), encoding="utf-8"
             )
             with patch("sunshinecloud.adapters.automatic1111.STATE_DIR", state_dir), \
-                    patch("sunshinecloud.adapters.automatic1111.supervisor.CONFIG_DIR", root / "supervisor"), \
-                    patch("sunshinecloud.adapters.automatic1111.caddy.CONFIG_DIR", root / "caddy"):
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.CONFIG_DIR", root / "supervisor"):
                 report = adapter.installation_report()
             self.assertEqual(report["state"], "incomplete")
             self.assertTrue(any("environment or interpreter is missing" in issue for issue in report["issues"]))
@@ -815,9 +774,6 @@ class AdapterLifecycleTest(unittest.TestCase):
                 ))
                 stack.enter_context(patch(
                     "sunshinecloud.adapters.automatic1111.supervisor.generate_config"
-                ))
-                stack.enter_context(patch(
-                    "sunshinecloud.adapters.automatic1111.caddy.generate_config"
                 ))
                 stack.enter_context(patch.object(
                     adapter, "wait_for_healthcheck", return_value=True

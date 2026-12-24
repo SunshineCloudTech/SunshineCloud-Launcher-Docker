@@ -32,7 +32,7 @@ from ..runtime import (
     record_install,
     run,
 )
-from ..services import caddy, supervisor
+from ..services import supervisor
 from ..services.config_transaction import FileSnapshot
 from .base import ApplicationAdapter
 
@@ -149,11 +149,19 @@ def _configure_git_safe_directory(manifest: Manifest) -> None:
     if not runuser:
         raise SunshineCloudError("runuser is required to configure the service user's Git settings")
 
+    # Use only the service account's dedicated config file. The invoking
+    # administrator may inherit Git/XDG configuration from CI (for example,
+    # checkout's safe.directory entry or includeIf directives that reference
+    # an inaccessible workspace). Those settings must not affect this check.
     command = [
         runuser, "--user", manifest.user, "--", "env",
-        f"HOME={home}", "git", "config", "--global",
+        f"HOME={home}", "git", "config", "--file", str(config), "--no-includes",
     ]
-    result = run([*command, "--get-all", "safe.directory"], check=False)
+    result = run(
+        [*command, "--get-all", "safe.directory"],
+        cwd=home,
+        check=False,
+    )
     if result.returncode not in (0, 1):
         raise SunshineCloudError(
             f"could not read {manifest.user}'s Git global safe.directory settings: "
@@ -163,7 +171,10 @@ def _configure_git_safe_directory(manifest: Manifest) -> None:
         line.strip() for line in result.stdout.splitlines() if line.strip()
     }
     if str(application) not in trusted_paths:
-        run([*command, "--add", "safe.directory", str(application)])
+        run(
+            [*command, "--add", "safe.directory", str(application)],
+            cwd=home,
+        )
 
     metadata = config.stat()
     if metadata.st_uid != account.pw_uid:
@@ -439,7 +450,6 @@ class Automatic1111Adapter(ApplicationAdapter):
         environment = Path(self.manifest.environment_path)
         data = Path(self.manifest.data_path)
         supervisor_config = supervisor.CONFIG_DIR / f"{self.manifest.supervisor_program}.conf"
-        caddy_config = caddy.CONFIG_DIR / f"sunshinecloud-{self.manifest.id}.caddy"
 
         if record_path.is_symlink():
             return {
@@ -448,7 +458,7 @@ class Automatic1111Adapter(ApplicationAdapter):
             }
         if not record_path.exists():
             managed_paths = (
-                app, environment, supervisor_config, caddy_config,
+                app, environment, supervisor_config,
             )
             leftovers = [str(path) for path in managed_paths if path.exists()]
             if leftovers:
@@ -535,8 +545,6 @@ class Automatic1111Adapter(ApplicationAdapter):
             issues.append(f"persistent user data directory is missing or unsafe: {data}")
         if not supervisor_config.is_file() or supervisor_config.is_symlink():
             issues.append(f"Supervisor configuration is missing or unsafe: {supervisor_config}")
-        if not caddy_config.is_file() or caddy_config.is_symlink():
-            issues.append(f"Caddy configuration is missing or unsafe: {caddy_config}")
         if issues:
             return {"state": "incomplete", "issues": issues}
 
@@ -590,14 +598,10 @@ class Automatic1111Adapter(ApplicationAdapter):
         ensure_core_tools()
         if not Path("/usr/bin/supervisorctl").is_file():
             raise SunshineCloudError("Supervisor is required to install AUTOMATIC1111")
-        if not shutil.which("caddy"):
-            raise SunshineCloudError("Caddy is required to install AUTOMATIC1111")
         if not supervisor.MAIN_CONFIG.is_file():
             raise SunshineCloudError(
                 f"Supervisor main configuration is missing: {supervisor.MAIN_CONFIG}"
             )
-        if not caddy.CADDYFILE.is_file():
-            raise SunshineCloudError(f"Caddy main configuration is missing: {caddy.CADDYFILE}")
         if os.geteuid() != 0:
             require_administrator()
 
@@ -641,7 +645,6 @@ class Automatic1111Adapter(ApplicationAdapter):
                 )
 
             supervisor_snapshot = supervisor.config_snapshot(self.manifest)
-            caddy_snapshot = caddy.config_snapshot(self.manifest)
             was_running = False
             previous_service_state = (
                 existing.get("service_state", "stopped")
@@ -685,9 +688,6 @@ class Automatic1111Adapter(ApplicationAdapter):
                     ("Supervisor", lambda: supervisor.restore_config(
                         self.manifest, supervisor_snapshot
                     )),
-                    ("Caddy", lambda: caddy.restore_config(
-                        self.manifest, caddy_snapshot
-                    )),
                 ):
                     try:
                         restore()
@@ -729,7 +729,6 @@ class Automatic1111Adapter(ApplicationAdapter):
                         service_changes_started = True
                         try:
                             supervisor.generate_config(self.manifest)
-                            caddy.generate_config(self.manifest)
                             record_install(state_path, {
                                 "application": self.manifest.id,
                                 "name": self.manifest.name,
@@ -772,6 +771,11 @@ class Automatic1111Adapter(ApplicationAdapter):
                                         previous_service_state if force else "installed"
                                     )
                             else:
+                                # Loading a new autostart=true Supervisor program can
+                                # spawn it immediately. Without a checkpoint, explicitly
+                                # stop and verify the process instead of assuming that
+                                # skipping self.start() leaves it stopped.
+                                self._ensure_service_stopped()
                                 self._set_service_state("installed")
                                 print(
                                     "AUTOMATIC1111 is installed, but no checkpoint was found; "
@@ -881,7 +885,6 @@ class Automatic1111Adapter(ApplicationAdapter):
                 failures.append("first-install rollback left an application environment")
             for path in (
                 supervisor.CONFIG_DIR / f"{self.manifest.supervisor_program}.conf",
-                caddy.CONFIG_DIR / f"sunshinecloud-{self.manifest.id}.caddy",
             ):
                 if path.exists():
                     failures.append(f"first-install rollback left service configuration: {path}")
@@ -909,6 +912,29 @@ class Automatic1111Adapter(ApplicationAdapter):
         except Exception as exc:
             failures.append(f"could not verify restored installation: {exc}")
         return failures
+
+    def _ensure_service_stopped(self) -> None:
+        """Stop any process spawned by Supervisor autostart and verify STOPPED."""
+        program = self.manifest.supervisor_program
+
+        def current_state(output: str) -> str | None:
+            for line in output.splitlines():
+                fields = line.split()
+                if len(fields) >= 2 and fields[0].split(":", 1)[0] == program:
+                    return fields[1]
+            return None
+
+        status = supervisor.control(program, "status", self.manifest.id)
+        if current_state(status) != "STOPPED":
+            supervisor.control(program, "stop", self.manifest.id)
+            status = supervisor.control(program, "status", self.manifest.id)
+
+        state = current_state(status)
+        if state != "STOPPED":
+            raise SunshineCloudError(
+                f"{self.manifest.id} could not be left stopped without a checkpoint; "
+                f"Supervisor reported {status or '(empty status)'}"
+            )
 
     def start(self) -> None:
         if not self._installed():
@@ -992,7 +1018,7 @@ class Automatic1111Adapter(ApplicationAdapter):
 
     def healthcheck(self) -> bool:
         url = (
-            f"http://{self.manifest.host}:{self.manifest.port}"
+            f"http://127.0.0.1:{self.manifest.port}"
             f"{self.manifest.healthcheck_path}"
         )
         try:
@@ -1040,7 +1066,6 @@ class Automatic1111Adapter(ApplicationAdapter):
                     self.manifest.supervisor_program, "stop", self.manifest.id
                 )
         supervisor.remove_config(self.manifest)
-        caddy.remove_config(self.manifest)
         app_path = Path(self.manifest.application_path)
         environment = Path(self.manifest.environment_path)
         if app_path.is_symlink():
@@ -1050,8 +1075,6 @@ class Automatic1111Adapter(ApplicationAdapter):
         if environment.exists():
             shutil.rmtree(environment)
         self._state_path().unlink(missing_ok=True)
-        credential = caddy.CREDENTIAL_DIR / f"{self.manifest.id}.credentials"
-        credential.unlink(missing_ok=True)
         data_path = Path(self.manifest.data_path)
         if purge_data and data_path.exists():
             if data_path.is_symlink():

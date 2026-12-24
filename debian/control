@@ -20,10 +20,11 @@ Depends:
  git,
  adduser,
  ca-certificates,
+ curl,
+ wget,
+ python3,
  sudo,
- supervisor,
- caddy | sunshinecloud-caddy
+ supervisor
 Description: SunshineCloud Debian AI application lifecycle framework
  Provides the SunshineCloud framework core, application manifests,
- lifecycle CLI, micromamba/uv runtime management, Supervisor integration,
- and Caddy HTTPS proxy integration.
+ lifecycle CLI, micromamba/uv runtime management, and Supervisor integration.

@@ -20,8 +20,6 @@ class DebianMaintainerScriptTest(unittest.TestCase):
                 'printf "supervisorctl %s\\n" "$*" >> "$TEST_LOG"\n'
                 'if [ "$1" = status ]; then echo "sunshinecloud-automatic1111 RUNNING pid 123"; fi\n'
             ),
-            "caddy": 'printf "caddy %s\\n" "$*" >> "$TEST_LOG"\n',
-            "systemctl": 'printf "systemctl %s\\n" "$*" >> "$TEST_LOG"\n',
         }
         for name, body in scripts.items():
             executable = bindir / name

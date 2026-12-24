@@ -47,7 +47,6 @@ class Manifest:
     supervisor_program: str
     host: str
     port: int
-    proxy_path: str
     user: str
     launch_command: tuple[str, ...]
     launch_environment: tuple[tuple[str, str], ...]
@@ -60,7 +59,7 @@ class Manifest:
         if not isinstance(value, dict):
             raise ValueError("manifest must be a JSON object")
         for key in ("id", "name", "version", "source", "paths", "runtime",
-                    "service", "proxy", "launch", "healthcheck"):
+                    "service", "launch", "healthcheck"):
             if key not in value:
                 raise ValueError(f"manifest missing required field: {key}")
 
@@ -152,16 +151,12 @@ class Manifest:
         if not isinstance(user, str) or user == "root" or not re.fullmatch(r"[a-z_][a-z0-9_-]*[$]?", user):
             raise ValueError("service.user must be a non-root system user")
         host = service.get("host")
-        if host != "127.0.0.1":
-            raise ValueError("application services must bind to 127.0.0.1")
+        if host not in {"127.0.0.1", "0.0.0.0"}:
+            raise ValueError("service.host must be 127.0.0.1 or 0.0.0.0")
         port = service.get("port")
         if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
             raise ValueError("service.port must be an integer in 1..65535")
 
-        proxy = _mapping(value["proxy"], "proxy")
-        proxy_path = proxy.get("path_prefix")
-        if not isinstance(proxy_path, str) or not proxy_path.startswith("/"):
-            raise ValueError("proxy.path_prefix must be an absolute URL path")
 
         launch = _mapping(value["launch"], "launch")
         launch_command = launch.get("command")
@@ -213,7 +208,6 @@ class Manifest:
             supervisor_program=program,
             host=host,
             port=port,
-            proxy_path=proxy_path,
             user=user,
             launch_command=tuple(launch_command),
             launch_environment=tuple(launch_environment.items()),

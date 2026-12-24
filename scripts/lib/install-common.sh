@@ -124,21 +124,6 @@ HELP
   sudo apt-get -o Acquire::http::Timeout=30 \
     -o Acquire::https::Timeout=30 -o Acquire::Retries=2 update
 
-  echo "==> Ensuring the Caddy package dependency is available"
-  if dpkg-query -s caddy 2>/dev/null | grep -q '^Status: install ok installed$' || dpkg-query -s sunshinecloud-caddy 2>/dev/null | grep -q '^Status: install ok installed$'; then
-    echo "An existing Caddy provider is installed; leaving it unchanged."
-  else
-    if ! apt-cache policy caddy | grep -q 'Candidate: [0-9]'; then
-      echo "Caddy is not available from the configured APT sources; adding the official Caddy stable repository."
-      sudo apt-get install -y --no-install-recommends apt-transport-https ca-certificates curl debian-archive-keyring debian-keyring gpg
-      sudo install -d -m 0755 /usr/share/keyrings
-      curl --connect-timeout 10 --max-time 60 --fail --location --silent --show-error https://dl.cloudsmith.io/public/caddy/stable/gpg.key | sudo gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-      sudo chmod 0644 /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-      curl --connect-timeout 10 --max-time 60 --fail --location --silent --show-error https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt | sudo tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
-      sudo apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 update
-    fi
-    sudo apt-get install -y --no-install-recommends caddy
-  fi
   echo "==> Installing Debian package build dependencies"
   sudo apt-get -o Acquire::http::Timeout=30 \
     -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \

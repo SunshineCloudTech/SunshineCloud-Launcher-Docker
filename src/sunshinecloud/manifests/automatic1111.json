@@ -79,13 +79,9 @@
   },
   "service": {
     "supervisor_program": "sunshinecloud-automatic1111",
-    "host": "127.0.0.1",
+    "host": "0.0.0.0",
     "port": 7860,
     "user": "sdwebui"
-  },
-  "proxy": {
-    "enabled": true,
-    "path_prefix": "/"
   },
   "launch": {
     "command": [
@@ -96,6 +92,7 @@
       "--skip-torch-cuda-test",
       "--skip-version-check",
       "--no-download-sd-model",
+      "--listen",
       "--port",
       "7860",
       "--data-dir",

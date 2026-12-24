@@ -144,7 +144,6 @@ def doctor() -> int:
     print(f"micromamba: {'present' if Path('/opt/sunshinecloud/bin/micromamba').is_file() else 'missing'}")
     print(f"uv: {'present' if Path('/opt/sunshinecloud/bin/uv').is_file() else 'missing'}")
     print(f"supervisorctl: {'present' if shutil.which('supervisorctl') else 'missing'}")
-    print(f"caddy: {'present' if shutil.which('caddy') else 'missing'}")
     gpu = nvidia_status()
     print(f"NVIDIA nvidia-smi: {'present' if gpu['nvidia_smi'] else 'not exposed'}")
     print(f"NVIDIA GPUs visible to host: {len(gpu['gpus'])}")
@@ -152,10 +151,13 @@ def doctor() -> int:
         print(f"  {gpu_name}")
     if gpu.get("error"):
         print(f"NVIDIA host visibility error: {gpu['error']}")
+    failed = False
     for manifest in list_manifests():
         adapter = adapter_for(manifest.id)
         report = adapter.installation_report()
         print(f"{manifest.id}: {report['state']}")
+        if report["state"] in ("incomplete", "unhealthy"):
+            failed = True
         for issue in report["issues"]:
             print(f"  {issue}")
         try:
@@ -176,7 +178,7 @@ def doctor() -> int:
                 )
             else:
                 print(f"  CUDA runtime: unavailable ({runtime.get('error', 'unknown error')})")
-    return 0
+    return 1 if failed else 0
 
 
 def main() -> int:
