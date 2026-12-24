@@ -58,7 +58,7 @@ class SupervisorTest(unittest.TestCase):
         with ExitStack() as stack:
             stack.enter_context(patch(
                 "sunshinecloud.services.supervisor.Path.read_text",
-                return_value="openrc-init\\n",
+                return_value="openrc-init\n",
             ))
             stack.enter_context(patch(
                 "sunshinecloud.services.supervisor.Path.resolve",
@@ -76,7 +76,7 @@ class SupervisorTest(unittest.TestCase):
         with ExitStack() as stack:
             stack.enter_context(patch(
                 "sunshinecloud.services.supervisor.Path.read_text",
-                return_value="init\\n",
+                return_value="init\n",
             ))
             stack.enter_context(patch(
                 "sunshinecloud.services.supervisor.Path.resolve",
@@ -94,7 +94,7 @@ class SupervisorTest(unittest.TestCase):
         with ExitStack() as stack:
             stack.enter_context(patch(
                 "sunshinecloud.services.supervisor.Path.read_text",
-                return_value="bash\\n",
+                return_value="bash\n",
             ))
             stack.enter_context(patch(
                 "sunshinecloud.services.supervisor.Path.resolve",
@@ -128,7 +128,7 @@ class SupervisorTest(unittest.TestCase):
             ))
             stack.enter_context(patch(
                 "sunshinecloud.services.supervisor._run",
-                return_value=self._result(["supervisorctl", "pid"], stdout="7121\\n"),
+                return_value=self._result(["supervisorctl", "pid"], stdout="7121\n"),
             ))
             self.assertTrue(supervisor._start_supervisor_service())
         execute.assert_called_once_with(["/sbin/rc-service", "supervisor", "start"])
@@ -148,7 +148,7 @@ class SupervisorTest(unittest.TestCase):
             ))
             stack.enter_context(patch(
                 "sunshinecloud.services.supervisor._run",
-                return_value=self._result(["supervisorctl", "pid"], stdout="7121\\n"),
+                return_value=self._result(["supervisorctl", "pid"], stdout="7121\n"),
             ))
             self.assertTrue(supervisor._start_supervisor_service())
         execute.assert_called_once_with(["/usr/sbin/service", "supervisor", "start"])
