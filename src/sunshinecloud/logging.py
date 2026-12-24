@@ -38,8 +38,8 @@ def redact_command(command: list[str]) -> list[str]:
             hide_next = True
             continue
         value = re.sub(
-            r"(https?://)[^/@\\s]+:[^/@\\s]+@",
-            r"\\1<redacted>@",
+            r"(https?://)[^/@\s]+:[^/@\s]+@",
+            r"\1<redacted>@",
             str(value),
             flags=re.IGNORECASE,
         )
@@ -105,8 +105,8 @@ def read_operation_logs(application: str, lines: int = 200, *, list_only: bool =
         raise FileNotFoundError(f"operation log directory not found: {OPERATIONS_DIR}")
     paths = sorted(OPERATIONS_DIR.glob(f"{application}-*.log"), key=lambda item: item.stat().st_mtime, reverse=True)
     if list_only:
-        return "\\n".join(str(path) for path in paths) or "No operation logs found."
+        return "\n".join(str(path) for path in paths) or "No operation logs found."
     if not paths:
         raise FileNotFoundError(f"no operation logs found for {application} in {OPERATIONS_DIR}")
     content = paths[0].read_text(encoding="utf-8", errors="replace").splitlines()
-    return f"Latest operation log: {paths[0]}\\n" + "\\n".join(content[-lines:])
+    return f"Latest operation log: {paths[0]}\n" + "\n".join(content[-lines:])
