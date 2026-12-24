@@ -63,6 +63,20 @@ jobs:
           set -euo pipefail
           ./scripts/install-ubuntu.sh --backend "$BACKEND"
 
+      - name: Verify sdwebui can install Python extension dependencies
+        run: |
+          set -euo pipefail
+          python="/opt/sunshinecloud/runtimes/environments/automatic1111/bin/python"
+          wheelhouse="$(mktemp -d)"
+          trap 'rm -rf "$wheelhouse"' EXIT
+          "$python" -m pip download --only-binary=:all: --no-deps \
+            --dest "$wheelhouse" chardet==5.2.0
+          sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 \
+            "$python" -m pip install --no-index --find-links "$wheelhouse" \
+            --no-deps --disable-pip-version-check chardet==5.2.0
+          sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 \
+            "$python" -c 'import chardet; print("chardet install/import passed:", chardet.__version__)'
+
       - name: Verify deployed application source and service integration
         env:
           BACKEND: ${{ matrix.backend }}
