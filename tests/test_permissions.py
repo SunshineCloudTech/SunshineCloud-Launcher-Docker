@@ -48,6 +48,53 @@ class PermissionTest(unittest.TestCase):
 
     @patch("sunshinecloud.permissions.pwd.getpwnam")
     @patch("sunshinecloud.permissions.os.chown")
+    @patch("sunshinecloud.permissions.grp.getgrnam")
+    def test_secure_tree_can_be_owned_by_service_user_for_mutable_venv(
+        self, group_mock, chown_mock, user_mock
+    ):
+        group_mock.return_value.gr_gid = 2000
+        user_mock.return_value.pw_uid = 1234
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "environment"
+            (root / "lib" / "python3.10" / "site-packages").mkdir(parents=True)
+            package = root / "lib" / "python3.10" / "site-packages" / "module.so"
+            package.write_text("binary", encoding="utf-8")
+            secure_tree(root, owner_name="sdwebui")
+            self.assertEqual(root.stat().st_mode & 0o777, 0o750)
+            self.assertEqual(package.stat().st_mode & 0o777, 0o640)
+            self.assertIn(unittest.mock.call(root, 1234, 2000), chown_mock.call_args_list)
+            self.assertIn(unittest.mock.call(package, 1234, 2000), chown_mock.call_args_list)
+
+    @patch("sunshinecloud.permissions.pwd.getpwnam")
+    def test_verify_accepts_service_owned_environment_but_root_owned_source(
+        self, user_mock
+    ):
+        user_mock.return_value.pw_uid = 1234
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "app"
+            environment = root / "environment"
+            data = root / "data"
+            app.mkdir()
+            environment.mkdir()
+            data.mkdir()
+            original_stat = Path.stat
+
+            def stat(path, *args, **kwargs):
+                result = original_stat(path, *args, **kwargs)
+                if path == environment or environment in path.parents:
+                    return SimpleNamespace(st_uid=1234, st_mode=result.st_mode)
+                if path == app or app in path.parents:
+                    return SimpleNamespace(st_uid=0, st_mode=result.st_mode)
+                return result
+
+            with patch.object(Path, "stat", autospec=True, side_effect=stat):
+                verify_application_permissions(
+                    app, environment, data, environment_user="sdwebui"
+                )
+
+    @patch("sunshinecloud.permissions.pwd.getpwnam")
+    @patch("sunshinecloud.permissions.os.chown")
     def test_prepare_user_data_moves_existing_files_and_is_idempotent(
         self, _chown_mock, user_mock
     ):
