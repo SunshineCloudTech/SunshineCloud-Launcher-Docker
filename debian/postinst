@@ -19,6 +19,7 @@ case "$1" in
     install -d -m 0750 -o root -g micromamba /var/lib/sunshinecloud/apps
     install -d -m 0750 -o sdwebui -g sdwebui /var/lib/sunshinecloud/automatic1111
     install -d -m 0750 -o root -g micromamba /var/log/sunshinecloud
+    install -d -m 0750 -o root -g micromamba /var/log/sunshinecloud/operations
     if [ -f /etc/sudoers.d/sunshinecloud ]; then
       chmod 0440 /etc/sudoers.d/sunshinecloud
       visudo -cf /etc/sudoers.d/sunshinecloud
