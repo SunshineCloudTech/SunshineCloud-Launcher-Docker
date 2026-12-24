@@ -51,6 +51,9 @@ jobs:
           free -h
           uname -a
 
+      - name: Prepare a Caddy-free integration runner
+        run: sudo apt-get remove -y caddy || true
+
       - name: Install SunshineCloud core and AUTOMATIC1111
         env:
           BACKEND: ${{ matrix.backend }}
