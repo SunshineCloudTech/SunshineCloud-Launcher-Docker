@@ -229,6 +229,14 @@ class AdapterLifecycleTest(unittest.TestCase):
                 start = stack.enter_context(patch.object(adapter, "start"))
                 set_state = stack.enter_context(patch.object(adapter, "_set_service_state"))
                 healthcheck = stack.enter_context(patch.object(adapter, "wait_for_healthcheck"))
+                supervisor_control = stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.supervisor.control",
+                    side_effect=(
+                        f"{adapter.manifest.supervisor_program} STARTING",
+                        "stopped",
+                        f"{adapter.manifest.supervisor_program} STOPPED",
+                    ),
+                ))
                 stack.enter_context(patch(
                     "sunshinecloud.adapters.automatic1111.supervisor.generate_config"
                 ))
@@ -239,6 +247,10 @@ class AdapterLifecycleTest(unittest.TestCase):
             start.assert_not_called()
             healthcheck.assert_not_called()
             set_state.assert_called_once_with("installed")
+            self.assertEqual(
+                [call.args[1] for call in supervisor_control.call_args_list],
+                ["status", "stop", "status"],
+            )
 
     def test_status_reports_missing_checkpoint_without_marking_install_incomplete(self):
         with tempfile.TemporaryDirectory() as directory:
