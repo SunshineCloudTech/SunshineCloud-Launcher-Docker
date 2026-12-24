@@ -46,6 +46,30 @@ class PermissionTest(unittest.TestCase):
             self.assertEqual(executable.stat().st_mode & 0o777, 0o750)
             self.assertFalse(executable.stat().st_mode & 0o022)
 
+    @patch("sunshinecloud.permissions.os.chown")
+    @patch("sunshinecloud.permissions.grp.getgrnam")
+    def test_secure_tree_can_enable_group_write_for_runtime_environment(
+        self, group_mock, _chown_mock
+    ):
+        group_mock.return_value.gr_gid = 2001
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "environment"
+            root.mkdir(mode=0o700)
+            package = root / "site-packages"
+            package.mkdir()
+            extension = package / "module.so"
+            extension.write_text("binary", encoding="utf-8")
+            executable = root / "bin"
+            executable.mkdir()
+            python = executable / "python"
+            python.write_text("#!/bin/sh\\n", encoding="utf-8")
+            secure_tree(root, group_name="sdwebui", group_writable=True)
+            self.assertEqual(root.stat().st_mode & 0o7777, 0o2770)
+            self.assertEqual(package.stat().st_mode & 0o7777, 0o2770)
+            self.assertEqual(extension.stat().st_mode & 0o777, 0o660)
+            self.assertEqual(python.stat().st_mode & 0o777, 0o770)
+            self.assertFalse(root.stat().st_mode & 0o007)
+
     @patch("sunshinecloud.permissions.pwd.getpwnam")
     @patch("sunshinecloud.permissions.os.chown")
     def test_prepare_user_data_moves_existing_files_and_is_idempotent(
