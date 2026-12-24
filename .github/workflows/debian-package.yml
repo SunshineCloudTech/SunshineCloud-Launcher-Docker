@@ -52,10 +52,10 @@ jobs:
           mv ../sunshinecloud-core_*.deb .
           dpkg-deb --info sunshinecloud-core_*.deb
           package_depends="$(dpkg-deb -f sunshinecloud-core_*.deb Depends)"
-          grep -q "curl" <<<"$package_depends"
-          grep -q "wget" <<<"$package_depends"
-          grep -q "python3" <<<"$package_depends"
-          if grep -qi "caddy" <<<"$package_depends"; then exit 1; fi
+          printf '%s\n' "$package_depends" | grep -q "curl"
+          printf '%s\n' "$package_depends" | grep -q "wget"
+          printf '%s\n' "$package_depends" | grep -q "python3"
+          if printf '%s\n' "$package_depends" | grep -qi "caddy"; then exit 1; fi
           package_root="$(mktemp -d)"
           trap 'rm -rf "$package_root"' EXIT
           dpkg-deb --contents sunshinecloud-core_*.deb
