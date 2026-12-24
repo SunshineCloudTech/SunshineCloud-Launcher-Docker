@@ -11,7 +11,7 @@ sunshinecloud-logs automatic1111 --lines 500
 Common failures:
 
 - **Micromamba or uv missing:** run `sudo sunshinecloud-admin init-runtime` to restore and verify the tools from the installed package payload. This command does not download upstream binaries; reinstall the SunshineCloud package if its `/usr/lib/sunshinecloud/runtime-tools/` payload is missing.
-- **CUDA mode rejected:** do not install or modify the NVIDIA driver through SunshineCloud. Verify `nvidia-smi` and GPU visibility first, or use CPU mode.
+- **CUDA backend installed but GPU unavailable:** this is a runtime/deployment issue, not an installation failure. Check that the host has a compatible NVIDIA driver and that the container was started with NVIDIA Container Toolkit GPU/device and driver-library injection. Run `sunshinecloud-doctor` inside the deployed environment; it reports host-level `nvidia-smi` visibility separately from an actual PyTorch CUDA tensor smoke test. Do not install a Linux NVIDIA driver inside WSL2 or a container, and do not treat the `nvidia-smi` CUDA Version field as proof that the PyTorch CUDA runtime works.
 - **Supervisor configuration missing:** run `sudo sunshinecloud-admin restart automatic1111` after checking `/etc/supervisor/conf.d/sunshinecloud-automatic1111.conf`.
 - **HTTPS certificate warning:** install the Caddy Internal CA root certificate in the client trust store.
 - **No Stable Diffusion checkpoint:** the framework can be installed without a model, but AUTOMATIC1111 remains stopped until a trusted `.safetensors` or `.ckpt` file is placed in `/var/lib/sunshinecloud/automatic1111/models/Stable-diffusion/`. Then run `sudo sunshinecloud-start automatic1111`. Prefer `.safetensors`; only load pickle-based `.ckpt` files from trusted sources.

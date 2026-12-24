@@ -1,3 +1,12 @@
+sunshinecloud (0.1.1-1) unstable; urgency=medium
+
+  * Allow CUDA backend installation on hosts without an NVIDIA GPU or driver.
+  * Add runtime CUDA tensor diagnostics to sunshinecloud-doctor.
+  * Improve NVIDIA detection error handling and CPU-only CI coverage.
+  * Document online Ubuntu and Debian installation from the official repository.
+
+ -- SunshineCloud <maintainer@sunshinecloud.invalid>  Thu, 24 Dec 2026 00:00:00 +0000
+
 sunshinecloud (0.1.0-3) unstable; urgency=medium
 
   * Configure the sdwebui Git safe.directory entry during application installation.

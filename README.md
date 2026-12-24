@@ -11,30 +11,48 @@ SunshineCloud is a Debian AI application lifecycle framework. The first implemen
 - `/etc/supervisor/conf.d/sunshinecloud-<app>.conf`: Supervisor service.
 - `/etc/caddy/conf.d/sunshinecloud-<app>.caddy`: HTTPS proxy configuration.
 
-The NVIDIA driver is not installed or modified. CPU mode does not require NVIDIA. GPU mode requires a preinstalled driver and working `nvidia-smi`.
+The NVIDIA driver is not installed, updated, or modified. Selecting the CUDA backend installs and validates the CUDA-enabled PyTorch software stack without requiring a GPU on the installation host. GPU access is checked separately at runtime; a container must be started with compatible NVIDIA Container Toolkit/device and driver-library injection.
 
 ## Official installation scripts
 
-Run the matching installer from a complete source checkout located under a directory writable by the installing user, as a normal user with sudo access. The script builds the Debian package using the standard `debian/rules` hook, verifies the bundled micromamba/uv assets, and installs or upgrades the package in place.
+You can install directly from the GitHub repository; a pre-existing local checkout is not required. The commands below clone the official `main` branch into a directory owned by the current user, then run the matching installer. They intentionally do not pipe a remote script directly into `sudo bash`, and the installer itself must be run as a normal user with sudo access.
+
+Install Git if it is not already present, then clone the repository:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y git
+git clone --depth 1 --branch main https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker.git
+cd SunshineCloud-Launcher-Docker
+```
 
 Ubuntu 24.04/26.04 (amd64):
 
 ```bash
+# Install/upgrade the core package only:
 ./scripts/install-ubuntu.sh
+
 # Also install AUTOMATIC1111 with CPU backend:
 ./scripts/install-ubuntu.sh --with-automatic1111
-# Or use an already-installed NVIDIA driver:
+
+# Also install AUTOMATIC1111 with CUDA 12.8 backend:
 ./scripts/install-ubuntu.sh --backend cuda-12.8
 ```
 
 Debian 12/13 (amd64):
 
 ```bash
+# Install/upgrade the core package only:
 ./scripts/install-debian.sh
-./scripts/install-debian.sh --backend cpu
+
+# Also install AUTOMATIC1111 with CPU backend:
+./scripts/install-debian.sh --with-automatic1111
+
+# Also install AUTOMATIC1111 with CUDA 12.8 backend:
+./scripts/install-debian.sh --backend cuda-12.8
 ```
 
-The default is core-only; the application is installed only when `--with-automatic1111` or `--backend` is supplied. If no Caddy provider is installed, the installer uses an available APT candidate or configures the official Caddy stable repository when no candidate exists. An already-installed Caddy package is left unchanged. The installer does not purge the previous package, delete user data, download models, or install/modify NVIDIA drivers. It builds from the checked-out source tree and therefore requires network access for APT and the pinned build-time Runtime assets.
+If you already have a complete source checkout, run the matching `./scripts/install-*.sh` command from its root instead of cloning again. The installer builds the Debian package using the standard `debian/rules` hook, verifies the bundled micromamba/uv assets, and installs or upgrades the package in place. The default is core-only; the application is installed only when `--with-automatic1111` or `--backend` is supplied. If no Caddy provider is installed, the installer uses an available APT candidate or configures the official Caddy stable repository when no candidate exists. An already-installed Caddy package is left unchanged. The installer does not purge the previous package, delete user data, download models, or install/modify NVIDIA drivers. It builds from the checked-out source tree and therefore requires network access for APT and the pinned build-time Runtime assets.
 
 ## Core commands
 

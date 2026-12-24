@@ -1,6 +1,6 @@
 # Test coverage and verification status
 
-The test suite keeps the following categories separate:
+The test suite keeps the following categories separate. CUDA backend installation validation must pass on CPU-only CI runners: installation checks the selected CUDA Wheel metadata, never the presence of a physical GPU or an accessible CUDA device.
 
 ## Unit tests
 
@@ -24,4 +24,4 @@ GitHub Actions runs `make test` and builds the `.deb` in Debian 12 and Debian 13
 
 ## Real application and GPU tests
 
-Not performed by CI. The AUTOMATIC1111 commit expects Python 3.10 and upstream's default torch 2.1.2/torchvision 0.16.2 CUDA 12.1 setup. The manifest candidate torch 2.7.1/torchvision 0.22.1 CPU and CUDA 12.8 wheels were confirmed present in the official CPython 3.10 amd64 indexes, but have not been tested with this A1111 commit. No real NVIDIA GPU generation test has been run. These configurations remain unverified until startup and generation succeed on the target Debian hosts.
+Not performed by the ordinary CPU-only CI jobs. The CUDA software environment is installable and its Wheel metadata is checked without GPU passthrough. Runtime diagnostics use the installed environment to perform a real CUDA tensor operation and synchronization; these diagnostics are expected to report unavailable on CPU-only hosts. A separate GPU-enabled runner or target host is required to validate actual GPU execution. The AUTOMATIC1111 commit expects Python 3.10 and upstream's default torch 2.1.2/torchvision 0.16.2 CUDA 12.1 setup. The manifest candidate torch 2.7.1/torchvision 0.22.1 CPU and CUDA 12.8 wheels were confirmed present in the official CPython 3.10 amd64 indexes, but have not been tested with this A1111 commit. No real NVIDIA GPU generation test has been run. These configurations remain unverified until startup and generation succeed on the target Debian hosts.

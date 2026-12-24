@@ -11,7 +11,7 @@ from pathlib import Path
 from . import __version__
 from .adapters import ADAPTERS
 from .errors import NotInstalledError, SunshineCloudError, UnsupportedApplicationError
-from .hardware import nvidia_status
+from .hardware import cuda_runtime_status, nvidia_status
 from .logging import configure_logging
 from .manifest import list_manifests, load_manifest
 from .permissions import require_administrator, require_application_access
@@ -146,16 +146,36 @@ def doctor() -> int:
     print(f"supervisorctl: {'present' if shutil.which('supervisorctl') else 'missing'}")
     print(f"caddy: {'present' if shutil.which('caddy') else 'missing'}")
     gpu = nvidia_status()
-    print(f"NVIDIA nvidia-smi: {'present' if gpu['nvidia_smi'] else 'missing'}")
-    print(f"NVIDIA GPUs: {len(gpu['gpus'])}")
+    print(f"NVIDIA nvidia-smi: {'present' if gpu['nvidia_smi'] else 'not exposed'}")
+    print(f"NVIDIA GPUs visible to host: {len(gpu['gpus'])}")
     for gpu_name in gpu["gpus"]:
         print(f"  {gpu_name}")
+    if gpu.get("error"):
+        print(f"NVIDIA host visibility error: {gpu['error']}")
     for manifest in list_manifests():
         adapter = adapter_for(manifest.id)
         report = adapter.installation_report()
         print(f"{manifest.id}: {report['state']}")
         for issue in report["issues"]:
             print(f"  {issue}")
+        try:
+            record = adapter._installation_record()
+        except SunshineCloudError as exc:
+            record = None
+            print(f"  GPU runtime diagnostic: unavailable ({exc})")
+        if record and record.get("backend") == "cuda-12.8":
+            runtime = cuda_runtime_status(
+                Path(manifest.environment_path) / "bin" / "python"
+            )
+            if runtime.get("available"):
+                print(
+                    f"  CUDA runtime: available; {runtime.get('device_name')} "
+                    f"(compute capability {runtime.get('compute_capability')}); "
+                    f"PyTorch {runtime.get('torch_version')}, "
+                    f"CUDA {runtime.get('cuda_runtime')}"
+                )
+            else:
+                print(f"  CUDA runtime: unavailable ({runtime.get('error', 'unknown error')})")
     return 0
 
 
