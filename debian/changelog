@@ -1,3 +1,12 @@
+sunshinecloud (0.1.5-1) unstable; urgency=medium
+
+  * Restore AUTOMATIC1111 native environment preparation and extension installers.
+  * Keep the SunshineCloud-managed PyTorch and torchvision environment intact.
+  * Retain the verified Stable Diffusion repository URL and pinned commit.
+  * Remove launch flags that suppressed upstream environment and extension setup.
+
+ -- SunshineCloud <maintainer@sunshinecloud.invalid>  Thu, 24 Dec 2026 21:10:00 +0800
+
 sunshinecloud (0.1.4-1) unstable; urgency=medium
 
   * Fix AUTOMATIC1111 Python TLS trust using Debian system CA certificates.
