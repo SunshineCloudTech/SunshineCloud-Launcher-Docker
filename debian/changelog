@@ -1,4 +1,8 @@
-sunshinecloud (0.1.8-2) unstable; urgency=medium
+sunshinecloud (0.1.8-3) unstable; urgency=medium
+
+  * Treat missing AUTOMATIC1111 checkpoints as a successful installation.
+  * Add checksum-verified MeinaMix V11 model downloads using aria2.
+  * Add aria2 to Core dependencies and document model setup.
 
   * Make the AUTOMATIC1111 Python environment writable by the sdwebui service account.
   * Keep application source root-owned while preserving group-readable runtime files.
