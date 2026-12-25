@@ -392,9 +392,14 @@ def verify_application_permissions(
             ) from exc
         environment_owner = environment_user
 
-    for managed, expected_uid, owner_label in (
-        (Path(application), 0, "root"),
-        (Path(environment), environment_uid, environment_owner),
+    try:
+        environment_gid = grp.getgrnam("sdwebui").gr_gid
+    except KeyError as exc:
+        raise SunshineCloudError("required application group does not exist: sdwebui") from exc
+
+    for managed, expected_uid, expected_gid, owner_label, service_environment in (
+        (Path(application), 0, None, "root", False),
+        (Path(environment), environment_uid, environment_gid, environment_owner, True),
     ):
         if managed.is_symlink():
             raise SunshineCloudError(f"managed production path cannot be a symlink: {managed}")
@@ -405,7 +410,14 @@ def verify_application_permissions(
                 raise SunshineCloudError(
                     f"production directory is not root-owned: {current_path}" if owner_label == "root" else f"production directory is not owned by {owner_label}: {current_path}"
                 )
-            if current_stat.st_mode & 0o022:
+            if service_environment:
+                if current_stat.st_gid != expected_gid:
+                    raise SunshineCloudError(f"application directory is not owned by group sdwebui: {current_path}")
+                if current_stat.st_mode & 0o002:
+                    raise SunshineCloudError(f"production directory is world writable: {current_path}")
+                if (current_stat.st_mode & 0o2070) != 0o2070:
+                    raise SunshineCloudError(f"application directory lacks setgid group access: {current_path}")
+            elif current_stat.st_mode & 0o022:
                 raise SunshineCloudError(f"production directory is group/world writable: {current_path}")
             for name in directories + files:
                 entry = current_path / name
@@ -416,7 +428,15 @@ def verify_application_permissions(
                     raise SunshineCloudError(
                         f"production file is not root-owned: {entry}" if owner_label == "root" else f"production file is not owned by {owner_label}: {entry}"
                     )
-                if entry_stat.st_mode & 0o022:
+                if service_environment:
+                    if entry_stat.st_gid != expected_gid:
+                        raise SunshineCloudError(f"application file is not owned by group sdwebui: {entry}")
+                    if entry_stat.st_mode & 0o002:
+                        raise SunshineCloudError(f"production file is world writable: {entry}")
+                    required_group_mode = 0o060 | (0o010 if entry_stat.st_mode & 0o100 else 0)
+                    if (entry_stat.st_mode & required_group_mode) != required_group_mode:
+                        raise SunshineCloudError(f"application file lacks required sdwebui group permissions: {entry}")
+                elif entry_stat.st_mode & 0o022:
                     raise SunshineCloudError(f"production file is group/world writable: {entry}")
     if not Path(data).is_dir():
         raise SunshineCloudError(f"persistent data directory is missing: {data}")
