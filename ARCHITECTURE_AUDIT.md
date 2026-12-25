@@ -98,7 +98,7 @@ The model feature is not yet a model-management subsystem. The CLI exposes one a
 | Installed Python packages observed during acceptance | `dbus-python==1.3.2`, `psutil==5.9.8`, `PyGObject==3.48.2`, `setuptools==68.1.2`, `websockets==10.4`, `wheel==0.42.0` |
 | Test command | `make test` (`PYTHONPATH=src python3 -m unittest discover -s tests -v`) |
 | Base commit | `cf9c76c758040e6bcdce12a82312ba19387667d4` |
-| PR Head commit | `8166e9890433e6fc22ed28c590f2944908581f31` |
+| PR Head commit exercised by Actions #279 | `1026fd6ba604f2aaead2dca0e7853e5119f6fd47` |
 
 The OS/interpreter/package inventory above was collected during this acceptance session, not emitted by the earlier test invocation itself. No dependency installation or environment changes were made between the earlier invocation and this inventory.
 
