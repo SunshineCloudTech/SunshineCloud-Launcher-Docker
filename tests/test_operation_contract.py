@@ -71,8 +71,8 @@ class OperationOutcomeTests(unittest.TestCase):
             ["--token=<redacted>", "--password", "<redacted>"],
         )
         self.assertEqual(
-            sunshine_logging.redact_text("Authorization: Bearer abc.def https://u:p@example.test/x "access_token": "topsecret""),
-            "Authorization: Bearer <redacted> https://<redacted>@example.test/x "access_token": "<redacted>"",
+            sunshine_logging.redact_text('Authorization: Bearer abc.def https://u:p@example.test/x "access_token": "topsecret"'),
+            'Authorization: Bearer <redacted> https://<redacted>@example.test/x "access_token": "<redacted>"',
         )
 
 
