@@ -26,7 +26,7 @@ case "$1" in
     fi
 
     # On package upgrades, synchronize the installed service with the new manifest.
-    if [ -n "${2:-}" ] && [ -f /var/lib/sunshinecloud/apps/automatic1111.json ]; then
+    if [ -f /var/lib/sunshinecloud/apps/automatic1111.json ]; then
       if ! sunshinecloud-admin reconfigure automatic1111; then
         echo "SunshineCloud: failed to synchronize AUTOMATIC1111 service configuration" >&2
         exit 1
