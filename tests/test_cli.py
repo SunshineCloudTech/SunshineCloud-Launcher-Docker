@@ -180,6 +180,21 @@ class CliTest(unittest.TestCase):
         require_admin.assert_called_once()
 
 
+
+    def test_uninstall_is_recorded_as_an_administrative_operation(self):
+        adapter = SimpleNamespace(uninstall=lambda purge: self.assertFalse(purge))
+        log_context = nullcontext(Path("/tmp/uninstall.log"))
+        with patch("sunshinecloud.cli.configure_logging"), \
+                patch("sunshinecloud.cli.adapter_for", return_value=adapter), \
+                patch("sunshinecloud.cli.require_administrator") as require_admin, \
+                patch("sunshinecloud.cli.operation_log", return_value=log_context) as operation, \
+                redirect_stdout(io.StringIO()):
+            self.assertEqual(application_lifecycle(["uninstall", "automatic1111"]), 0)
+        require_admin.assert_called_once()
+        operation.assert_called_once_with(
+            "automatic1111", "uninstall", "cpu", ["uninstall", "automatic1111"]
+        )
+
     def test_admin_entry_accepts_reconfigure_subcommand(self):
         with patch("sunshinecloud.cli.application_lifecycle", return_value=0) as lifecycle, \
                 patch("sunshinecloud.cli.os.geteuid", return_value=0), \
