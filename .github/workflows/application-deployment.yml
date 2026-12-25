@@ -110,7 +110,9 @@ jobs:
             if [[ "$kind" == directory ]]; then
               test -d "$path"
             elif [[ "$kind" == executable ]]; then
-              test -x "$path"
+              # The venv is intentionally private to sdwebui (mode 2770).
+              # Validate executability as the service account, not the runner.
+              sudo -u sdwebui test -x "$path"
             else
               test -s "$path"
             fi
