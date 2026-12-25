@@ -223,6 +223,14 @@ PY
     -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \
     install -y "$deb_file"
 
+  local installed_package_version
+  installed_package_version="$(dpkg-query -W -f='${Version}' sunshinecloud-platform)"
+  if [[ "$installed_package_version" != "$package_version" ]]; then
+    echo "ERROR: installed Platform package version $installed_package_version does not match the package built from this checkout: $package_version" >&2
+    return 1
+  fi
+  echo "Verified installed Platform package version: $installed_package_version (built from $repo_root)"
+
   echo "==> Verifying installed Platform package and persistent Runtime tools"
   sudo dpkg -V sunshinecloud-platform
   sudo test -x /opt/sunshinecloud/bin/micromamba
