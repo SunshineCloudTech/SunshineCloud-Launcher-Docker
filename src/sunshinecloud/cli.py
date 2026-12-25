@@ -213,7 +213,9 @@ def application_lifecycle(argv: list[str]) -> int:
                 if confirm != args.application:
                     print("uninstall cancelled", file=sys.stderr)
                     return 2
-            adapter.uninstall(args.purge_data)
+            with operation_log(args.application, "uninstall", None, ["uninstall", args.application] + (["--purge-data"] if args.purge_data else [])) as log_path:
+                print(f"Uninstall log: {log_path}", file=sys.stderr)
+                adapter.uninstall(args.purge_data)
             print(f"{args.application}: uninstalled")
             return 0
         if args.command == "health":
