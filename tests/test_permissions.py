@@ -424,5 +424,29 @@ class PermissionTest(unittest.TestCase):
                 self.assertIn(expected, removexattr_mock.call_args_list)
 
 
+    @patch("sunshinecloud.permissions.pwd.getpwnam")
+    @patch("sunshinecloud.permissions.os.chown")
+    @patch("sunshinecloud.permissions.grp.getgrnam")
+    def test_secure_tree_uses_setgid_service_group_for_mutable_venv(
+        self, group_mock, chown_mock, user_mock
+    ):
+        group_mock.return_value.gr_gid = 120
+        user_mock.return_value.pw_uid = 1234
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "environment"
+            (root / "bin").mkdir(parents=True)
+            executable = root / "bin" / "python"
+            executable.write_text("#!/bin/sh\n", encoding="utf-8")
+            executable.chmod(0o755)
+            package = root / "module.py"
+            package.write_text("value = 1\n", encoding="utf-8")
+            secure_tree(root, group_name="sdwebui", owner_name="sdwebui")
+            self.assertEqual(root.stat().st_mode & 0o7777, 0o2770)
+            self.assertEqual((root / "bin").stat().st_mode & 0o7777, 0o2770)
+            self.assertEqual(executable.stat().st_mode & 0o777, 0o770)
+            self.assertEqual(package.stat().st_mode & 0o777, 0o660)
+            self.assertIn(call(root, 1234, 120), chown_mock.call_args_list)
+
+
 if __name__ == "__main__":
     unittest.main()
