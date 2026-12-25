@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Iterator
 
 from .errors import SunshineCloudError
+from .permissions import assert_no_symlink_components
 from .runtime import UV, run
 
 
@@ -121,7 +122,26 @@ def validate_python_environment(
         )
     freeze = run([UV, "pip", "freeze", "--python", str(python)])
     packages = tuple(line.strip() for line in freeze.stdout.splitlines() if line.strip())
-    return PythonEnvironment(path, python, interpreter.version, packages)
+    dependency_input = None
+    metadata_path = path / _METADATA
+    if metadata_path.exists() or metadata_path.is_symlink():
+        if metadata_path.is_symlink() or not metadata_path.is_file():
+            raise SunshineCloudError(f"Python runtime metadata is not a regular file: {metadata_path}")
+        try:
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise SunshineCloudError(f"Python runtime metadata is invalid: {metadata_path}") from exc
+        if (
+            not isinstance(metadata, dict)
+            or metadata.get("schema_version") != 1
+            or metadata.get("python_version") != interpreter.version
+            or not isinstance(metadata.get("packages"), list)
+        ):
+            raise SunshineCloudError(f"Python runtime metadata does not match environment: {metadata_path}")
+        dependency_input = metadata.get("dependency_input")
+        if dependency_input is not None and not isinstance(dependency_input, str):
+            raise SunshineCloudError(f"Python runtime dependency input is invalid: {metadata_path}")
+    return PythonEnvironment(path, python, interpreter.version, packages, dependency_input)
 
 
 def install_requirements(
@@ -145,7 +165,7 @@ def install_requirements(
         constraint_file = Path(constraints)
         if not constraint_file.is_file():
             raise SunshineCloudError(f"constraints file does not exist: {constraint_file}")
-        command.extend(["--constraints", str(constraint_file)])
+        command.extend(["--constraint", str(constraint_file)])
     command.extend(["--requirements", str(requirement_file)])
     run(command, cwd=Path(cwd) if cwd is not None else requirement_file.parent, timeout=timeout)
 
@@ -161,7 +181,8 @@ def create_python_environment(
     dependency_input: str | None = None,
 ) -> Iterator[PythonEnvironmentTransaction]:
     """Create a staged uv venv and atomically replace the target on success."""
-    target = Path(environment)
+    target = Path(environment).absolute()
+    assert_no_symlink_components(target.parent)
     if target.is_symlink() or (target.exists() and not target.is_dir()):
         raise SunshineCloudError(f"refusing to replace unsafe Python environment path: {target}")
     selected = inspect_python(python_interpreter)
