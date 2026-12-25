@@ -38,6 +38,20 @@ class OperationOutcomeTests(unittest.TestCase):
                 self.assertEqual(outcome["error_message"], "failure detail")
 
 
+
+    def test_log_setup_failure_is_not_recorded_as_running(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(sunshine_logging, "OPERATIONS_DIR", Path(directory)):
+                with patch("sunshinecloud.logging.grp.getgrnam", side_effect=KeyError):
+                    with patch("sunshinecloud.logging.logging.FileHandler", side_effect=OSError("handler failure")):
+                        with self.assertRaisesRegex(OSError, "handler failure"):
+                            with sunshine_logging.operation_log("comfyui", "install", None, ["install"]):
+                                pass
+                path = next(Path(directory).glob("*.json"))
+                outcome = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(outcome["state"], "failed")
+                self.assertEqual(outcome["error_type"], "OSError")
+
     def test_cancellation_writes_cancelled_outcome(self):
         with tempfile.TemporaryDirectory() as directory:
             with patch.object(sunshine_logging, "OPERATIONS_DIR", Path(directory)):
