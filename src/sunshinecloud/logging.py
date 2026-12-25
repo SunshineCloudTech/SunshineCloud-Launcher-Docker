@@ -107,13 +107,13 @@ def operation_log(application: str, operation: str, backend: str | None, argv: l
             state = OperationState.CANCELLED
             error_type = type(exc).__name__
             error_message = redact_text(str(exc)) or "operation interrupted"
-            logger.exception("operation cancelled")
+            logger.error("operation cancelled (%s): %s", error_type, error_message)
             raise
         except BaseException as exc:
             state = OperationState.FAILED
             error_type = type(exc).__name__
             error_message = redact_text(str(exc))
-            logger.exception("operation failed")
+            logger.error("operation failed (%s): %s", error_type, error_message)
             raise
         else:
             state = OperationState.SUCCEEDED
