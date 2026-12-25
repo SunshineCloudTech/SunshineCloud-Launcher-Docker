@@ -11,7 +11,7 @@ sunshinecloud_install() {
   local backend="cpu"
   while (($#)); do
     case "$1" in
-      --core-only)
+      --Platform-only)
         install_automatic1111=0
         ;;
       --with-automatic1111)
@@ -29,7 +29,7 @@ Usage:
   install-{ubuntu|debian}.sh [--core-only] [--with-automatic1111] [--backend cpu|cuda-12.6|cuda-12.8]
 
 Options:
-  --core-only             Install/upgrade the SunshineCloud core package only (default).
+  --core-only             Install/upgrade the SunshineCloud Platform package only (default).
   --with-automatic1111    Also install the AUTOMATIC1111 application using CPU backend.
   --backend BACKEND       Also install AUTOMATIC1111 with cpu, cuda-12.6, or cuda-12.8 backend.
   -h, --help              Show this help.
@@ -138,7 +138,7 @@ HELP
   build_marker="$(mktemp "$parent_dir/.sunshinecloud-build-start.XXXXXX")"
   trap 'rm -f -- "$build_marker"' RETURN
 
-  echo "==> Building sunshinecloud-core from the checked-out source"
+  echo "==> Building sunshinecloud-platform from the checked-out source"
   (
     cd "$repo_root" || exit 1
     dpkg-buildpackage -us -uc -b
@@ -146,7 +146,7 @@ HELP
 
   mapfile -t deb_files < <(
     find "$parent_dir" -maxdepth 1 -type f \
-      -name 'sunshinecloud-core_*_amd64.deb' -newer "$build_marker" -print | sort
+      -name 'sunshinecloud-platform_*_amd64.deb' -newer "$build_marker" -print | sort
   )
   if (("${#deb_files[@]}" != 1)); then
     printf 'ERROR: expected exactly one newly built amd64 package; found %s\n' "${#deb_files[@]}" >&2
@@ -159,7 +159,7 @@ HELP
   package_name="$(dpkg-deb -f "$deb_file" Package)"
   package_arch="$(dpkg-deb -f "$deb_file" Architecture)"
   package_version="$(dpkg-deb -f "$deb_file" Version)"
-  [[ "$package_name" == "sunshinecloud-core" ]] || {
+  [[ "$package_name" == "sunshinecloud-platform" ]] || {
     echo "ERROR: unexpected package name: $package_name" >&2
     return 1
   }
@@ -223,7 +223,7 @@ PY
     install -y "$deb_file"
 
   echo "==> Verifying installed core package and persistent Runtime tools"
-  sudo dpkg -V sunshinecloud-core
+  sudo dpkg -V sunshinecloud-platform
   sudo test -x /opt/sunshinecloud/bin/micromamba
   sudo test -x /opt/sunshinecloud/bin/uv
   sudo test -x /usr/lib/sunshinecloud/runtime-tools/micromamba
