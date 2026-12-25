@@ -101,7 +101,7 @@ def application_lifecycle(argv: list[str]) -> int:
                     print(f"{args.model}: already downloaded ({target})")
                     return 0
                 raise SunshineCloudError(f"model destination already exists with unexpected content: {target}")
-            run(["aria2c", "--continue=true", "--max-connection-per-server=8", "--split=8", "--min-split-size=1M", f"--checksum=sha-256={expected_sha256}", "--allow-overwrite=false", "--auto-file-renaming=false", "--dir", str(destination), "--out", filename, "https://civitai.com/api/download/models/119057"])
+            run(["aria2c", "--continue=true", "--max-connection-per-server=8", "--split=8", "--min-split-size=1M", f"--checksum=sha-256={expected_sha256}", "--allow-overwrite=false", "--auto-file-renaming=false", "--dir", str(destination), "--out", filename, "https://huggingface.co/digiplay/MeinaMix_v11/resolve/main/meinamix_meinaV11.safetensors"])
             os.chown(target, account.pw_uid, account.pw_gid)
             os.chmod(target, 0o644)
             print(f"{args.model}: downloaded to {target}")
