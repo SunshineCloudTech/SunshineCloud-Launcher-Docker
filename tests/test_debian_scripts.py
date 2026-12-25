@@ -96,7 +96,7 @@ class DebianMaintainerScriptTest(unittest.TestCase):
             self.assertFalse(any("comfyui" in call or "forge" in call for call in calls))
 
     def test_package_install_manifest_and_sudoers_targets_are_scoped(self):
-        contents = (REPOSITORY / "debian/sunshinecloud-core.install").read_text(
+        contents = (REPOSITORY / "debian/sunshinecloud-platform.install").read_text(
             encoding="utf-8"
         )
         self.assertIn("automatic1111.json etc/sunshinecloud/apps/", contents)
