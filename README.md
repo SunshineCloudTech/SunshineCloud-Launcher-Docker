@@ -1,6 +1,6 @@
 # SunshineCloud AI Platform
 
-**SunshineCloud AI Platform** is a Linux AI Application & Runtime Management Platform. **SunshineCloud Platform** is its core runtime and application lifecycle component, providing a unified CLI and managed runtimes for AI applications such as AUTOMATIC1111, ComfyUI, Ollama, and llama.cpp. The first implementation manages AUTOMATIC1111 v1.10.1 at the fixed upstream commit documented in `src/sunshinecloud/manifests/automatic1111.json`.
+**SunshineCloud AI Platform** is a Linux AI Application & Runtime Management Platform. **SunshineCloud Platform** is its core runtime and application lifecycle component, providing a unified CLI and managed runtime foundation. AUTOMATIC1111 is the first integrated application; ComfyUI, Ollama, and llama.cpp are planned application modules. The first implementation manages AUTOMATIC1111 v1.10.1 at the fixed upstream commit documented in `src/sunshinecloud/manifests/automatic1111.json`.
 
 ## System layout
 
