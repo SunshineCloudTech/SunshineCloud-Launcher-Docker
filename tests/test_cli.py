@@ -182,7 +182,13 @@ class CliTest(unittest.TestCase):
 
 
     def test_uninstall_is_recorded_as_an_administrative_operation(self):
-        adapter = SimpleNamespace(\n            capabilities=AdapterCapabilities(\n                compute_backends=("cpu",), default_compute_backend="cpu"\n            ),\n            manifest=SimpleNamespace(id="automatic1111"),\n            uninstall=lambda purge: self.assertFalse(purge),\n        )
+        adapter = SimpleNamespace(
+            capabilities=AdapterCapabilities(
+                compute_backends=("cpu",), default_compute_backend="cpu"
+            ),
+            manifest=SimpleNamespace(id="automatic1111"),
+            uninstall=lambda purge: self.assertFalse(purge),
+        )
         log_context = nullcontext(Path("/tmp/uninstall.log"))
         with patch("sunshinecloud.cli.configure_logging"), \
                 patch("sunshinecloud.cli.adapter_for", return_value=adapter), \
