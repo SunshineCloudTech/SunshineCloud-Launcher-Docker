@@ -283,35 +283,82 @@ A successful Debian package build is not proof that an application deploys corre
 
 Each adapter should have a support matrix listing tested Debian versions, architecture, application revision, runtime version, CPU/CUDA mode, and the highest test layer actually passed.
 
-## 10. Incremental implementation plan
+## 10. End-to-end implementation roadmap
 
-| Phase | Scope | Exit criteria |
+Phase 1 establishes the current-system baseline. Phase 2 turns that baseline into a multi-application platform in independently reviewable, testable increments. P2.1 is the architecture and delivery plan; P2.2–P2.7 are implementation and release gates.
+
+| Phase | Scope and expected deliverables | Exit criteria / acceptance evidence |
 |---|---|---|
-| **P2.1 — Architecture (this document)** | Audit current A1111 implementation, define platform/adapter responsibilities, runtime isolation, lifecycle, security, and test strategy. | Architecture review; scope and unresolved technical decisions approved. |
-| **P2.2 — Shared lifecycle foundation** | Refine adapter contract and registry, operation result/state model, shared command executor, and CLI routing without changing A1111 behavior. | Existing A1111 unit/integration behavior preserved; contract tests; no regression in package/install workflows. |
-| **P2.3 — Runtime and dependency primitives** | Extract only proven reusable Python environment provisioning and dependency execution helpers. | A1111 uses the shared primitives; deterministic tests cover interpreter selection, isolation, failure handling, and logs. |
-| **P2.4 — First additional Python adapter** | Implement ComfyUI or Forge as the first second application, chosen after version/runtime compatibility research. | Independent install, service, status, upgrade, and failure tests; A1111 remains unaffected. |
-| **P2.5 — Additional Python adapter** | Implement the remaining one of ComfyUI/Forge using the validated shared contract. | Same lifecycle evidence and explicit application-specific support matrix. |
-| **P2.6 — Cross-application integration** | Validate simultaneous A1111, ComfyUI, and Forge installations, path/user/service isolation, resource conflicts, CLI consistency, and package upgrade behavior. | Debian 12/13 end-to-end matrix; no cross-application data or dependency leakage. |
+| **P1 — Existing architecture audit** | Inspect the current A1111 implementation, package/install flows, adapter and manifest boundaries, runtime, permissions, Supervisor integration, transactions, tests, and known limitations. Record the baseline and risks. | Audit document reviewed; current A1111 behavior and constraints identified; no unsupported claim that ComfyUI or Forge is already implemented. |
+| **P2.1 — Architecture and delivery plan** | Define product scope, platform/adapter responsibilities, Python environment isolation, compatibility rules, phase dependencies, test matrix, release gates, and final completion criteria. | This document reviewed and accepted as the Phase 2 source of truth. Scope explicitly excludes model management, Ollama, llama.cpp, and other native-runtime applications. |
+| **P2.2 — Shared lifecycle foundation** | Refine the adapter contract and application registry/resolver; define structured operation results, errors, and state; isolate universal lifecycle CLI routing from A1111-only options/reporting; standardize command execution/log context where it is genuinely shared. Preserve existing A1111 commands and behavior. Record decisions for new-app paths, service identities, and optional capabilities before changing their contracts. | A1111 contract/CLI regression tests pass; new contract and registry tests cover success, unsupported optional capabilities, invalid app IDs, and adapter resolution; command execution tests cover argv, cwd, environment, stdout/stderr, exit status, timeout/failure handling and secret redaction; package/install workflows remain green on Debian 12/13; no forced A1111 path, venv, service-user, or data migration. |
+| **P2.3 — Python runtime and dependency primitives** | Extract reusable Python interpreter discovery/selection, per-application venv creation/validation, dependency execution, runtime metadata, and failure diagnostics. Keep dependency versions, install order, PyTorch/CUDA decisions, and lock inputs adapter-owned. Migrate A1111 to shared primitives only where behavior can be preserved. | Tests prove distinct venvs and site-packages for separate apps; explicit interpreter/tool selection; no accidental system-pip use; deterministic command context and logs; failure/partial-install handling; A1111 CPU and CUDA software-stack deployment regressions pass. No claim of GPU inference without GPU-backed execution. |
+| **P2.4 — First additional Python application** | Audit upstream installation/version/runtime requirements and implement the first of ComfyUI or Forge as an independent adapter. The choice must be recorded with evidence before implementation. Add its manifest and application-specific install/config/service/readiness logic. | On supported Debian versions, pinned source/revision installs reproducibly; app gets its own venv and app-scoped paths/service identity; start/status/stop/restart/logs/readiness work; upgrade preserves user configuration/data; uninstall follows explicit data-preservation policy; failure paths are tested; A1111 regression suite remains green. |
+| **P2.5 — Second additional Python application** | Implement the remaining ComfyUI or Forge adapter using the proven platform contract, adding only application-specific capabilities that are justified by its verified requirements. | Same install, isolation, service, readiness, upgrade, uninstall, diagnostics, and failure evidence as P2.4; both additional adapters pass their own tests; no dependency/site-packages leakage between any applications. |
+| **P2.6 — Cross-application integration and compatibility** | Test A1111, ComfyUI, and Forge both independently and concurrently. Exercise shared CLI behavior, path/user/service isolation, ports and resource conflicts, package upgrade/reinstall, service recovery, configuration preservation, and interrupted operations. | Debian 12/13 end-to-end matrix passes for all supported apps; concurrent installations do not overwrite source, venv, config, data, logs, or service definitions; each app can be independently upgraded/restarted/uninstalled; no cross-app dependency leakage; A1111 legacy paths and behavior remain intact. CPU and CUDA software deployment results are reported separately; GPU inference is marked not run unless a GPU runner actually executes it. |
+| **P2.7 — Release qualification and Phase 2 completion** | Finalize support matrix, user/admin documentation, install/upgrade/uninstall guidance, known limitations, release notes, Debian package and installer artifacts, and rollback/recovery instructions. Run the complete release-candidate validation from a clean environment. | All P2.2–P2.6 exit criteria are met; required CI and clean-install/upgrade tests pass; release assets correspond to the tested commit and declared version; documentation matches actual commands/paths; no open blocker or untriaged critical/high-severity regression; support matrix states exact OS/app/runtime/backend/test-level evidence. Phase 2 may be declared complete only after this gate. |
 
-Phases are review gates, not automatic authorization to implement the next phase. The order of ComfyUI and Forge should be finalized after their upstream Python and dependency requirements are audited.
+### 10.1 Dependency and review gates
 
-## 11. Decisions required before implementation
+The intended dependency chain is:
 
-1. **Application path layout:** the current manifest validator requires `/apps/<app-id>` for the application path, while the illustrative target layout proposes `/opt/sunshinecloud/apps/<app-id>`. These are not interchangeable. Recommended default: preserve A1111's current paths and do not migrate its installation as part of P2; choose and document a consistent path policy for new applications before changing the manifest schema.
-2. **Adapter and CLI capabilities:** which current A1111 methods are truly generic, and how should optional capabilities (such as CPU/CUDA backend selection, HTTP health checks, or installation reports) be exposed without requiring them from every application?
-3. **Python environment ownership:** each Python application must have its own virtual environment by default. Python dependencies and site-packages are not shared between applications.
-4. **Version policy:** define how the CLI selects stable releases versus pinned commits, and whether users may explicitly request development revisions.
-5. **Upgrade strategy:** determine which applications support staged deployment/switch-over and which require in-place upgrades with backup and repair.
-6. **Service identity:** use one dedicated service account per application by default, subject to upstream requirements and filesystem access needs?
-7. **First additional adapter:** implement ComfyUI or Forge first based on the most complete, reproducible upstream installation path and testability.
+`P1 → P2.1 → P2.2 → P2.3 → P2.4 → P2.5 → P2.6 → P2.7`
 
-## 12. Conclusion
+- P2.1 is a design/review deliverable, not a runtime implementation.
+- P2.2 must establish a stable, backward-compatible foundation before runtime extraction.
+- P2.3 must demonstrate that shared Python primitives preserve A1111 behavior before a second adapter depends on them.
+- P2.4 and P2.5 may share research or documentation work, but implementation should build on the validated contract and runtime primitives.
+- P2.6 is the cross-application integration gate; P2.7 is the release and project-completion gate.
+- Each phase is a separate reviewable code/documentation change with its own tests and acceptance evidence. A phase passing does not automatically authorize unrelated scope expansion.
+- If an exit criterion fails, fix or explicitly defer it with a documented rationale; do not silently mark the phase complete.
+
+### 10.2 Definition of done for the overall Phase 2
+
+Phase 2 is complete only when all of the following are true:
+
+1. A1111 remains supported without forced migration of its existing installation directory, runtime/venv, service identity, or persistent data.
+2. A1111, ComfyUI, and Forge are independently installable and manageable through the platform's documented lifecycle commands.
+3. Every Python application has its own isolated virtual environment by default; Python dependencies and site-packages are not shared.
+4. Each adapter owns application-specific source/version policy, dependency constraints, configuration, service command, readiness checks, and upgrade behavior.
+5. Shared platform lifecycle, diagnostics, permissions, service registration, and operation logging behave consistently without forcing A1111-specific options on every app.
+6. Applications can coexist without cross-app filesystem, service, configuration, or Python dependency interference.
+7. Install, upgrade, uninstall, failure recovery, and preservation of user data are covered by automated tests and documented operational behavior.
+8. Debian 12/13 package and deployment evidence is available for all three applications, with CPU/CUDA software-stack setup and actual GPU inference clearly distinguished.
+9. Release artifacts, version metadata, installation instructions, support matrix, and known limitations agree with the tested release candidate.
+10. No platform-wide model-management subsystem is introduced; model lifecycle remains application-owned.
+
+## 11. Decisions required before or during implementation
+
+The following decisions must be resolved at the phase where they affect implementation and recorded in the relevant PR/design note. They must not be guessed or allowed to cause an implicit A1111 migration.
+
+1. **Application path policy:** preserve all existing A1111 paths. Before P2.2 changes manifest/path contracts, decide and test the canonical layout for new applications and ensure validation can support both the legacy A1111 layout and the new-app policy without rewriting A1111 state.
+2. **Adapter and CLI capabilities:** identify which current A1111 methods are generic and represent CPU/CUDA choices, installation reports, and health checks as optional capabilities where appropriate. Do not require every adapter to implement A1111-specific behavior.
+3. **Python environment ownership:** fixed decision — each Python application has its own virtual environment by default. Python dependencies and site-packages are not shared across applications.
+4. **Version policy:** define stable-release selection, pinned revisions, and whether explicit development revisions are supported; record the selected revision in deployment state.
+5. **Upgrade strategy:** define staged deployment/switch-over or in-place upgrade per application, including backup, data/config preservation, and repair behavior. Do not promise rollback for irreversible upstream/data changes.
+6. **Service identity:** preserve A1111's existing service identity and permissions. Decide a dedicated identity policy for new applications based on least privilege and verified filesystem requirements.
+7. **First additional adapter:** select ComfyUI or Forge using upstream installation reproducibility, supported Python versions, dependency constraints, accelerator compatibility, and testability; document the comparison before P2.4 implementation.
+8. **Support matrix:** confirm the exact Debian architectures and CPU/CUDA combinations that can be tested in available CI. Mark unavailable GPU inference validation explicitly rather than inferring it from package installation.
+
+## 12. Phase 2 execution rules
+
+- Keep P2.1 architecture documentation separate from runtime implementation PRs.
+- Use one focused PR per implementation phase where practical. Each PR must state the phase, scope, compatibility risks, tests run, test results, and unmet acceptance criteria.
+- Do not combine unrelated refactoring, naming changes, model-management work, or unsupported application types with a phase.
+- Run focused tests during development and the relevant full regression/package/deployment matrix before declaring a phase complete.
+- Never report a test as passed unless its result is available; never classify a failure as pre-existing without a controlled comparison.
+- Publish Debian packages and installer artifacts to GitHub Releases only after the tested version and artifacts are verified; identify the exact version in release notes.
+- Do not claim GPU inference success from CPU-only CI or CUDA package installation.
+- P2.2 implementation begins only after this roadmap is reviewed and the relevant path/identity/capability decisions are recorded.
+
+## 13. Conclusion and authority
 
 The repository has a useful foundation for evolving from an A1111-focused deployment tool into SunshineCloud AI Platform: an adapter boundary, application manifest validation, runtime orchestration, permission and persistent-data handling, Supervisor integration, configuration transactions, operation logging, and a growing test suite.
 
-The correct next step is to strengthen the shared application lifecycle contract while preserving application-specific runtime and dependency differences. A1111 remains the compatibility baseline. ComfyUI and Forge will be added as Python applications, each using its own isolated virtual environment by default. The current plan does not include Ollama, llama.cpp, or other native-runtime applications.
+The approved direction is a shared platform lifecycle with specialized adapters for AUTOMATIC1111, ComfyUI, and Stable Diffusion WebUI Forge. Each Python application uses its own isolated virtual environment by default. A1111 remains the compatibility baseline, and its existing installation/runtime layout is not subject to forced migration.
 
-**The platform manages applications and their execution environments, not AI models.** No model-management subsystem or model lifecycle feature is proposed in this document. This Phase 2.1 architecture is the authoritative Phase 2 direction and supersedes the model-core/download/shared-storage implementation phases previously listed as a possible roadmap in `ARCHITECTURE_AUDIT.md`.
+The platform manages applications and their execution environments, not AI models. Ollama, llama.cpp, other native-runtime applications, and platform-wide model management remain outside the current product scope.
 
-**P2.1 status: `DRAFT_FOR_REVIEW`.** No runtime code, tests, packaging, dependencies, workflows, release assets, or installed-system state are changed or authorized by this design.
+This document is the authoritative Phase 2 architecture, roadmap, and acceptance reference. It supersedes model-core/download/shared-storage implementation phases previously listed as a possible roadmap in `ARCHITECTURE_AUDIT.md`.
+
+**P2.1 status: `ROADMAP_READY_FOR_REVIEW`.** This document defines the complete route and exit criteria; it does not itself contain runtime code. P2.2 is a separate implementation change and must be validated against the acceptance criteria above.
