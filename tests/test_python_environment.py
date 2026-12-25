@@ -91,6 +91,52 @@ class PythonEnvironmentTest(unittest.TestCase):
             self.assertTrue(any(command[:2] == ["/opt/sunshinecloud/bin/uv", "venv"] for command in observed))
             self.assertFalse(any(command[0] == "micromamba" for command in observed))
 
+
+    def test_applications_receive_distinct_virtual_environment_paths(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            selected = root / "python3.11"
+            selected.touch()
+            targets = [
+                root / "apps" / "automatic1111" / "venv",
+                root / "apps" / "comfyui" / "venv",
+            ]
+            created_python_paths = []
+
+            def fake_run(command, **_kwargs):
+                if command[0] == str(selected):
+                    return subprocess.CompletedProcess(
+                        command, 0,
+                        json.dumps({"executable": str(selected), "version": "3.11.9"}),
+                    )
+                if command[1:2] == ["venv"]:
+                    staging = Path(command[-1])
+                    python = staging / "bin" / "python"
+                    python.parent.mkdir(parents=True)
+                    python.touch()
+                    return subprocess.CompletedProcess(command, 0, "")
+                if command[0].endswith("/bin/python"):
+                    return subprocess.CompletedProcess(
+                        command, 0,
+                        json.dumps({"executable": command[0], "version": "3.11.9"}),
+                    )
+                if command[1:3] == ["pip", "freeze"]:
+                    created_python_paths.append(command[command.index("--python") + 1])
+                    return subprocess.CompletedProcess(command, 0, "")
+                raise AssertionError(command)
+
+            with patch.object(python_env, "_ensure_uv"), patch.object(
+                python_env, "run", side_effect=fake_run
+            ):
+                for target in targets:
+                    with python_env.create_python_environment(target, selected):
+                        pass
+
+            self.assertTrue(all((target / "bin" / "python").is_file() for target in targets))
+            self.assertEqual(len(created_python_paths), 2)
+            self.assertEqual(len(set(created_python_paths)), 2)
+            self.assertNotEqual(targets[0], targets[1])
+
     def test_create_failure_preserves_existing_environment_and_cleans_staging(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
