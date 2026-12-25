@@ -16,7 +16,7 @@
 ## Directory and compatibility
 
 - A1111 source, environment, and data paths remain unchanged and usable.
-- New Forge/ComfyUI source roots are exactly `/app/stable-diffusion-webui-forge/` and `/app/stable-diffusion-comfyui/`; A1111 new target is `/app/stable-diffusion-webui/` only when a separately approved compatibility implementation permits it. Existing `/apps/automatic1111` remains supported.
+- New application source roots are exactly `/app/stable-diffusion-webui/` for AUTOMATIC1111, `/app/stable-diffusion-webui-forge/` for Forge, and `/app/stable-diffusion-comfyui/` for ComfyUI. The existing `/apps/automatic1111` installation remains supported at its current path; introducing the new A1111 target must not silently move or remove the existing installation.
 - New app environments reside under `/opt/sunshinecloud/environments/<app>/`.
 - New app data is isolated under `/var/lib/sunshinecloud/<app>/`.
 - Config remains under `/etc/sunshinecloud/`; Supervisor remains backend config under `/etc/supervisor/conf.d/`.
