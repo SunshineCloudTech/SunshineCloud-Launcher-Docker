@@ -2,9 +2,9 @@
 
 **Product:** SunshineCloud AI Platform  
 **Product positioning:** Linux AI Application & Runtime Management Platform  
-**Status:** Draft for architecture review  
+**Status:** Roadmap ready for review  
 **Baseline:** `main` at `3d0a73b57c19e23840b9deff3675563c03a9a11d` (2026-12-25)  
-**Scope:** Codebase audit and target architecture only. This document does not authorize runtime implementation.
+**Scope:** Codebase audit, target architecture, implementation roadmap, and acceptance criteria. Runtime implementation is tracked in separate phase-specific changes.
 
 ## 1. Purpose and scope
 
@@ -349,7 +349,7 @@ The following decisions must be resolved at the phase where they affect implemen
 - Never report a test as passed unless its result is available; never classify a failure as pre-existing without a controlled comparison.
 - Publish Debian packages and installer artifacts to GitHub Releases only after the tested version and artifacts are verified; identify the exact version in release notes.
 - Do not claim GPU inference success from CPU-only CI or CUDA package installation.
-- P2.2 implementation begins only after this roadmap is reviewed and the relevant path/identity/capability decisions are recorded.
+- P2.2 may begin once the roadmap direction is accepted. Decisions must be recorded before changing the path, service-identity, or optional-capability contracts they affect; work that does not depend on unresolved decisions may proceed independently.
 
 ## 13. Conclusion and authority
 
