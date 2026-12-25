@@ -1,3 +1,4 @@
+import errno
 import filecmp
 import grp
 import os
@@ -49,11 +50,28 @@ def require_administrator() -> None:
     )
 
 
+def _remove_posix_acls(path: Path) -> None:
+    """Remove inherited access/default ACLs from a managed runtime entry.
+
+    Managed environments must have deterministic owner/group/mode semantics.
+    Inherited ACL entries (for example, a CI runner's named-user ACL) survive
+    chown/chmod and can otherwise make runtime access differ from the mode bits.
+    """
+    for attribute in ("system.posix_acl_access", "system.posix_acl_default"):
+        try:
+            os.removexattr(path, attribute, follow_symlinks=False)
+        except OSError as exc:
+            if exc.errno not in {
+                errno.ENODATA,
+                errno.ENOTSUP,
+                errno.EOPNOTSUPP,
+                errno.EINVAL,
+            }:
+                raise
+
+
 def secure_tree(
-    path: Path,
-    group_name: str = "micromamba",
-    *,
-    group_writable: bool = False,
+    path: Path, group_name: str = "micromamba", *, owner_name: str | None = None
 ) -> None:
     path = Path(path)
     if not path.exists() or path.is_symlink():
@@ -63,30 +81,36 @@ def secure_tree(
     except KeyError as exc:
         raise SunshineCloudError(f"required system group does not exist: {group_name}") from exc
 
-    directory_mode = 0o2770 if group_writable else 0o750
+    try:
+        owner_id = 0 if owner_name is None else pwd.getpwnam(owner_name).pw_uid
+    except KeyError as exc:
+        raise SunshineCloudError(f"required system user does not exist: {owner_name}") from exc
+
+    service_group = group_name == "sdwebui"
+    directory_mode = 0o2770 if service_group else 0o750
     for current, directories, files in os.walk(path, topdown=True, followlinks=False):
         current_path = Path(current)
-        os.chown(current_path, 0, group_id)
+        os.chown(current_path, owner_id, group_id)
+        _remove_posix_acls(current_path)
         os.chmod(current_path, directory_mode)
         for directory in tuple(directories):
             entry = current_path / directory
             if entry.is_symlink():
                 directories.remove(directory)
-                os.chown(entry, 0, group_id, follow_symlinks=False)
+                os.chown(entry, owner_id, group_id, follow_symlinks=False)
             else:
-                os.chown(entry, 0, group_id)
+                os.chown(entry, owner_id, group_id)
+                _remove_posix_acls(entry)
                 os.chmod(entry, directory_mode)
         for filename in files:
             entry = current_path / filename
             if entry.is_symlink():
-                os.chown(entry, 0, group_id, follow_symlinks=False)
+                os.chown(entry, owner_id, group_id, follow_symlinks=False)
                 continue
             mode = entry.stat(follow_symlinks=False).st_mode
-            os.chown(entry, 0, group_id)
-            if group_writable:
-                os.chmod(entry, 0o770 if mode & 0o111 else 0o660)
-            else:
-                os.chmod(entry, 0o750 if mode & 0o111 else 0o640)
+            os.chown(entry, owner_id, group_id)
+            _remove_posix_acls(entry)
+            os.chmod(entry, (0o770 if mode & 0o111 else 0o660) if service_group else (0o750 if mode & 0o111 else 0o640))
 
 
 def assert_no_symlink_components(path: Path) -> None:
@@ -354,53 +378,47 @@ def prepare_user_data(
 
 
 def verify_application_permissions(
-    application: Path,
-    environment: Path,
-    data: Path,
-    *,
-    environment_group: str | None = None,
+    application: Path, environment: Path, data: Path, *, environment_user: str | None = None
 ) -> None:
-    try:
-        writable_group_id = (
-            grp.getgrnam(environment_group).gr_gid if environment_group else None
-        )
-        service_uid = (
-            pwd.getpwnam(environment_group).pw_uid if environment_group else None
-        )
-    except KeyError as exc:
-        raise SunshineCloudError(
-            f"required environment account/group does not exist: {environment_group}"
-        ) from exc
+    if environment_user is None:
+        environment_uid = 0
+        environment_owner = "root"
+    else:
+        try:
+            environment_uid = pwd.getpwnam(environment_user).pw_uid
+        except KeyError as exc:
+            raise SunshineCloudError(
+                f"required application user does not exist: {environment_user}"
+            ) from exc
+        environment_owner = environment_user
 
-    for managed in (Path(application), Path(environment)):
-        is_writable_environment = managed == Path(environment) and writable_group_id is not None
+    environment_gid = None
+    if environment_user is not None:
+        try:
+            environment_gid = grp.getgrnam("sdwebui").gr_gid
+        except KeyError as exc:
+            raise SunshineCloudError("required application group does not exist: sdwebui") from exc
+
+    for managed, expected_uid, expected_gid, owner_label, service_environment in (
+        (Path(application), 0, None, "root", False),
+        (Path(environment), environment_uid, environment_gid, environment_owner, environment_user is not None),
+    ):
         if managed.is_symlink():
             raise SunshineCloudError(f"managed production path cannot be a symlink: {managed}")
         for current, directories, files in os.walk(managed, followlinks=False):
             current_path = Path(current)
             current_stat = current_path.stat()
-            if current_stat.st_uid != 0 and not (
-                is_writable_environment and current_stat.st_uid == service_uid
-            ):
-                raise SunshineCloudError(f"production directory is not root-owned: {current_path}")
-            if is_writable_environment:
-                if current_stat.st_uid not in (0, service_uid):
-                    raise SunshineCloudError(
-                        f"runtime directory has an unexpected owner: {current_path}"
-                    )
-                if current_stat.st_gid != writable_group_id:
-                    raise SunshineCloudError(
-                        f"runtime directory has an unexpected group: {current_path}"
-                    )
-                writable_by_service = (
-                    current_stat.st_mode & 0o200
-                    if current_stat.st_uid == service_uid
-                    else current_stat.st_mode & 0o020
+            if current_stat.st_uid != expected_uid:
+                raise SunshineCloudError(
+                    f"production directory is not root-owned: {current_path}" if owner_label == "root" else f"production directory is not owned by {owner_label}: {current_path}"
                 )
-                if not writable_by_service or current_stat.st_mode & 0o002:
-                    raise SunshineCloudError(
-                        f"runtime directory must be writable by the service account and not world-writable: {current_path}"
-                    )
+            if service_environment:
+                if current_stat.st_gid != expected_gid:
+                    raise SunshineCloudError(f"application directory is not owned by group sdwebui: {current_path}")
+                if current_stat.st_mode & 0o002:
+                    raise SunshineCloudError(f"production directory is world writable: {current_path}")
+                if (current_stat.st_mode & 0o2070) != 0o2070:
+                    raise SunshineCloudError(f"application directory lacks setgid group access: {current_path}")
             elif current_stat.st_mode & 0o022:
                 raise SunshineCloudError(f"production directory is group/world writable: {current_path}")
             for name in directories + files:
@@ -408,28 +426,18 @@ def verify_application_permissions(
                 if entry.is_symlink():
                     continue
                 entry_stat = entry.stat()
-                if entry_stat.st_uid != 0 and not (
-                    is_writable_environment and entry_stat.st_uid == service_uid
-                ):
-                    raise SunshineCloudError(f"production file is not root-owned: {entry}")
-                if is_writable_environment:
-                    if entry_stat.st_uid not in (0, service_uid):
-                        raise SunshineCloudError(
-                            f"runtime file has an unexpected owner: {entry}"
-                        )
-                    if entry_stat.st_gid != writable_group_id:
-                        raise SunshineCloudError(
-                            f"runtime file has an unexpected group: {entry}"
-                        )
-                    writable_by_service = (
-                        entry_stat.st_mode & 0o200
-                        if entry_stat.st_uid == service_uid
-                        else entry_stat.st_mode & 0o020
+                if entry_stat.st_uid != expected_uid:
+                    raise SunshineCloudError(
+                        f"production file is not root-owned: {entry}" if owner_label == "root" else f"production file is not owned by {owner_label}: {entry}"
                     )
-                    if not writable_by_service or entry_stat.st_mode & 0o002:
-                        raise SunshineCloudError(
-                            f"runtime file must be writable by the service account and not world-writable: {entry}"
-                        )
+                if service_environment:
+                    if entry_stat.st_gid != expected_gid:
+                        raise SunshineCloudError(f"application file is not owned by group sdwebui: {entry}")
+                    if entry_stat.st_mode & 0o002:
+                        raise SunshineCloudError(f"production file is world writable: {entry}")
+                    required_group_mode = 0o060 | (0o010 if entry_stat.st_mode & 0o100 else 0)
+                    if (entry_stat.st_mode & required_group_mode) != required_group_mode:
+                        raise SunshineCloudError(f"application file lacks required sdwebui group permissions: {entry}")
                 elif entry_stat.st_mode & 0o022:
                     raise SunshineCloudError(f"production file is group/world writable: {entry}")
     if not Path(data).is_dir():

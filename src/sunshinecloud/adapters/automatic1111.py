@@ -744,22 +744,13 @@ class Automatic1111Adapter(ApplicationAdapter):
                             staged, self.manifest, backend
                         ),
                     ) as transaction:
-                        # AUTOMATIC1111 extensions install Python dependencies from the
-                        # WebUI process. Keep root ownership, but grant only the dedicated
-                        # sdwebui primary group write access to this isolated environment.
-                        secure_tree(
-                            environment,
-                            group_name=self.manifest.user,
-                            group_writable=True,
-                        )
+                        secure_tree(environment, group_name="sdwebui", owner_name=self.manifest.user)
                         secure_tree(application)
                         _configure_git_safe_directory(self.manifest)
                         logging.getLogger("sunshinecloud.install").info("phase: configure Git trust and filesystem permissions")
                         verify_application_permissions(
-                            application,
-                            environment,
-                            data_path,
-                            environment_group=self.manifest.user,
+                            application, environment, data_path,
+                            environment_user=self.manifest.user,
                         )
                         service_changes_started = True
                         try:
@@ -1123,25 +1114,19 @@ class Automatic1111Adapter(ApplicationAdapter):
                 )
                 was_running = "RUNNING" in current
 
-            # Repair runtime permissions on package upgrades without rebuilding
-            # the environment. This also enables plugin pip installs for users who
-            # already deployed an earlier package version.
-            environment = Path(self.manifest.environment_path)
-            secure_tree(
-                environment,
-                group_name=self.manifest.user,
-                group_writable=True,
-            )
-            verify_application_permissions(
-                Path(self.manifest.application_path),
-                environment,
-                Path(self.manifest.data_path),
-                environment_group=self.manifest.user,
-            )
-
             # Existing checkouts are root-owned while AUTOMATIC1111 runs as the
             # service account. Trust only the exact pinned repositories it uses;
             # the upstream assets repository is cloned during native startup.
+            # Repair ownership and modes on existing environments as well; this is
+            # intentionally limited to the managed venv, never user model/data trees.
+            secure_tree(Path(self.manifest.environment_path), group_name="sdwebui", owner_name=self.manifest.user)
+            secure_tree(Path(self.manifest.application_path))
+            verify_application_permissions(
+                Path(self.manifest.application_path),
+                Path(self.manifest.environment_path),
+                Path(self.manifest.data_path),
+                environment_user=self.manifest.user,
+            )
             _configure_git_safe_directory(self.manifest)
 
             # Never call install()/upgrade() here: package upgrades must preserve

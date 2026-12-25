@@ -63,6 +63,43 @@ jobs:
           set -euo pipefail
           ./scripts/install-ubuntu.sh --backend "$BACKEND"
 
+      - name: Verify sdwebui can install Python extension dependencies
+        run: |
+          set -euo pipefail
+          python="/opt/sunshinecloud/runtimes/environments/automatic1111/bin/python"
+          environment="/opt/sunshinecloud/runtimes/environments/automatic1111"
+          echo "===== sdwebui identity and supplemental groups ====="
+          id sdwebui
+          sudo -u sdwebui id
+          echo "===== Python environment path permissions ====="
+          sudo namei -l "$environment/lib/python3.10/encodings/__init__.py"
+          sudo stat -c '%A %a %U:%G %u:%g %n' \
+            "$environment" "$environment/lib" "$environment/lib/python3.10" \
+            "$environment/lib/python3.10/encodings" \
+            "$environment/lib/python3.10/encodings/__init__.py"
+          echo "===== Service-user read checks ====="
+          sudo -u sdwebui test -r "$environment/lib/python3.10/encodings/__init__.py"
+          sudo -u sdwebui test -x "$environment/lib/python3.10/encodings"
+          echo "===== Python executable and ACL diagnostics ====="
+          sudo ls -l "$python" "$environment/bin/python" "$environment/bin/python3.10"
+          sudo getfacl -p "$environment" "$environment/lib" \
+            "$environment/lib/python3.10" \
+            "$environment/lib/python3.10/encodings" \
+            "$environment/lib/python3.10/encodings/__init__.py" || true
+          echo "===== Direct Python read test as sdwebui ====="
+          sudo -u sdwebui "$python" -c \
+            'from pathlib import Path; p=Path("/opt/sunshinecloud/runtimes/environments/automatic1111/lib/python3.10/encodings/__init__.py"); print("uid", __import__("os").getuid(), "gid", __import__("os").getgid()); print("read bytes", len(p.read_bytes()))'
+          wheelhouse="$(mktemp -d)"
+          trap 'rm -rf "$wheelhouse"' EXIT
+          sudo "$python" -m pip download --only-binary=:all: --no-deps \
+            --dest "$wheelhouse" chardet==5.2.0
+          chmod 755 "$wheelhouse"
+          sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 \
+            "$python" -m pip install --no-index --find-links "$wheelhouse" \
+            --no-deps --disable-pip-version-check chardet==5.2.0
+          sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 \
+            "$python" -c 'import chardet; print("chardet install/import passed:", chardet.__version__)'
+
       - name: Verify deployed application source and service integration
         env:
           BACKEND: ${{ matrix.backend }}
@@ -73,12 +110,14 @@ jobs:
             if [[ "$kind" == directory ]]; then
               test -d "$path"
             elif [[ "$kind" == executable ]]; then
-              test -x "$path"
+              # The venv is intentionally private to sdwebui (mode 2770).
+              # Validate executability as the service account, not the runner.
+              sudo -u sdwebui test -x "$path"
             else
               test -s "$path"
             fi
             printf 'Verified %s: %s\\n' "$kind" "$path"
-            ls -ld "$path"
+            sudo ls -ld "$path"
           }
           check_path /apps/automatic1111 directory
           check_path /opt/sunshinecloud/runtimes/environments/automatic1111/bin/python executable
@@ -147,21 +186,36 @@ jobs:
         run: |
           set -euo pipefail
           python="/opt/sunshinecloud/runtimes/environments/automatic1111/bin/python"
-          app_inode_before="$(stat -c %i /apps/automatic1111)"
-          env_inode_before="$(stat -c %i /opt/sunshinecloud/runtimes/environments/automatic1111)"
-          data_inode_before="$(stat -c %i /var/lib/sunshinecloud/automatic1111)"
-          python_sha_before="$(sha256sum "$python" | cut -d' ' -f1)"
+          app_inode_before="$(sudo stat -c %i /apps/automatic1111)"
+          env_inode_before="$(sudo stat -c %i /opt/sunshinecloud/runtimes/environments/automatic1111)"
+          data_inode_before="$(sudo stat -c %i /var/lib/sunshinecloud/automatic1111)"
+          python_sha_before="$(sudo sha256sum "$python" | cut -d' ' -f1)"
           source_commit_before="$(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /apps/automatic1111 rev-parse HEAD)"
           state_sha_before="$(sudo sha256sum /var/lib/sunshinecloud/apps/automatic1111.json | cut -d' ' -f1)"
+
+          # Recreate the permissions from older package versions before running
+          # postinst, then prove reconfiguration repairs pip write access.
+          sudo chown -hR root:micromamba /opt/sunshinecloud/runtimes/environments/automatic1111
 
           # Simulate dpkg's postinst configure call while supplying the prior
           # package version, exactly as dpkg does during an upgrade.
           sudo /var/lib/dpkg/info/sunshinecloud-core.postinst configure 0.1.3-1
 
-          test "$(stat -c %i /apps/automatic1111)" = "$app_inode_before"
-          test "$(stat -c %i /opt/sunshinecloud/runtimes/environments/automatic1111)" = "$env_inode_before"
-          test "$(stat -c %i /var/lib/sunshinecloud/automatic1111)" = "$data_inode_before"
-          test "$(sha256sum "$python" | cut -d' ' -f1)" = "$python_sha_before"
+          wheelhouse="$(mktemp -d)"
+          trap 'rm -rf "$wheelhouse"' EXIT
+          sudo "$python" -m pip download --only-binary=:all: --no-deps \
+            --dest "$wheelhouse" chardet==5.2.0
+          chmod 755 "$wheelhouse"
+          sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 \
+            "$python" -m pip install --force-reinstall --no-index \
+            --find-links "$wheelhouse" --no-deps --disable-pip-version-check chardet==5.2.0
+          sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 \
+            "$python" -c 'import chardet; print("post-upgrade chardet reinstall passed:", chardet.__version__)'
+
+          test "$(sudo stat -c %i /apps/automatic1111)" = "$app_inode_before"
+          test "$(sudo stat -c %i /opt/sunshinecloud/runtimes/environments/automatic1111)" = "$env_inode_before"
+          test "$(sudo stat -c %i /var/lib/sunshinecloud/automatic1111)" = "$data_inode_before"
+          test "$(sudo sha256sum "$python" | cut -d' ' -f1)" = "$python_sha_before"
           test "$(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /apps/automatic1111 rev-parse HEAD)" = "$source_commit_before"
           test "$(sudo sha256sum /var/lib/sunshinecloud/apps/automatic1111.json | cut -d' ' -f1)" = "$state_sha_before"
           # Supervisor reports STOPPED with exit code 3; accept that documented
@@ -233,13 +287,6 @@ jobs:
               "application_imports": "passed"
           }, indent=2))
           PY
-
-      - name: Verify WebUI extension dependency installation as sdwebui
-        run: |
-          set -euo pipefail
-          python="/opt/sunshinecloud/runtimes/environments/automatic1111/bin/python"
-          sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 PYTHONNOUSERSITE=1 "$python" -m pip install chardet --prefer-binary
-          sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 PYTHONNOUSERSITE=1 "$python" -c 'import chardet; print("chardet", chardet.__version__, chardet.__file__)'
 
       - name: Verify AUTOMATIC1111 entrypoint and SunshineCloud diagnostics
         run: |

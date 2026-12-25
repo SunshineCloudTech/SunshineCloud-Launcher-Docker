@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from sunshinecloud.errors import SunshineCloudError
 from sunshinecloud.permissions import (
@@ -24,9 +24,7 @@ class PermissionTest(unittest.TestCase):
         def stat(path, *args, **kwargs):
             result = original_stat(path, *args, **kwargs)
             if path == root or root in path.parents:
-                return SimpleNamespace(
-                    st_uid=uid, st_gid=result.st_gid, st_mode=result.st_mode
-                )
+                return SimpleNamespace(st_uid=uid, st_gid=os.getgid(), st_mode=result.st_mode)
             return result
 
         return patch.object(Path, "stat", autospec=True, side_effect=stat)
@@ -48,30 +46,55 @@ class PermissionTest(unittest.TestCase):
             self.assertEqual(executable.stat().st_mode & 0o777, 0o750)
             self.assertFalse(executable.stat().st_mode & 0o022)
 
+    @patch("sunshinecloud.permissions.pwd.getpwnam")
     @patch("sunshinecloud.permissions.os.chown")
     @patch("sunshinecloud.permissions.grp.getgrnam")
-    def test_secure_tree_can_enable_group_write_for_runtime_environment(
-        self, group_mock, _chown_mock
+    def test_secure_tree_can_be_owned_by_service_user_for_mutable_venv(
+        self, group_mock, chown_mock, user_mock
     ):
-        group_mock.return_value.gr_gid = 2001
+        group_mock.return_value.gr_gid = 2000
+        user_mock.return_value.pw_uid = 1234
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "environment"
-            root.mkdir(mode=0o700)
-            package = root / "site-packages"
-            package.mkdir()
-            extension = package / "module.so"
-            extension.write_text("binary", encoding="utf-8")
-            executable = root / "bin"
-            executable.mkdir()
-            python = executable / "python"
-            python.write_text("binary", encoding="utf-8")
-            python.chmod(0o755)
-            secure_tree(root, group_name="sdwebui", group_writable=True)
-            self.assertEqual(root.stat().st_mode & 0o7777, 0o2770)
-            self.assertEqual(package.stat().st_mode & 0o7777, 0o2770)
-            self.assertEqual(extension.stat().st_mode & 0o777, 0o660)
-            self.assertEqual(python.stat().st_mode & 0o777, 0o770)
-            self.assertFalse(root.stat().st_mode & 0o007)
+            (root / "lib" / "python3.10" / "site-packages").mkdir(parents=True)
+            package = root / "lib" / "python3.10" / "site-packages" / "module.so"
+            package.write_text("binary", encoding="utf-8")
+            secure_tree(root, owner_name="sdwebui")
+            self.assertEqual(root.stat().st_mode & 0o777, 0o750)
+            self.assertEqual(package.stat().st_mode & 0o777, 0o640)
+            self.assertIn(call(root, 1234, 2000), chown_mock.call_args_list)
+            self.assertIn(call(package, 1234, 2000), chown_mock.call_args_list)
+
+    @patch("sunshinecloud.permissions.grp.getgrnam")
+    @patch("sunshinecloud.permissions.pwd.getpwnam")
+    def test_verify_accepts_service_owned_environment_but_root_owned_source(
+        self, user_mock, group_mock
+    ):
+        user_mock.return_value.pw_uid = 1234
+        group_mock.return_value.gr_gid = os.getgid()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "app"
+            environment = root / "environment"
+            data = root / "data"
+            app.mkdir()
+            environment.mkdir()
+            environment.chmod(0o2770)
+            data.mkdir()
+            original_stat = Path.stat
+
+            def stat(path, *args, **kwargs):
+                result = original_stat(path, *args, **kwargs)
+                if path == environment or environment in path.parents:
+                    return SimpleNamespace(st_uid=1234, st_gid=os.getgid(), st_mode=result.st_mode)
+                if path == app or app in path.parents:
+                    return SimpleNamespace(st_uid=0, st_gid=0, st_mode=result.st_mode)
+                return result
+
+            with patch.object(Path, "stat", autospec=True, side_effect=stat):
+                verify_application_permissions(
+                    app, environment, data, environment_user="sdwebui"
+                )
 
     @patch("sunshinecloud.permissions.pwd.getpwnam")
     @patch("sunshinecloud.permissions.os.chown")
@@ -316,49 +339,6 @@ class PermissionTest(unittest.TestCase):
             with self.assertRaisesRegex(SunshineCloudError, "local-cache"):
                 _assert_repository_has_no_local_files(repository)
 
-    @patch("sunshinecloud.permissions.pwd.getpwnam")
-    @patch("sunshinecloud.permissions.grp.getgrnam")
-    def test_verify_accepts_group_writable_service_runtime(self, group_mock, user_mock):
-        group_mock.return_value.gr_gid = os.getgid()
-        user_mock.return_value.pw_uid = 1234
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            app = root / "app"
-            environment = root / "environment"
-            data = root / "data"
-            app.mkdir(mode=0o750)
-            environment.mkdir(mode=0o2770)
-            data.mkdir()
-            package = environment / "site-packages"
-            package.mkdir(mode=0o2770)
-            (package / "module.so").write_text("binary", encoding="utf-8")
-            (package / "module.so").chmod(0o660)
-            environment.chmod(0o2770)
-            package.chmod(0o2770)
-            with self._production_stat_as(root, 0):
-                verify_application_permissions(
-                    app, environment, data, environment_group="sdwebui"
-                )
-
-    @patch("sunshinecloud.permissions.pwd.getpwnam")
-    @patch("sunshinecloud.permissions.grp.getgrnam")
-    def test_verify_rejects_runtime_environment_with_wrong_group(self, group_mock, user_mock):
-        group_mock.return_value.gr_gid = os.getgid() + 1
-        user_mock.return_value.pw_uid = 1234
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            app = root / "app"
-            environment = root / "environment"
-            data = root / "data"
-            app.mkdir(mode=0o750)
-            environment.mkdir(mode=0o2770)
-            data.mkdir()
-            with self._production_stat_as(root, 0):
-                with self.assertRaisesRegex(SunshineCloudError, "unexpected group"):
-                    verify_application_permissions(
-                        app, environment, data, environment_group="sdwebui"
-                    )
-
     def test_verify_rejects_group_writable_production_files(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -419,6 +399,54 @@ class PermissionTest(unittest.TestCase):
     ):
         with self.assertRaisesRegex(SunshineCloudError, "micromamba"):
             require_application_access()
+
+
+    @patch("sunshinecloud.permissions.os.removexattr")
+    @patch("sunshinecloud.permissions.os.chown")
+    @patch("sunshinecloud.permissions.grp.getgrnam")
+    def test_secure_tree_removes_access_and_default_acls(
+        self, group_mock, _chown_mock, removexattr_mock
+    ):
+        group_mock.return_value.gr_gid = 2000
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "environment"
+            (root / "lib").mkdir(parents=True)
+            (root / "lib" / "module.py").write_text("value = 1\\n", encoding="utf-8")
+            secure_tree(root, owner_name=None)
+            calls = [
+                call(root, "system.posix_acl_access", follow_symlinks=False),
+                call(root, "system.posix_acl_default", follow_symlinks=False),
+                call(root / "lib", "system.posix_acl_access", follow_symlinks=False),
+                call(root / "lib", "system.posix_acl_default", follow_symlinks=False),
+                call(root / "lib" / "module.py", "system.posix_acl_access", follow_symlinks=False),
+                call(root / "lib" / "module.py", "system.posix_acl_default", follow_symlinks=False),
+            ]
+            for expected in calls:
+                self.assertIn(expected, removexattr_mock.call_args_list)
+
+
+    @patch("sunshinecloud.permissions.pwd.getpwnam")
+    @patch("sunshinecloud.permissions.os.chown")
+    @patch("sunshinecloud.permissions.grp.getgrnam")
+    def test_secure_tree_uses_setgid_service_group_for_mutable_venv(
+        self, group_mock, chown_mock, user_mock
+    ):
+        group_mock.return_value.gr_gid = 120
+        user_mock.return_value.pw_uid = 1234
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "environment"
+            (root / "bin").mkdir(parents=True)
+            executable = root / "bin" / "python"
+            executable.write_text("#!/bin/sh\n", encoding="utf-8")
+            executable.chmod(0o755)
+            package = root / "module.py"
+            package.write_text("value = 1\n", encoding="utf-8")
+            secure_tree(root, group_name="sdwebui", owner_name="sdwebui")
+            self.assertEqual(root.stat().st_mode & 0o7777, 0o2770)
+            self.assertEqual((root / "bin").stat().st_mode & 0o7777, 0o2770)
+            self.assertEqual(executable.stat().st_mode & 0o777, 0o770)
+            self.assertEqual(package.stat().st_mode & 0o777, 0o660)
+            self.assertIn(call(root, 1234, 120), chown_mock.call_args_list)
 
 
 if __name__ == "__main__":
