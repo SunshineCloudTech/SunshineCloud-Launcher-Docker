@@ -63,6 +63,12 @@ jobs:
           set -euo pipefail
           ./scripts/install-ubuntu.sh --backend "$BACKEND"
 
+      - name: Exercise real bundled uv Python environment management
+        run: |
+          set -euo pipefail
+          test -x /opt/sunshinecloud/bin/uv
+          PYTHONPATH=src python3 tests/test_python_environment_integration.py
+
       - name: Verify sdwebui can install Python extension dependencies
         run: |
           set -euo pipefail
