@@ -223,7 +223,7 @@ PY
     -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \
     install -y "$deb_file"
 
-  echo "==> Verifying installed core package and persistent Runtime tools"
+  echo "==> Verifying installed Platform package and persistent Runtime tools"
   sudo dpkg -V sunshinecloud-platform
   sudo test -x /opt/sunshinecloud/bin/micromamba
   sudo test -x /opt/sunshinecloud/bin/uv
@@ -240,7 +240,7 @@ PY
     echo "==> Installing AUTOMATIC1111 through the supported admin CLI"
     sudo sunshinecloud-admin install automatic1111 --backend "$backend"
   else
-    echo "Core installation completed. To install the application later:"
+    echo "Platform installation completed. To install the application later:"
     echo "  sudo sunshinecloud-admin install automatic1111 --backend cpu"
     echo "For a preconfigured NVIDIA driver, use --backend cuda-12.8."
   fi
