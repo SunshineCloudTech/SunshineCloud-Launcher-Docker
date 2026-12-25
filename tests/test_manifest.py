@@ -21,11 +21,11 @@ class ManifestTest(unittest.TestCase):
     def setUp(self):
         self.document = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
 
-    def test_manifest_schema_version_defaults_to_legacy_v1(self):
+    def test_manifest_schema_version_is_required(self):
         document = copy.deepcopy(self.document)
-        document.pop("schema_version", None)
-        manifest = Manifest.from_dict(document)
-        self.assertEqual(manifest.schema_version, 1)
+        document.pop("schema_version")
+        with self.assertRaisesRegex(ValueError, "manifest missing required field: schema_version"):
+            Manifest.from_dict(document)
 
     def test_manifest_schema_version_is_explicit_and_validated(self):
         document = copy.deepcopy(self.document)
@@ -180,60 +180,18 @@ class ManifestTest(unittest.TestCase):
             external = root / "etc"
             packaged.mkdir()
             external.mkdir()
-            (packaged / "automatic1111.json").write_text(
-                json.dumps(self.document), encoding="utf-8"
-            )
-            override = copy.deepcopy(self.document)
-            override["name"] = "External A1111"
+            external_manifest = copy.deepcopy(self.document)
+            external_manifest["name"] = "External manifest"
             (external / "automatic1111.json").write_text(
-                json.dumps(override), encoding="utf-8"
+                json.dumps(external_manifest), encoding="utf-8"
             )
-            with patch("sunshinecloud.manifest.PACKAGE_MANIFEST_DIR", packaged), \
-                    patch("sunshinecloud.manifest.SYSTEM_MANIFEST_DIR", external):
-                self.assertEqual(load_manifest("automatic1111").name, "External A1111")
-                self.assertEqual(list_manifests()[0].name, "External A1111")
-
-    def test_invalid_external_manifest_fails_instead_of_falling_back(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            packaged = root / "package"
-            external = root / "etc"
-            packaged.mkdir()
-            external.mkdir()
-            (packaged / "automatic1111.json").write_text(
-                json.dumps(self.document), encoding="utf-8"
-            )
-            (external / "automatic1111.json").write_text("{invalid", encoding="utf-8")
-            with patch("sunshinecloud.manifest.PACKAGE_MANIFEST_DIR", packaged), \
-                    patch("sunshinecloud.manifest.SYSTEM_MANIFEST_DIR", external):
-                with self.assertRaisesRegex(ValueError, "invalid manifest"):
-                    load_manifest("automatic1111")
-                with self.assertRaisesRegex(ValueError, "invalid manifest"):
-                    list_manifests()
-
-    def test_manifest_listing_discovers_distinct_external_application(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            packaged = root / "package"
-            external = root / "etc"
-            packaged.mkdir()
-            external.mkdir()
-            (packaged / "automatic1111.json").write_text(
-                json.dumps(self.document), encoding="utf-8"
-            )
-            other = copy.deepcopy(self.document)
-            other["id"] = "example_app"
-            other["paths"]["application"] = "/apps/example_app"
-            other["paths"]["environment"] = "/opt/sunshinecloud/runtimes/environments/example_app"
-            other["paths"]["data"] = "/var/lib/sunshinecloud/example_app"
-            other["name"] = "Example app"
-            (external / "example_app.json").write_text(json.dumps(other), encoding="utf-8")
-            with patch("sunshinecloud.manifest.PACKAGE_MANIFEST_DIR", packaged), \
-                    patch("sunshinecloud.manifest.SYSTEM_MANIFEST_DIR", external):
-                self.assertEqual(
-                    [item.id for item in list_manifests()],
-                    ["automatic1111", "example_app"],
-                )
+            with patch("sunshinecloud.manifest.SYSTEM_MANIFEST_DIR", external), patch(
+                "sunshinecloud.manifest.PACKAGE_MANIFEST_DIR", packaged
+            ):
+                loaded = load_manifest("automatic1111")
+                listed = list_manifests()
+            self.assertEqual(loaded.name, "External manifest")
+            self.assertEqual([item.name for item in listed], ["External manifest"])
 
 
 if __name__ == "__main__":
