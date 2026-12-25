@@ -7,7 +7,6 @@ offline and does not require the platform installation.
 import csv
 import hashlib
 import os
-import platform
 import subprocess
 import sys
 import tempfile
