@@ -1,4 +1,4 @@
-name: Debian package
+name: SunshineCloud Platform Debian package
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Debian ${{ matrix.debian }} package
+    name: Platform package on Debian ${{ matrix.debian }}
     runs-on: ubuntu-latest
     container:
       image: debian:${{ matrix.debian }}
@@ -79,7 +79,7 @@ jobs:
           print("Verified package-bundled micromamba and uv payloads.")
           PY
 
-      - name: Install Debian package and verify bundled runtime tools
+      - name: Install current-checkout Platform package and verify runtime tools
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends adduser curl sudo supervisor wget python3
@@ -109,7 +109,7 @@ jobs:
           retention-days: 14
   
   release:
-    name: Publish versioned GitHub Release
+    name: Publish versioned SunshineCloud AI Platform Release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     concurrency:
       group: sunshinecloud-release-${{ github.repository }}
