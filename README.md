@@ -24,10 +24,10 @@ The recommended installation method for end users is to download the published D
 ```bash
 cd ~/Downloads
 sudo apt-get update
-sudo apt-get install ./sunshinecloud-platform_<version>_amd64.deb
+sudo apt-get install ./sunshinecloud-platform_*_amd64.deb
 ```
 
-Replace `<version>` with the version in the downloaded filename. APT installs the package and its dependencies. The package post-installation step initializes the bundled micromamba/uv runtime and creates the required system accounts and directories.
+Make sure the wildcard matches exactly one downloaded package. APT installs the package and its dependencies. The package post-installation step initializes the bundled micromamba/uv runtime and creates the required system accounts and directories.
 
 Supported platforms:
 
