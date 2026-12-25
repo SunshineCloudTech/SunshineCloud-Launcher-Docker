@@ -1,12 +1,12 @@
 # SunshineCloud AI Platform
 
-**SunshineCloud AI Platform** is a Linux AI Application & Runtime Management Platform. **SunshineCloud Platform** is its core runtime and application lifecycle component, providing a unified CLI and managed runtime foundation. AUTOMATIC1111 is the first integrated application; ComfyUI, Ollama, and llama.cpp are planned application modules. The first implementation manages AUTOMATIC1111 v1.10.1 at the fixed upstream commit documented in `src/sunshinecloud/manifests/automatic1111.json`.
+**SunshineCloud AI Platform** is a Linux AI Application & Runtime Management Platform. **SunshineCloud Platform** is its core runtime and application lifecycle component, providing a unified CLI and managed runtime foundation. AUTOMATIC1111 is the first integrated application. V1.0 adds independent adapters for Stable Diffusion WebUI Forge and ComfyUI. Ollama and llama.cpp are explicitly outside the V1.0 scope. The first implementation manages AUTOMATIC1111 v1.10.1 at the fixed upstream commit documented in `src/sunshinecloud/manifests/automatic1111.json`.
 
 ## System layout
 
 - `/opt/sunshinecloud/bin/micromamba` and `uv`: persistent shared framework tools, installed from the package-bundled, checksum-pinned payload under `/usr/lib/sunshinecloud/runtime-tools/`.
-- `/opt/sunshinecloud/runtimes/environments/<app>`: per-application micromamba environment.
-- `/apps/<app>`: replaceable application source.
+- Existing AUTOMATIC1111 source remains at `/apps/automatic1111`; new application source roots follow `/app/stable-diffusion-webui/`, `/app/stable-diffusion-webui-forge/`, and `/app/stable-diffusion-comfyui/`.
+- Existing AUTOMATIC1111 environment remains at `/opt/sunshinecloud/runtimes/environments/automatic1111`; new application environments use `/opt/sunshinecloud/environments/<app>/`.
 - `/var/lib/sunshinecloud/<app>`: persistent application data.
 - `/etc/supervisor/conf.d/sunshinecloud-<app>.conf`: Supervisor service.
 - AUTOMATIC1111 listens directly on `0.0.0.0:7860`; access is controlled by the host firewall and network policy.
@@ -83,3 +83,18 @@ sunshinecloud-version
 ```
 
 `sunshinecloud-admin launch` installs and initializes the application when needed. Regular `sunshinecloud-launch` only starts an already installed application; `start` never resolves or installs dependencies. Users who need lifecycle commands belong to `micromamba` or `micromamba-admin`; application installation and upgrades are restricted to root or the controlled administrator entrypoint.
+
+
+## V1.0 product and engineering baseline
+
+The authoritative product scope, feature requirements, architecture, directory policy, roadmap, acceptance criteria, and implementation status are maintained in:
+
+- [Product Vision](docs/PRODUCT_VISION.md)
+- [Feature Specification](docs/FEATURE_SPECIFICATION.md)
+- [System Architecture](docs/SYSTEM_ARCHITECTURE.md)
+- [Directory Structure](docs/DIRECTORY_STRUCTURE.md)
+- [Development Roadmap](docs/DEVELOPMENT_ROADMAP.md)
+- [Acceptance Criteria](docs/ACCEPTANCE_CRITERIA.md)
+- [Implementation Status](docs/IMPLEMENTATION_STATUS.md)
+
+These V1.0 documents supersede conflicting historical roadmap statements. Existing AUTOMATIC1111 source, runtime, and data paths remain compatibility commitments; no automatic migration is implied.
