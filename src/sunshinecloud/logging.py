@@ -14,9 +14,9 @@ from .operations import OperationOutcome, OperationState, monotonic_seconds, utc
 
 LOG_DIR = Path("/var/log/sunshinecloud")
 OPERATIONS_DIR = LOG_DIR / "operations"
-_SECRET_FLAGS = {"--password", "--token", "--api-key", "--apikey", "--api_key", "--api-token", "--client-secret", "--secret", "--access-token", "--refresh-token"}
+_SECRET_FLAG = re.compile(r"(?i)^--(?:password|token|api[-_]?key|api[-_]?token|apikey|client[-_]?secret|secret|access[-_]?token|refresh[-_]?token)$")
 _INLINE_SECRET = re.compile(
-    r"(?i)(--(?:password|token|api[-_]key|api-token|apikey|client-secret|secret|access-token|refresh-token)=)([^\s]+)"
+    r"(?i)(--(?:password|token|api[-_]?key|api[-_]?token|apikey|client[-_]?secret|secret|access[-_]?token|refresh[-_]?token)=)([^\s]+)"
 )
 _URL_CREDENTIALS = re.compile(r"(?i)(https?://)[^/@\s]+@")
 _BEARER = re.compile(r"(?i)(\bBearer\s+)[A-Za-z0-9._~+/=-]+")
@@ -56,7 +56,7 @@ def redact_command(command: list[str]) -> list[str]:
             redacted.append("<redacted>")
             hide_next = False
             continue
-        if value.lower() in _SECRET_FLAGS:
+        if _SECRET_FLAG.fullmatch(value):
             redacted.append(value)
             hide_next = True
             continue
