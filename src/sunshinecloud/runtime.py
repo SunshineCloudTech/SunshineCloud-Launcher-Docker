@@ -248,7 +248,10 @@ def run(
     logger.info("$ %s", safe_command)
     if cwd is not None:
         logger.info("working directory: %s", cwd)
-    logger.info("environment: %s", "inherited" if env is None else "explicit (values redacted)")
+    if env is None:
+        logger.info("environment: inherited")
+    else:
+        logger.info("environment variable names: %s", ", ".join(sorted(env)) or "(empty); values redacted")
     try:
         result = subprocess.run(
             command, cwd=str(cwd) if cwd else None, env=env, text=True,
