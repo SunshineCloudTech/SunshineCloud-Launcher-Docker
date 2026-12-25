@@ -78,11 +78,12 @@ def inspect_python(executable: str | Path) -> PythonInterpreter:
         ) from exc
     if not isinstance(version, str) or not version:
         raise SunshineCloudError(f"Python interpreter returned an invalid version: {candidate}")
-    return PythonInterpreter(candidate.resolve(), version)
+    return PythonInterpreter(candidate.absolute(), version)
 
 
 def discover_python(candidates: Iterable[str | Path]) -> PythonInterpreter:
     """Return the first usable interpreter from an adapter-defined preference list."""
+    candidates = tuple(candidates)
     failures = []
     for candidate in candidates:
         try:
