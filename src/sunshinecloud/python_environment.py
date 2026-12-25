@@ -184,6 +184,8 @@ def install_requirements(
             previous = json.loads(metadata_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             raise SunshineCloudError(f"Python runtime metadata is invalid: {metadata_path}") from exc
+        if not isinstance(previous, dict):
+            raise SunshineCloudError(f"Python runtime metadata must be an object: {metadata_path}")
     metadata = {
         "schema_version": 1,
         "python_version": inspect_python(python).version,
