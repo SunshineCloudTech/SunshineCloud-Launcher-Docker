@@ -16,6 +16,8 @@ class OperationOutcomeTests(unittest.TestCase):
             with patch.object(sunshine_logging, "OPERATIONS_DIR", Path(directory)):
                 with patch("sunshinecloud.logging.grp.getgrnam", side_effect=KeyError):
                     with sunshine_logging.operation_log("comfyui", "install", None, ["install", "comfyui"]) as log:
+                        running = json.loads(log.with_suffix(".json").read_text(encoding="utf-8"))
+                        self.assertEqual(running["state"], "running")
                         log.write_text("operation transcript\n", encoding="utf-8")
                 outcome_path = log.with_suffix(".json")
                 outcome = json.loads(outcome_path.read_text(encoding="utf-8"))
