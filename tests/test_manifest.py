@@ -21,11 +21,11 @@ class ManifestTest(unittest.TestCase):
     def setUp(self):
         self.document = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
 
-    def test_manifest_schema_version_defaults_to_legacy_v1(self):
+    def test_manifest_schema_version_is_required(self):
         document = copy.deepcopy(self.document)
-        document.pop("schema_version", None)
-        manifest = Manifest.from_dict(document)
-        self.assertEqual(manifest.schema_version, 1)
+        document.pop("schema_version")
+        with self.assertRaisesRegex(ValueError, "manifest missing required field: schema_version"):
+            Manifest.from_dict(document)
 
     def test_manifest_schema_version_is_explicit_and_validated(self):
         document = copy.deepcopy(self.document)

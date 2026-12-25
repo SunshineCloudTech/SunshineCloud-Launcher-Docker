@@ -54,18 +54,18 @@ class Manifest:
     healthcheck_type: str
     healthcheck_path: str
     healthcheck_statuses: tuple[int, ...]
-    schema_version: int = 1
+    schema_version: int
 
     @classmethod
     def from_dict(cls, value: dict) -> "Manifest":
         if not isinstance(value, dict):
             raise ValueError("manifest must be a JSON object")
-        for key in ("id", "name", "version", "source", "paths", "runtime",
+        for key in ("schema_version", "id", "name", "version", "source", "paths", "runtime",
                     "service", "launch", "healthcheck"):
             if key not in value:
                 raise ValueError(f"manifest missing required field: {key}")
 
-        schema_version = value.get("schema_version", 1)
+        schema_version = value["schema_version"]
         if (not isinstance(schema_version, int) or isinstance(schema_version, bool)
                 or schema_version != 1):
             raise ValueError(f"unsupported manifest schema_version: {schema_version!r}")
