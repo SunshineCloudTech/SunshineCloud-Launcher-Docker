@@ -139,7 +139,7 @@ jobs:
             echo "Skipping stale release run for $SOURCE_SHA; main is now $latest_sha."
             exit 0
           fi
-          version="$(sed -n '1s/^sunshinecloud (\([^)]*\)).*/\1/p' debian/changelog)"
+          version="$(sed -n '1s/^sunshinecloud-platform (\([^)]*\)).*/\1/p' debian/changelog)"
           package="$(find release -maxdepth 1 -type f -name 'sunshinecloud-platform_*.deb' -print -quit)"
           test -n "$package"
           package_version="$(dpkg-deb -f "$package" Version)"
@@ -189,7 +189,7 @@ jobs:
             echo "Skipping stale release run for $GITHUB_SHA; main is now $latest_sha."
             exit 0
           fi
-          version="$(sed -n '1s/^sunshinecloud (\([^)]*\)).*/\1/p' debian/changelog)"
+          version="$(sed -n '1s/^sunshinecloud-platform (\([^)]*\)).*/\1/p' debian/changelog)"
           tag="v$version"
           gh release create "$tag" release/* \
             --title "SunshineCloud AI Platform $version" \
