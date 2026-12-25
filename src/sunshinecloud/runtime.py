@@ -15,7 +15,7 @@ from typing import Callable, Iterable, Iterator
 
 from .errors import SunshineCloudError
 from .manifest import TorchSpec
-from .logging import redact_command
+from .logging import redact_command, redact_text
 
 
 MICROMAMBA = "/opt/sunshinecloud/bin/micromamba"
@@ -232,31 +232,68 @@ def run(
     cwd: Path | None = None,
     check: bool = True,
     env: dict[str, str] | None = None,
+    timeout: float | None = None,
 ) -> subprocess.CompletedProcess:
+    """Execute an argv command and capture a consistent, redacted transcript.
+
+    Environment values are passed unchanged to the child process and are never
+    logged. stdout/stderr remain separate on successful CompletedProcess results.
+    """
+    if not command or not all(isinstance(part, str) for part in command):
+        raise ValueError("command must be a non-empty list of strings")
+    if timeout is not None and timeout <= 0:
+        raise ValueError("timeout must be greater than zero")
     logger = logging.getLogger("sunshinecloud.command")
-    logger.info("$ %s", shlex.join(redact_command(command)))
+    safe_command = shlex.join(redact_command(command))
+    logger.info("$ %s", safe_command)
     if cwd is not None:
         logger.info("working directory: %s", cwd)
+    if env is None:
+        logger.info("environment: inherited")
+    else:
+        logger.info("environment variable names: %s", ", ".join(sorted(env)) or "(empty); values redacted")
     try:
         result = subprocess.run(
             command, cwd=str(cwd) if cwd else None, env=env, text=True,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=check,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
+            timeout=timeout,
         )
         if result.stdout and result.stdout.strip():
-            logger.info("command output:\n%s", result.stdout.rstrip())
+            logger.info("stdout:\n%s", redact_text(result.stdout.rstrip()))
+        if result.stderr and result.stderr.strip():
+            logger.info("stderr:\n%s", redact_text(result.stderr.rstrip()))
         logger.info("command exit code: %s", result.returncode)
+        if check and result.returncode != 0:
+            detail = "\n".join(part for part in (result.stdout, result.stderr) if part)
+            detail = redact_text(detail.rstrip()) or "command failed without output"
+            raise SunshineCloudError(
+                f"command failed ({safe_command}), exit code {result.returncode}:\n{detail}"
+            )
         return result
     except FileNotFoundError as exc:
         logger.exception("command executable was not found")
         raise SunshineCloudError(f"required executable not found: {command[0]}") from exc
     except subprocess.CalledProcessError as exc:
-        detail = exc.stdout if exc.stdout else "command failed without output"
+        stdout = exc.stdout or exc.output or ""
+        stderr = exc.stderr or ""
+        detail = "\n".join(part for part in (stdout, stderr) if part)
+        detail = redact_text(detail.rstrip()) or "command failed without output"
         logger.error("command exit code: %s", exc.returncode)
-        logger.error("command output:\n%s", detail.rstrip())
+        logger.error("command output:\n%s", detail)
         raise SunshineCloudError(
-            f"command failed ({shlex.join(redact_command(command))}):\n{detail.rstrip()}"
+            f"command failed ({safe_command}), exit code {exc.returncode}:\n{detail}"
         ) from exc
-
+    except subprocess.TimeoutExpired as exc:
+        stdout = exc.stdout.decode(errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+        stderr = exc.stderr.decode(errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+        if stdout.strip():
+            logger.error("stdout before timeout:\n%s", redact_text(stdout.rstrip()))
+        if stderr.strip():
+            logger.error("stderr before timeout:\n%s", redact_text(stderr.rstrip()))
+        logger.error("command timed out after %s seconds", timeout)
+        raise SunshineCloudError(
+            f"command timed out after {timeout} seconds ({safe_command})"
+        ) from exc
 
 def ensure_core_tools() -> None:
     for path in (MICROMAMBA, UV):

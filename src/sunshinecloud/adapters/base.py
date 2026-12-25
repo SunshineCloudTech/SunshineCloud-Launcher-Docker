@@ -1,17 +1,43 @@
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 
 from ..manifest import Manifest
+
+
+@dataclass(frozen=True)
+class AdapterCapabilities:
+    """Optional behaviors exposed by an application adapter.
+
+    The platform must not assume that every application supports an
+    AUTOMATIC1111-specific report, service reconfiguration, or compute backend.
+    """
+
+    compute_backends: tuple[str, ...] = ()
+    default_compute_backend: str | None = None
+    installation_report: bool = False
+    service_reconfiguration: bool = False
+
+    def __post_init__(self) -> None:
+        if len(set(self.compute_backends)) != len(self.compute_backends):
+            raise ValueError("compute_backends must contain unique values")
+        if self.default_compute_backend is not None and self.default_compute_backend not in self.compute_backends:
+            raise ValueError("default_compute_backend must be one of compute_backends")
 
 
 class ApplicationAdapter(ABC):
     def __init__(self, manifest: Manifest):
         self.manifest = manifest
 
-    @abstractmethod
-    def validate(self, backend: str) -> None: ...
+    @property
+    def capabilities(self) -> AdapterCapabilities:
+        """Return optional adapter capabilities; the base contract is conservative."""
+        return AdapterCapabilities()
 
     @abstractmethod
-    def install(self, backend: str, *, force: bool = False) -> None: ...
+    def validate(self, backend: str | None = None) -> None: ...
+
+    @abstractmethod
+    def install(self, backend: str | None = None, *, force: bool = False) -> None: ...
 
     @abstractmethod
     def start(self) -> None: ...
@@ -32,7 +58,7 @@ class ApplicationAdapter(ABC):
     def healthcheck(self) -> bool: ...
 
     @abstractmethod
-    def upgrade(self, backend: str) -> None: ...
+    def upgrade(self, backend: str | None = None) -> None: ...
 
     @abstractmethod
     def uninstall(self, purge_data: bool = False) -> None: ...

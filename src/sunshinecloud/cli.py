@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .adapters import ADAPTERS
+from .adapters import create_adapter
 from .errors import NotInstalledError, SunshineCloudError, UnsupportedApplicationError
 from .hardware import cuda_runtime_status, nvidia_status
 from .logging import configure_logging, operation_log, read_operation_logs
@@ -20,12 +20,29 @@ from .runtime import initialize_core_tools, run, sha256
 
 def adapter_for(application_id: str):
     manifest = load_manifest(application_id)
-    adapter_class = ADAPTERS.get(application_id)
-    if adapter_class is None:
-        raise UnsupportedApplicationError(
-            f"application {application_id} is registered but has no implementation"
+    return create_adapter(manifest)
+
+
+def _resolve_backend(adapter, requested_backend: str | None) -> str | None:
+    capabilities = adapter.capabilities
+    supported = capabilities.compute_backends
+    if not supported:
+        if requested_backend is not None:
+            raise UnsupportedApplicationError(
+                f"{adapter.manifest.id} does not support compute backend selection"
+            )
+        return None
+    backend = requested_backend or capabilities.default_compute_backend
+    if backend is None:
+        raise SunshineCloudError(
+            f"{adapter.manifest.id} requires an explicit compute backend"
         )
-    return adapter_class(manifest)
+    if backend not in supported:
+        choices = ", ".join(supported)
+        raise SunshineCloudError(
+            f"unsupported compute backend {backend!r} for {adapter.manifest.id}; supported: {choices}"
+        )
+    return backend
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -38,11 +55,11 @@ def build_parser() -> argparse.ArgumentParser:
         item = subcommands.add_parser(command)
         item.add_argument("application")
         if command in ("launch", "install", "upgrade"):
-            item.add_argument("--backend", choices=("cpu", "cuda-12.6", "cuda-12.8"), default="cpu")
+            item.add_argument("--backend", help="select an application-supported compute backend")
         if command == "logs":
             item.add_argument("--lines", type=int, default=200)
-            item.add_argument("--operations", action="store_true", help="show the latest install/upgrade operation log")
-            item.add_argument("--list-operations", action="store_true", help="list saved install/upgrade operation logs")
+            item.add_argument("--operations", action="store_true", help="show the latest administrative operation log")
+            item.add_argument("--list-operations", action="store_true", help="list saved administrative operation logs")
         if command == "uninstall":
             item.add_argument("--purge-data", action="store_true")
 
@@ -82,6 +99,7 @@ def application_lifecycle(argv: list[str]) -> int:
             return doctor()
 
         adapter = adapter_for(args.application)
+        backend = _resolve_backend(adapter, getattr(args, "backend", None))
         if args.command == "download-model":
             require_administrator()
             manifest = adapter.manifest
@@ -111,10 +129,10 @@ def application_lifecycle(argv: list[str]) -> int:
             state = Path("/var/lib/sunshinecloud/apps") / f"{args.application}.json"
             if not state.is_file():
                 require_administrator()
-                with operation_log(args.application, "launch", args.backend, ["launch", args.application, "--backend", args.backend]) as log_path:
+                with operation_log(args.application, "launch", backend, ["launch", args.application] + (["--backend", backend] if backend else [])) as log_path:
                     print(f"Deployment log: {log_path}", file=sys.stderr)
-                    adapter.install(args.backend)
-                    report = adapter.installation_report()
+                    adapter.install(backend)
+                    report = adapter.installation_report() if adapter.capabilities.installation_report else {}
                     if report.get("model_state") == "missing":
                         print(
                             f"{args.application}: installed; service remains stopped "
@@ -132,9 +150,9 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "install":
             require_administrator()
-            with operation_log(args.application, "install", args.backend, ["install", args.application, "--backend", args.backend]) as log_path:
+            with operation_log(args.application, "install", backend, ["install", args.application] + (["--backend", backend] if backend else [])) as log_path:
                 print(f"Deployment log: {log_path}", file=sys.stderr)
-                adapter.install(args.backend)
+                adapter.install(backend)
             print(f"{args.application}: installed")
             return 0
         if args.command == "start":
@@ -167,15 +185,19 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "upgrade":
             require_administrator()
-            with operation_log(args.application, "upgrade", args.backend, ["upgrade", args.application, "--backend", args.backend]) as log_path:
+            with operation_log(args.application, "upgrade", backend, ["upgrade", args.application] + (["--backend", backend] if backend else [])) as log_path:
                 print(f"Upgrade log: {log_path}", file=sys.stderr)
-                adapter.upgrade(args.backend)
+                adapter.upgrade(backend)
             print(f"{args.application}: upgraded")
             return 0
         if args.command == "reconfigure":
             require_administrator()
             with operation_log(args.application, "reconfigure", None, ["reconfigure", args.application]) as log_path:
                 print(f"Reconfiguration log: {log_path}", file=sys.stderr)
+                if not adapter.capabilities.service_reconfiguration:
+                    raise UnsupportedApplicationError(
+                        f"{args.application} does not support service reconfiguration"
+                    )
                 changed = adapter.reconfigure_service()
             if changed:
                 print(f"{args.application}: service configuration synchronized")
@@ -191,7 +213,9 @@ def application_lifecycle(argv: list[str]) -> int:
                 if confirm != args.application:
                     print("uninstall cancelled", file=sys.stderr)
                     return 2
-            adapter.uninstall(args.purge_data)
+            with operation_log(args.application, "uninstall", None, ["uninstall", args.application] + (["--purge-data"] if args.purge_data else [])) as log_path:
+                print(f"Uninstall log: {log_path}", file=sys.stderr)
+                adapter.uninstall(args.purge_data)
             print(f"{args.application}: uninstalled")
             return 0
         if args.command == "health":
@@ -219,17 +243,27 @@ def doctor() -> int:
     failed = False
     for manifest in list_manifests():
         adapter = adapter_for(manifest.id)
-        report = adapter.installation_report()
-        print(f"{manifest.id}: {report['state']}")
-        if report["state"] in ("incomplete", "unhealthy"):
+        if adapter.capabilities.installation_report:
+            report = adapter.installation_report()
+            state = report["state"]
+            issues = report["issues"]
+        else:
+            state = "healthy" if adapter.healthcheck() else "unhealthy"
+            issues = [] if state == "healthy" else [adapter.status()]
+        print(f"{manifest.id}: {state}")
+        if state in ("incomplete", "unhealthy"):
             failed = True
-        for issue in report["issues"]:
+        for issue in issues:
             print(f"  {issue}")
-        try:
-            record = adapter._installation_record()
-        except SunshineCloudError as exc:
+        record_loader = getattr(adapter, "_installation_record", None)
+        if record_loader is None:
             record = None
-            print(f"  GPU runtime diagnostic: unavailable ({exc})")
+        else:
+            try:
+                record = record_loader()
+            except SunshineCloudError as exc:
+                record = None
+                print(f"  GPU runtime diagnostic: unavailable ({exc})")
         if record and record.get("backend") in ("cuda-12.6", "cuda-12.8"):
             if not gpu.get("gpu_present"):
                 print("  CUDA runtime: skipped (no NVIDIA GPU visible; real-device test deferred)")

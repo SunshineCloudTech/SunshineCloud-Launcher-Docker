@@ -8,13 +8,15 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from sunshinecloud.adapters import adapter_class_for, create_adapter
+from sunshinecloud.adapters.base import AdapterCapabilities, ApplicationAdapter
 from sunshinecloud.adapters.automatic1111 import Automatic1111Adapter
 from sunshinecloud.adapters.automatic1111 import (
     _application_source,
     _install_pinned_repositories,
     _validate_environment,
 )
-from sunshinecloud.errors import SunshineCloudError
+from sunshinecloud.errors import SunshineCloudError, UnsupportedApplicationError
 from sunshinecloud.manifest import load_manifest
 from sunshinecloud.services import supervisor
 
@@ -1112,6 +1114,48 @@ class AdapterLifecycleTest(unittest.TestCase):
                 patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate:
             self.assertFalse(adapter.reconfigure_service())
         generate.assert_not_called()
+
+class AdapterRegistryAndCapabilityTest(unittest.TestCase):
+    def test_builtin_registry_resolves_only_explicitly_registered_adapters(self):
+        self.assertIs(adapter_class_for("automatic1111"), Automatic1111Adapter)
+        self.assertIsNone(adapter_class_for("comfyui"))
+        self.assertIsNone(adapter_class_for("forge"))
+
+    def test_registry_creates_adapter_from_validated_manifest(self):
+        adapter = create_adapter(load_manifest("automatic1111"))
+        self.assertIsInstance(adapter, Automatic1111Adapter)
+
+    def test_registry_rejects_registered_manifest_without_adapter(self):
+        manifest = replace(load_manifest("automatic1111"), id="comfyui")
+        with self.assertRaisesRegex(
+            UnsupportedApplicationError, "registered but has no implementation"
+        ):
+            create_adapter(manifest)
+
+    def test_base_capabilities_are_conservative_and_immutable(self):
+        capabilities = AdapterCapabilities()
+        self.assertEqual(capabilities.compute_backends, ())
+        self.assertIsNone(capabilities.default_compute_backend)
+        self.assertFalse(capabilities.installation_report)
+        self.assertFalse(capabilities.service_reconfiguration)
+        with self.assertRaises((AttributeError, TypeError)):
+            capabilities.installation_report = True
+
+    def test_automatic1111_declares_its_application_specific_capabilities(self):
+        adapter = Automatic1111Adapter(load_manifest("automatic1111"))
+        capabilities = adapter.capabilities
+        self.assertEqual(capabilities.compute_backends, ("cpu", "cuda-12.6", "cuda-12.8"))
+        self.assertEqual(capabilities.default_compute_backend, "cpu")
+        self.assertTrue(capabilities.installation_report)
+        self.assertTrue(capabilities.service_reconfiguration)
+
+    def test_capability_default_must_be_a_supported_backend(self):
+        with self.assertRaisesRegex(ValueError, "one of compute_backends"):
+            AdapterCapabilities(
+                compute_backends=("cpu",),
+                default_compute_backend="cuda-12.8",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
