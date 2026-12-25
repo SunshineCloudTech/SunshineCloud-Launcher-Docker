@@ -256,15 +256,15 @@ def run(
             timeout=timeout,
         )
         if result.stdout and result.stdout.strip():
-            logger.info("stdout:\\n%s", redact_text(result.stdout.rstrip()))
+            logger.info("stdout:\n%s", redact_text(result.stdout.rstrip()))
         if result.stderr and result.stderr.strip():
-            logger.info("stderr:\\n%s", redact_text(result.stderr.rstrip()))
+            logger.info("stderr:\n%s", redact_text(result.stderr.rstrip()))
         logger.info("command exit code: %s", result.returncode)
         if check and result.returncode != 0:
-            detail = "\\n".join(part for part in (result.stdout, result.stderr) if part)
+            detail = "\n".join(part for part in (result.stdout, result.stderr) if part)
             detail = redact_text(detail.rstrip()) or "command failed without output"
             raise SunshineCloudError(
-                f"command failed ({safe_command}), exit code {result.returncode}:\\n{detail}"
+                f"command failed ({safe_command}), exit code {result.returncode}:\n{detail}"
             )
         return result
     except FileNotFoundError as exc:
@@ -273,20 +273,20 @@ def run(
     except subprocess.CalledProcessError as exc:
         stdout = exc.stdout or exc.output or ""
         stderr = exc.stderr or ""
-        detail = "\\n".join(part for part in (stdout, stderr) if part)
+        detail = "\n".join(part for part in (stdout, stderr) if part)
         detail = redact_text(detail.rstrip()) or "command failed without output"
         logger.error("command exit code: %s", exc.returncode)
-        logger.error("command output:\\n%s", detail)
+        logger.error("command output:\n%s", detail)
         raise SunshineCloudError(
-            f"command failed ({safe_command}), exit code {exc.returncode}:\\n{detail}"
+            f"command failed ({safe_command}), exit code {exc.returncode}:\n{detail}"
         ) from exc
     except subprocess.TimeoutExpired as exc:
         stdout = exc.stdout.decode(errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
         stderr = exc.stderr.decode(errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
         if stdout.strip():
-            logger.error("stdout before timeout:\\n%s", stdout.rstrip())
+            logger.error("stdout before timeout:\n%s", redact_text(stdout.rstrip()))
         if stderr.strip():
-            logger.error("stderr before timeout:\\n%s", stderr.rstrip())
+            logger.error("stderr before timeout:\n%s", redact_text(stderr.rstrip()))
         logger.error("command timed out after %s seconds", timeout)
         raise SunshineCloudError(
             f"command timed out after {timeout} seconds ({safe_command})"
