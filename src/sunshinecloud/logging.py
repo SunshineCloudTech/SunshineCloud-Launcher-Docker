@@ -14,9 +14,9 @@ from .operations import OperationOutcome, OperationState, monotonic_seconds, utc
 
 LOG_DIR = Path("/var/log/sunshinecloud")
 OPERATIONS_DIR = LOG_DIR / "operations"
-_SECRET_FLAGS = {"--password", "--token", "--api-key", "--apikey", "--secret", "--access-token"}
+_SECRET_FLAGS = {"--password", "--token", "--api-key", "--apikey", "--api_key", "--api-token", "--client-secret", "--secret", "--access-token", "--refresh-token"}
 _INLINE_SECRET = re.compile(
-    r"(?i)(--(?:password|token|api-key|apikey|secret|access-token)=)([^\s]+)"
+    r"(?i)(--(?:password|token|api[-_]key|api-token|apikey|client-secret|secret|access-token|refresh-token)=)([^\s]+)"
 )
 _URL_CREDENTIALS = re.compile(r"(?i)(https?://)[^/@\s]+@")
 _BEARER = re.compile(r"(?i)(\bBearer\s+)[A-Za-z0-9._~+/=-]+")
@@ -54,8 +54,7 @@ def redact_command(command: list[str]) -> list[str]:
             redacted.append(value)
             hide_next = True
             continue
-        value = _INLINE_SECRET.sub(r"\1<redacted>", value)
-        value = re.sub(r"(?i)(https?://)[^/@\s]+:[^/@\s]+@", r"\1<redacted>@", value)
+        value = redact_text(value)
         redacted.append(value)
     return redacted
 
