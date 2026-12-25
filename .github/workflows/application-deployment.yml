@@ -72,7 +72,7 @@ jobs:
           id sdwebui
           sudo -u sdwebui id
           echo "===== Python environment path permissions ====="
-          namei -l "$environment/lib/python3.10/encodings/__init__.py"
+          sudo namei -l "$environment/lib/python3.10/encodings/__init__.py"
           stat -c '%A %a %U:%G %u:%g %n' \
             "$environment" "$environment/lib" "$environment/lib/python3.10" \
             "$environment/lib/python3.10/encodings" \
