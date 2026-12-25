@@ -154,7 +154,7 @@ jobs:
             scripts/install-ubuntu.sh \
             scripts/install-debian.sh \
             scripts/lib/install-common.sh
-          git archive --format=tar --prefix="sunshinecloud-$version/" "$SOURCE_SHA" \
+          git archive --format=tar --prefix="sunshinecloud-platform-$version/" "$SOURCE_SHA" \
             | gzip -n > "release/sunshinecloud-platform-source-$version.tar.gz"
 
           (
