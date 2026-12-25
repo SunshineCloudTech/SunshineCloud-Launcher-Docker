@@ -192,7 +192,7 @@ def install_requirements(
     }
     temporary = path / f".{_METADATA}.{uuid.uuid4().hex}.tmp"
     try:
-        temporary.write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+        temporary.write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         os.replace(temporary, metadata_path)
     finally:
         temporary.unlink(missing_ok=True)
