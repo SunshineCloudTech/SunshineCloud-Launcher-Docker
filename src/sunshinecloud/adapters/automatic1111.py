@@ -36,7 +36,7 @@ from ..runtime import (
 )
 from ..services import supervisor
 from ..services.config_transaction import FileSnapshot
-from .base import ApplicationAdapter
+from .base import AdapterCapabilities, ApplicationAdapter
 
 
 STATE_DIR = Path("/var/lib/sunshinecloud/apps")
@@ -440,6 +440,15 @@ def _validate_environment(environment: Path, manifest: Manifest, backend: str) -
 
 
 class Automatic1111Adapter(ApplicationAdapter):
+    @property
+    def capabilities(self) -> AdapterCapabilities:
+        return AdapterCapabilities(
+            compute_backends=self.manifest.compute_backends,
+            default_compute_backend="cpu",
+            installation_report=True,
+            service_reconfiguration=True,
+        )
+
     def _state_path(self) -> Path:
         return STATE_DIR / f"{self.manifest.id}.json"
 
