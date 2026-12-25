@@ -155,7 +155,7 @@ jobs:
             scripts/install-debian.sh \
             scripts/lib/install-common.sh
           git archive --format=tar --prefix="sunshinecloud-$version/" "$SOURCE_SHA" \
-            | gzip -n > "release/sunshinecloud-source-$version.tar.gz"
+            | gzip -n > "release/sunshinecloud-platform-source-$version.tar.gz"
 
           (
             cd release
@@ -169,7 +169,7 @@ jobs:
           fi
 
           cat > RELEASE_NOTES.md <<EOF
-          ## SunshineCloud $version
+          ## SunshineCloud AI Platform $version
 
           - Debian package: sunshinecloud-platform_${version}_amd64.deb (built and installation-verified on Debian 12 and Debian 13).
           - Ubuntu and Debian installer entrypoints are attached separately.
@@ -192,6 +192,6 @@ jobs:
           version="$(sed -n '1s/^sunshinecloud (\([^)]*\)).*/\1/p' debian/changelog)"
           tag="v$version"
           gh release create "$tag" release/* \
-            --title "SunshineCloud $version" \
+            --title "SunshineCloud AI Platform $version" \
             --notes-file RELEASE_NOTES.md \
             --target "$GITHUB_SHA"
