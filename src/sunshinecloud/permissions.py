@@ -392,14 +392,16 @@ def verify_application_permissions(
             ) from exc
         environment_owner = environment_user
 
-    try:
-        environment_gid = grp.getgrnam("sdwebui").gr_gid
-    except KeyError as exc:
-        raise SunshineCloudError("required application group does not exist: sdwebui") from exc
+    environment_gid = None
+    if environment_user is not None:
+        try:
+            environment_gid = grp.getgrnam("sdwebui").gr_gid
+        except KeyError as exc:
+            raise SunshineCloudError("required application group does not exist: sdwebui") from exc
 
     for managed, expected_uid, expected_gid, owner_label, service_environment in (
         (Path(application), 0, None, "root", False),
-        (Path(environment), environment_uid, environment_gid, environment_owner, True),
+        (Path(environment), environment_uid, environment_gid, environment_owner, environment_user is not None),
     ):
         if managed.is_symlink():
             raise SunshineCloudError(f"managed production path cannot be a symlink: {managed}")
