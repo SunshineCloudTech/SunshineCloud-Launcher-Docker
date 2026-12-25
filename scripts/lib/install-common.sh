@@ -11,7 +11,7 @@ sunshinecloud_install() {
   local backend="cpu"
   while (($#)); do
     case "$1" in
-      --Platform-only)
+      --core-only|--platform-only)
         install_automatic1111=0
         ;;
       --with-automatic1111)
@@ -26,10 +26,11 @@ sunshinecloud_install() {
       -h|--help)
         cat <<'HELP'
 Usage:
-  install-{ubuntu|debian}.sh [--core-only] [--with-automatic1111] [--backend cpu|cuda-12.6|cuda-12.8]
+  install-{ubuntu|debian}.sh [--platform-only|--core-only] [--with-automatic1111] [--backend cpu|cuda-12.6|cuda-12.8]
 
 Options:
-  --core-only             Install/upgrade the SunshineCloud Platform package only (default).
+  --platform-only         Install/upgrade the SunshineCloud Platform package only (default).
+  --core-only             Backward-compatible alias for --platform-only.
   --with-automatic1111    Also install the AUTOMATIC1111 application using CPU backend.
   --backend BACKEND       Also install AUTOMATIC1111 with cpu, cuda-12.6, or cuda-12.8 backend.
   -h, --help              Show this help.
