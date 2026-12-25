@@ -49,8 +49,8 @@ class OfficialInstallerScriptsTest(unittest.TestCase):
         self.assertIn('sudo sunshinecloud-admin install automatic1111 --backend "$backend"', self.common)
         self.assertIn('No package purge was performed', self.common)
 
-    def test_core_declares_base_runtime_dependencies_without_caddy(self):
-        package = self.control.split("Package: sunshinecloud-core", 1)[1]
+    def test_platform_declares_base_runtime_dependencies_without_caddy(self):
+        package = self.control.split("Package: sunshinecloud-platform", 1)[1]
         for dependency in ("curl", "wget", "python3"):
             self.assertRegex(package, rf"(?m)^\s+{dependency},?$")
         self.assertNotRegex(package, re.compile(r"(?i)\bcaddy\b"))
