@@ -104,48 +104,62 @@ The OS/interpreter/package inventory above was collected during this acceptance 
 
 ### Test baseline comparison
 
-| Test item | Base Commit | PR Head | Conclusion |
-| --- | --- | --- | --- |
-| Passed | 153 in the earlier, non-isolated run on the base source tree; commit SHA was not recorded in that run's transcript. | Not run in an independent clean checkout; result unknown. | No formal paired comparison. |
-| Failed | 1 in the earlier run. | Unknown. | Cannot determine regression status. |
-| Errors | 2 in the earlier run. | Unknown. | Cannot determine whether the same errors reproduce. |
-| `test_logging` | `test_read_operation_logs_lists_and_reads_latest_transcript` failed: `AssertionError: 'complete' not found in 'Latest operation log: ...\nsecond'`. | Unknown. | Observed symptom only; not confirmed pre-existing by a clean paired run. |
-| `test_permissions` | `test_repository_upgrade_guard_detects_ignored_files` and `test_repository_upgrade_guard_detects_untracked_files` each errored during `git commit -qm initial` with exit 128. The test transcript does not include Git's underlying stderr, so the cause is unknown. | Unknown. | Observed fixture-setup errors only; not confirmed pre-existing by a clean paired run. |
+The exact Base commit was tested in a separate, clean worktree:
 
-The earlier transcript was produced before the PR commit, in the primary checkout on `main` after `ARCHITECTURE_AUDIT.md` had been created as an untracked file. The checkout was not clean, and the test transcript did not record `git rev-parse HEAD`; the branch was observed synchronized with `origin/main` at audit start, and the base SHA was verified later. The `make test` command returned exit code **2**. Treat this as preliminary evidence for the base source tree, **not** as the required clean-worktree Base run.
+- Base: `cf9c76c758040e6bcdce12a82312ba19387667d4`
+- Worktree: `/tmp/sunshinecloud-base-test`
+- `git status --short --branch`: clean before and after the test.
+- Command: `make test`
+- Result: **156 tests; 153 passed, 1 failed, 2 errors; exit code 2.**
 
-Two independent worktrees (`/tmp/sunshinecloud-audit-base-cf9c76c` and `/tmp/sunshinecloud-audit-head-8166e98`) were subsequently created and verified clean at the exact Base and Head SHAs. Invoking `make test` in those worktrees was denied by the execution permission gate because the targets were outside the session workspace. The commands did not start and produced no Base/Head results. The saved earlier output is retained below as the complete preliminary transcript; it cannot substitute for the requested paired run.
+The three failing test cases were investigated without modifying repository code or tests:
 
-The Base-to-Head Git diff contains only the addition of `ARCHITECTURE_AUDIT.md`; no runtime code, tests, or workflow files changed. That limits the possible code regression surface but does not establish the requested test comparison.
+| Test | Observed cause | Assessment |
+| --- | --- | --- |
+| `test_read_operation_logs_lists_and_reads_latest_transcript` | The test creates two operation-log files in quick succession. Their `mtime_ns` values can be identical, so ordering by modification time does not guarantee that the second-created transcript is selected. The agent reports 20 consecutive no-delay reproductions selecting the wrong transcript. | A reproducible test/ordering issue on the Base source. It is not evidence of a production runtime regression by itself; the selection logic and test's assumptions need a separately scoped fix. |
+| `test_repository_upgrade_guard_detects_ignored_files` | The fixture's temporary `git commit -qm initial` exited 128. Read-only diagnosis found environment-injected mandatory GPG signing; the signing proxy rejected the commit because the temporary commit message lacked a required `Co-authored-by` trailer. | Environment/configuration interference in the test runner, not evidence that the repository's upgrade guard is defective. |
+| `test_repository_upgrade_guard_detects_untracked_files` | Same temporary Git commit setup and same forced-signing failure. | Same environment/configuration issue. |
+
+The two Git fixture errors must not be labeled repository defects: they occur before the assertions under test, during temporary repository setup, and the reported stderr identifies the externally injected signing requirement. Conversely, the logging failure does reproduce against the clean Base source and remains a real baseline test issue until its ordering assumption is corrected.
+
+The PR Head differs from Base only by the addition of `ARCHITECTURE_AUDIT.md`; no runtime source, test, or workflow files changed. More importantly, the exact PR Head was exercised by GitHub Actions run [#279](https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker/actions/runs/51736692993): the Debian 12 and Debian 13 jobs each ran all **156 tests successfully**. This is a successful Head CI result, not a claim that the Base test suite is entirely green.
+
+| Test item | Base commit (clean worktree) | PR Head (Actions #279) |
+| --- | --- | --- |
+| Tests | 156 | 156 |
+| Passed | 153 | 156 |
+| Failed | 1 | 0 |
+| Errors | 2 | 0 |
+| Exit status | 2 | 0 |
+| Environment | Ubuntu 24.04.5 LTS, Python 3.12.3 (agent-recorded) | Debian 12 and Debian 13 CI jobs |
+
+The Head result does not prove the Base failures were introduced by this documentation-only PR. The two Git fixture errors are attributable to the Base test environment's forced signing configuration; the logging test failure remains a Base test issue and is not present in the Head CI execution.
 
 ### GitHub Actions verification
+
+The earlier `action_required` runs documented in the first audit pass are superseded by the successful run below. Repository Actions permissions were subsequently opened by the repository owner, and the workflow executed normally.
 
 | Field | Observed result |
 | --- | --- |
 | Workflow | `SunshineCloud Platform Debian package` (`.github/workflows/debian-package.yml`; workflow ID `464905766`) |
-| Trigger | `pull_request` with no path filter; workflow is active. The PR changes no workflow YAML. |
-| Initial run | [Run 51735449118](https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker/actions/runs/51735449118) |
-| Initial event / Head | `pull_request`; `docs/phase-1-architecture-audit` at `8166e9890433e6fc22ed28c590f2944908581f31` |
-| Latest run | [Run 51736528332](https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker/actions/runs/51736528332) |
-| Latest event / Head | `pull_request`; `docs/phase-1-architecture-audit` at `7278d8ac3cd1f4603f07b7d44bb42ddbf93d60ea` |
-| State | `completed`, conclusion `action_required` |
-| Jobs / check runs | 0 Jobs; 0 check runs; `latest_check_runs_count=0` |
-| Logs | GitHub reports `log not found`; there are no job logs to inspect. |
-| Required workflow steps | Debian 12/13 build matrix, `make test`, package build and package installation checks were **not executed**. |
-| Other workflows | The application deployment workflow is not triggered by this documentation-only PR's path filters; the installer workflow likewise does not match the changed paths. No GPU test was run. |
+| Run | [Run 51736692993](https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker/actions/runs/51736692993), run number 279 |
+| Event / Head | `pull_request`; `docs/phase-1-architecture-audit` at `1026fd6ba604f2aaead2dca0e7853e5119f6fd47` |
+| Overall result | `completed`, conclusion `success` |
+| Debian 12 job | Completed successfully; all 156 unit tests passed; Debian package built and installed; runtime-tool verification passed. |
+| Debian 13 job | Completed successfully; all 156 unit tests passed; Debian package built and installed; runtime-tool verification passed. |
+| Release job | Skipped, as expected for a `pull_request` event. |
+| GPU inference | Not run; these hosted Debian package jobs do not provide evidence of physical-GPU inference. |
 
-The PR is same-repository (not a fork); the workflow's `pull_request` trigger is valid, and the PR has no review records. These observations rule out the fork-PR explanation but do not identify why GitHub concluded `action_required`. Reading the repository Actions permissions endpoint returned HTTP 403 (`Resource not accessible by integration`); this session cannot inspect repository approval/policy settings. No setting was changed, no approval was bypassed, and the run is not a CI pass.
-
-**Normal PR update attempts:** Report-only pushes at `75f57a8` and `7278d8a` both produced `pull_request` runs, later listed as `51736425307` and `51736528332`; both runs concluded `action_required`. The latest run was confirmed to have 0 Jobs, 0 check runs, and no logs. An immediate list after the first update had not yet shown its run; the later query did. This proves that PR updates reach the workflow trigger, but they do not result in executed jobs. It does not establish the policy cause.
-
-**Required owner action:** inspect the run in GitHub Actions and the repository's Actions settings. If GitHub presents an approval action for this run, an authorized repository owner must approve it using the GitHub UI; if not, inspect the applicable repository/organization Actions policy and resolve it through the normal authorized process. After authorization, verify that Debian 12 and 13 jobs actually start and inspect their results. This agent has not established that approval is definitely the cause.
+Both job logs explicitly report `Ran 156 tests` followed by `OK`. Both build `sunshinecloud-platform_0.1.8-4_amd64.deb`; both complete the current-checkout package installation/runtime-tool verification step successfully. This validates the PR Head's unit tests and Debian package build/install path on Debian 12 and 13. It does not validate model download, application image generation, or real GPU inference.
 
 ### Known issues and status
 
-- **Confirmed historical test failures:** none. The observed failures have not been proven to exist on Base using the required clean, isolated run.
-- **PR-introduced regression:** none identified by the diff; test status on exact Head remains unverified.
-- **Unverified:** exact Base/Head paired test results, root cause of the two temporary Git fixture errors, reason for `action_required`, all Debian Actions jobs, and all GPU inference behavior.
-- **Current acceptance status: `BLOCKED_BY_BASELINE`.** The requested isolated comparison could not be run. The real Actions verification is also blocked because the workflow produced no Jobs and the repository policy cannot be read from this session.
+- **Base test baseline:** one reproducible logging-test failure remains on the clean Base commit. Its reported cause is an `mtime_ns` tie between rapidly created log files, making the test's "latest" assumption nondeterministic.
+- **Base test environment:** two permission-test errors occur during temporary Git fixture commits because the runner injects mandatory GPG signing and the signing proxy rejects the fixture commit message. These are environment-induced setup errors, not confirmed repository defects.
+- **PR Head tests:** all 156 tests passed on both Debian 12 and Debian 13 in Actions run #279.
+- **PR-introduced runtime regression:** none indicated; the PR changes only this audit document.
+- **Unverified:** real physical-GPU inference and all planned future model-manager/non-A1111 runtime functionality. These are outside this documentation-only Phase 1 change.
+- **Current acceptance status: `READY_FOR_REVIEW`.** Phase 1 audit findings and the Base/Head test evidence are now recorded, and the PR Head CI is green. This status means the PR is ready for human review only; it is not approval to merge and does not authorize Phase 2 implementation.
 
 ### Complete preliminary test transcript
 
@@ -518,7 +532,7 @@ Existing test coverage includes A1111 adapter rollback and lifecycle paths, mani
 2. **Implementation audit:** Read the CLI, manifest/runtime code, A1111 adapter, permissions, hardware checks, Supervisor integration, Debian lifecycle scripts, installer scripts, and package metadata. Confirmed no runtime/model implementation changes were made.
 3. **Coverage audit:** Reviewed existing tests, CI jobs, and user/developer docs. An earlier `make test` run reported 153 pass, 1 failure, and 2 errors; its commit SHA was not captured.
 4. **Acceptance follow-up:** Verified the PR's exact Base/Head SHAs, workflow run metadata, zero Jobs/check runs, and inability to read Actions policy settings. Created two clean worktrees, but execution of tests in those worktrees was denied; no paired result is claimed. Normal report-only PR updates produced new runs, but they completed with `action_required` before creating Jobs.
-5. **Report verification:** Checked the report for trailing whitespace and embedded the full preliminary test output. The Base-to-Head diff is limited to this audit report.
+5. **Base baseline follow-up:** Re-ran `make test` in a clean worktree at the exact Base SHA; recorded 153 pass, 1 logging failure, and 2 temporary Git fixture errors. Read-only diagnosis identified an mtime tie for the logging case and environment-injected mandatory GPG signing for the fixture commits.\n6. **Head CI verification:** Inspected Actions run #279 and both Debian job logs; each ran all 156 tests successfully, built the Debian package, and completed package installation/runtime-tool checks.\n7. **Report verification:** Updated the test baseline, Actions evidence, known-issues status, and execution log. No runtime source, tests, or workflows were changed.
 
 ## Phased implementation plan
 
