@@ -65,6 +65,17 @@ def redact_command(command: list[str]) -> list[str]:
     return redacted
 
 
+
+def _write_operation_outcome(path: Path, outcome: OperationOutcome) -> None:
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_text(
+        json.dumps(outcome.to_dict(), indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    os.chmod(temporary, 0o640)
+    os.replace(temporary, path)
+
+
 @contextmanager
 def operation_log(application: str, operation: str, backend: str | None, argv: list[str]):
     """Persist a transcript and machine-readable terminal outcome for an operation."""
@@ -90,6 +101,16 @@ def operation_log(application: str, operation: str, backend: str | None, argv: l
     state = OperationState.RUNNING
     error_type = None
     error_message = None
+    _write_operation_outcome(
+        outcome_path,
+        OperationOutcome(
+            operation_id=operation_id,
+            application=application,
+            operation=operation,
+            state=state,
+            started_at=started_at,
+        ),
+    )
     try:
         try:
             group_id = grp.getgrnam("micromamba").gr_gid
@@ -149,10 +170,7 @@ def operation_log(application: str, operation: str, backend: str | None, argv: l
             error_type=error_type,
             error_message=error_message,
         )
-        temporary = outcome_path.with_suffix(".json.tmp")
-        temporary.write_text(json.dumps(outcome.to_dict(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        os.chmod(temporary, 0o640)
-        os.replace(temporary, outcome_path)
+        _write_operation_outcome(outcome_path, outcome)
 
 
 def read_operation_logs(application: str, lines: int = 200, *, list_only: bool = False) -> str:
