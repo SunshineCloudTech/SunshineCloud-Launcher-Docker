@@ -1,6 +1,6 @@
 # SunshineCloud AI Platform — Development Roadmap V1.0
 
-**Status:** Authoritative staged roadmap. P0 is planning/audit; implementation starts only after P0.8 acceptance.
+**Status:** Authoritative staged roadmap. P0 planning is complete; implementation proceeds through gated PRs.
 
 ## P0 — Product and architecture baseline
 
@@ -11,19 +11,26 @@
 - P0.5 Roadmap: sequence dependencies, gates, and deliverables.
 - P0.6 Acceptance criteria: define verifiable pass/fail evidence per module and stage.
 - P0.7 Implementation status: map each requirement to existing code/tests/evidence and classify implemented/partial/not implemented.
-- P0.8 Consistency review and delivery: reconcile all authoritative docs and README/legacy docs; fix confirmed release workflow defect with regression tests; open PR, inspect review and latest-SHA CI, merge only when green.
+- P0.8 Consistency review and delivery: reconcile all authoritative docs and README/legacy docs; fix confirmed release workflow defect with regression tests; inspect latest-SHA CI and merge only when green.
 
-## P1 — Platform core
+## P1 — Platform Core
 
-Stabilize application registry, manifest schema/versioning, adapter contracts, operation orchestration, configuration, errors, locking, permissions, and backwards-compatible CLI. Acceptance: contract tests and unchanged A1111 regression integration.
+1. **P1.1 Manifest contract:** require explicit schema versions; validate supported versions and reject missing/unsupported versions.
+2. **P1.2 Application registry and adapter contract:** define shared Core interfaces, explicit adapter registration, per-application implementations, and capability declarations.
+3. **P1.3 Operation orchestration:** unify preconditions, application-scoped locks, operation records, execution outcomes, and postcondition checks. Crash recovery/resume remains deferred.
+4. **P1.4 Configuration and errors:** define versioned configuration, typed platform errors, and consistent CLI/API error mapping.
+5. **P1.5 Permissions and CLI contract:** centralize permission/path checks and establish the V1.0 CLI contract without requiring pre-V1.0 CLI compatibility.
+6. **P1.6 A1111 contract regression:** verify the A1111 adapter against the common contract while keeping its implementation application-owned.
+
+**P1 acceptance:** manifest validation tests; registry and adapter contract tests; operation lifecycle/locking/outcome tests; configuration/error/permission tests; and real A1111 deployment regression on the latest PR head. P1 does not claim Forge/ComfyUI are implemented.
 
 ## P2 — Runtime management
 
-Implement runtime ownership and backend abstraction; support micromamba where needed and venv/uv; declare Python and dependency policy per app; validate PyTorch/CUDA software stack. Acceptance: real isolated environment lifecycle, ownership rejection, dependency install, rollback, and supported OS matrix.
+Make Micromamba a required platform runtime component for isolated Python environment creation and ownership. Use bundled uv inside managed environments for fast dependency installation. Declare Python and PyTorch/CUDA policy per application; validate environment ownership, dependency installation, rollback, and supported OS matrix with real integration tests.
 
 ## P3 — Application adapters
 
-Implement/complete A1111 compatibility adapter, then Forge and ComfyUI independently. Audit upstream requirements and pin source/dependencies. Acceptance: install, configure, service, readiness, upgrade, rollback, uninstall/data preservation for each app on supported environments.
+Implement/complete AUTOMATIC1111, Forge, and ComfyUI as independent adapter implementations sharing only common Core contracts and reusable primitives. Audit upstream requirements and pin source/dependencies. Acceptance: install, configure, service, readiness, upgrade, rollback, uninstall, and explicit user-data lifecycle for each app on supported environments.
 
 ## P4 — Model and user data
 
@@ -35,11 +42,11 @@ Complete backend-neutral service API using Supervisor; unified logs, diagnostics
 
 ## P6 — Installation, updates, and delivery
 
-Harden Debian packages, release idempotency, upgrades, uninstall/purge, version checks, and release documentation. Acceptance: Debian 12/13 package install/upgrade/removal tests, Ubuntu deployment tests, checksums, stale-run protection, preserved data.
+Harden Debian packages, release idempotency, clean V1.0 install/upgrade/uninstall behavior, version checks, and release documentation. Acceptance: Debian 12/13 package install/upgrade/removal tests, Ubuntu deployment tests, checksums, stale-run protection, and explicit user-data handling.
 
 ## P7 — Product acceptance
 
-Run end-to-end acceptance across supported applications, runtime backends, CPU/CUDA software configurations, storage, service, diagnostics, upgrade/recovery, and release install. Physical GPU inference must be separately run on a suitable GPU host. Publish a support matrix and known limitations.
+Run end-to-end acceptance across supported applications, Micromamba-managed environments, uv dependency installation, CPU/CUDA software configurations, storage, service, diagnostics, upgrade/recovery, and release install. Physical GPU inference must be separately run on a suitable GPU host. Publish a support matrix and known limitations.
 
 ## Change gates
 
