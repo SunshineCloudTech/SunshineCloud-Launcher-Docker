@@ -1,11 +1,11 @@
-sunshinecloud (0.1.8-1) unstable; urgency=medium
+sunshinecloud (0.1.8-2) unstable; urgency=medium
 
   * Make the AUTOMATIC1111 Python environment writable by the sdwebui service account.
   * Keep application source root-owned while preserving group-readable runtime files.
   * Repair existing virtual-environment ownership and modes during package reconfiguration.
   * Add permission regression tests for service-managed Python package installation.
 
- -- SunshineCloud <maintainer@sunshinecloud.invalid>  Thu, 24 Dec 2026 23:55:00 +0800
+ -- SunshineCloud <maintainer@sunshinecloud.invalid>  Fri, 25 Dec 2026 00:00:00 +0800
 
 sunshinecloud (0.1.7-1) unstable; urgency=medium
 
