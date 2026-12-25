@@ -216,5 +216,25 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.backend, "custom-accelerator")
 
 
+    def test_doctor_uses_generic_health_contract_when_adapter_has_no_report(self):
+        manifest = SimpleNamespace(id="example_app")
+        adapter = SimpleNamespace(
+            capabilities=AdapterCapabilities(),
+            healthcheck=lambda: True,
+            status=lambda: "running",
+        )
+        output = io.StringIO()
+        with patch("sunshinecloud.cli.list_manifests", return_value=[manifest]), \
+                patch("sunshinecloud.cli.adapter_for", return_value=adapter), \
+                patch("sunshinecloud.cli.nvidia_status", return_value={
+                    "nvidia_smi": False, "gpus": [], "error": None,
+                }), \
+                patch("sunshinecloud.cli.shutil.which", return_value="/usr/bin/tool"), \
+                redirect_stdout(output):
+            result = cli.doctor()
+        self.assertEqual(result, 0)
+        self.assertIn("example_app: healthy", output.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
