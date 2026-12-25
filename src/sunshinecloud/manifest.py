@@ -54,18 +54,18 @@ class Manifest:
     healthcheck_type: str
     healthcheck_path: str
     healthcheck_statuses: tuple[int, ...]
-    schema_version: int = 1
+    schema_version: int
 
     @classmethod
     def from_dict(cls, value: dict) -> "Manifest":
         if not isinstance(value, dict):
             raise ValueError("manifest must be a JSON object")
-        for key in ("id", "name", "version", "source", "paths", "runtime",
+        for key in ("schema_version", "id", "name", "version", "source", "paths", "runtime",
                     "service", "launch", "healthcheck"):
             if key not in value:
                 raise ValueError(f"manifest missing required field: {key}")
 
-        schema_version = value.get("schema_version", 1)
+        schema_version = value["schema_version"]
         if (not isinstance(schema_version, int) or isinstance(schema_version, bool)
                 or schema_version != 1):
             raise ValueError(f"unsupported manifest schema_version: {schema_version!r}")
@@ -128,16 +128,20 @@ class Manifest:
                 for group in system_packages
             )
         ):
-            raise ValueError(
-                "runtime.dependencies.system_packages must be a list of non-empty package alternative lists"
-            )
+            raise ValueError("runtime.dependencies.system_packages must be lists of Debian package names")
         python_packages = dependencies.get("python_packages", [])
         repositories = dependencies.get("repositories", [])
         if not isinstance(python_packages, list) or any(not isinstance(item, dict) for item in python_packages):
             raise ValueError("runtime.dependencies.python_packages must be a list of package objects")
         for package in python_packages:
-            _https_url(package.get("url"), "runtime.dependencies.python_packages[].url")
-            if not isinstance(package.get("no_dependencies", False), bool):
+            if not isinstance(package.get("name"), str) or not package["name"]:
+                raise ValueError("python package name must be a non-empty string")
+            if not isinstance(package.get("url"), str) or not package["url"]:
+                raise ValueError("python package url must be a non-empty string")
+            _https_url(package["url"], "runtime.dependencies.python_packages[].url")
+            if not isinstance(package.get("commit"), str) or not _SHA.fullmatch(package["commit"]):
+                raise ValueError("python package commit must be a 40-character lowercase git SHA")
+            if "no_dependencies" in package and not isinstance(package["no_dependencies"], bool):
                 raise ValueError("python package no_dependencies must be boolean")
             build_constraints = package.get("build_constraints", [])
             if (
@@ -180,7 +184,6 @@ class Manifest:
         port = service.get("port")
         if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
             raise ValueError("service.port must be an integer in 1..65535")
-
 
         launch = _mapping(value["launch"], "launch")
         launch_command = launch.get("command")
