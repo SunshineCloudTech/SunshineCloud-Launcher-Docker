@@ -26,12 +26,14 @@ class CliTest(unittest.TestCase):
             start=lambda: self.fail("service must remain stopped without a checkpoint"),
         )
         output = io.StringIO()
-        with patch("sunshinecloud.cli.configure_logging"), \\
-                patch("sunshinecloud.cli.adapter_for", return_value=adapter), \\
-                patch("sunshinecloud.cli.require_administrator"), \\
-                patch("sunshinecloud.cli.Path.is_file", return_value=False), \\
-                patch("sunshinecloud.cli.operation_log", return_value=nullcontext(Path("/tmp/operation.log"))), \\
-                redirect_stdout(output):
+        with (
+            patch("sunshinecloud.cli.configure_logging"),
+            patch("sunshinecloud.cli.adapter_for", return_value=adapter),
+            patch("sunshinecloud.cli.require_administrator"),
+            patch("sunshinecloud.cli.Path.is_file", return_value=False),
+            patch("sunshinecloud.cli.operation_log", return_value=nullcontext(Path("/tmp/operation.log"))),
+            redirect_stdout(output),
+        ):
             result = application_lifecycle(["launch", "automatic1111"])
         self.assertEqual(result, 0)
         self.assertIn("installed; service remains stopped", output.getvalue())
