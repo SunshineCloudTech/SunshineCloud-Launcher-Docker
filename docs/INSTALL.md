@@ -73,6 +73,15 @@ This installs the CUDA-enabled software stack and deliberately does **not** requ
 
 GPU access is a runtime requirement, not an installation requirement. On deployment, the host must provide a compatible NVIDIA driver and, for containers, the NVIDIA Container Toolkit/device and driver-library injection. Run `sunshinecloud-doctor` inside the deployed environment to perform a real CUDA tensor operation and report whether the installed CUDA backend can access the GPU. A missing GPU is reported as a runtime diagnostic and does not invalidate the installed software environment. Application installation is invoked only through `sudo sunshinecloud-admin install`; the regular service lifecycle remains controlled by the SunshineCloud CLI.
 
+AUTOMATIC1111 does not bundle a Stable Diffusion checkpoint. Installation completes successfully without a model and leaves the service stopped. Download the preset MeinaMix V11 checkpoint with aria2:
+
+```bash
+sudo sunshinecloud download-model automatic1111 meinamix-v11
+sudo sunshinecloud-start automatic1111
+```
+
+The preset downloads the MeinaMix V11 SD 1.5 checkpoint from [CivitAI](https://civitai.com/models/7240?modelVersionId=119057), using its [Hugging Face mirror](https://huggingface.co/digiplay/MeinaMix_v11/blob/main/meinamix_meinaV11.safetensors). The file is about 2.13 GB. SunshineCloud verifies the published SHA-256 before accepting the download; aria2 supports resumable multi-connection transfers. The model page and its license/usage terms remain authoritative.
+
 AUTOMATIC1111 does not bundle or automatically download a Stable Diffusion checkpoint. If no model is present, installation still completes and the service remains stopped rather than reporting a failed Python/runtime installation. Put a trusted `.safetensors` model (preferred) or trusted `.ckpt` model in:
 
 ```text
