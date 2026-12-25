@@ -183,7 +183,7 @@ class PythonEnvironmentTest(unittest.TestCase):
                         command, 0,
                         json.dumps({"executable": command[0], "version": "3.10.14"}),
                     )
-                return subprocess.CompletedProcess(command, 0, "numpy==2.0.0\\n")
+                return subprocess.CompletedProcess(command, 0, "numpy==2.0.0\n")
             with patch.object(python_env, "run", side_effect=fake_run):
                 result = python_env.validate_python_environment(root / "venv", "3.10")
             self.assertEqual(result.dependency_input, "requirements.lock@deadbeef")
@@ -230,7 +230,7 @@ class PythonEnvironmentTest(unittest.TestCase):
                         json.dumps({"executable": command[0], "version": "3.11.9"}),
                     )
                 if command[1:3] == ["pip", "freeze"]:
-                    return subprocess.CompletedProcess(command, 0, "numpy==2.1.0\\n")
+                    return subprocess.CompletedProcess(command, 0, "numpy==2.1.0\n")
                 return subprocess.CompletedProcess(command, 0, "")
             with patch.object(python_env, "run", side_effect=fake_run):
                 python_env.install_requirements(
