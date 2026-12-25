@@ -79,6 +79,7 @@ class PermissionTest(unittest.TestCase):
             data = root / "data"
             app.mkdir()
             environment.mkdir()
+            environment.chmod(0o2770)
             data.mkdir()
             original_stat = Path.stat
 
