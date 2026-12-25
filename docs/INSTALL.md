@@ -9,7 +9,7 @@ SunshineCloud provides separate official installer entrypoints for Ubuntu and De
 | `scripts/install-ubuntu.sh` | Ubuntu 24.04, 26.04 | amd64 |
 | `scripts/install-debian.sh` | Debian 12, 13 | amd64 |
 
-## Install the core framework
+## Install the Platform
 
 Ubuntu:
 
@@ -23,9 +23,9 @@ Debian:
 ./scripts/install-debian.sh
 ```
 
-The default operation installs or upgrades only `sunshinecloud-core`. The script installs build dependencies, checks the declared Debian build dependencies, and runs the standard `dpkg-buildpackage -us -uc -b` flow. The `debian/rules` build hook stages the pinned micromamba and uv binaries into the package. Before installing the package, the script verifies the package payload manifest, executable bits, versions, and SHA-256 digests.
+The default operation installs or upgrades only `sunshinecloud-platform`. The script installs build dependencies, checks the declared Debian build dependencies, and runs the standard `dpkg-buildpackage -us -uc -b` flow. The `debian/rules` build hook stages the pinned micromamba and uv binaries into the package. Before installing the package, the script verifies the package payload manifest, executable bits, versions, and SHA-256 digests.
 
-The local package is installed with APT, which performs an in-place install/upgrade. The Core package explicitly depends on `curl`, `wget`, and `python3` in addition to its framework dependencies. It does not install or manage a reverse proxy. The installer does not run `apt remove`, `apt purge`, or `dpkg --purge`. It does not delete `/opt/sunshinecloud/bin`, application environments, models, outputs, or configuration. The post-install Runtime check is idempotent and uses the binaries bundled in the installed package; it does not download moving upstream releases.
+The local package is installed with APT, which performs an in-place install/upgrade. The Platform package explicitly depends on `curl`, `wget`, and `python3` in addition to its framework dependencies. It does not install or manage a reverse proxy. The installer does not run `apt remove`, `apt purge`, or `dpkg --purge`. It does not delete `/opt/sunshinecloud/bin`, application environments, models, outputs, or configuration. The post-install Runtime check is idempotent and uses the binaries bundled in the installed package; it does not download moving upstream releases.
 
 ## Rebuild an existing AUTOMATIC1111 environment
 
