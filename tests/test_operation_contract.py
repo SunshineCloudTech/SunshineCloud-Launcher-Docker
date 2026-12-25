@@ -32,11 +32,12 @@ class OperationOutcomeTests(unittest.TestCase):
                 with patch("sunshinecloud.logging.grp.getgrnam", side_effect=KeyError):
                     with self.assertRaisesRegex(RuntimeError, "failure detail"):
                         with sunshine_logging.operation_log("comfyui", "upgrade", None, ["upgrade"]) as log:
-                            raise RuntimeError("failure detail")
+                            raise RuntimeError("failure detail --token=supersecret")
                 outcome = json.loads(log.with_suffix(".json").read_text(encoding="utf-8"))
                 self.assertEqual(outcome["state"], "failed")
                 self.assertEqual(outcome["error_type"], "RuntimeError")
-                self.assertEqual(outcome["error_message"], "failure detail")
+                self.assertEqual(outcome["error_message"], "failure detail --token=<redacted>")
+                self.assertNotIn("supersecret", log.read_text(encoding="utf-8"))
 
 
 
