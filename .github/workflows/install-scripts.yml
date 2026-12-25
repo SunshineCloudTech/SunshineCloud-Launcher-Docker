@@ -42,7 +42,7 @@ jobs:
         run: python3 tests/test_install_scripts.py -v
 
   ubuntu-installer-smoke:
-    name: Ubuntu ${{ matrix.release }} core installation
+    name: Ubuntu ${{ matrix.release }} Platform installation
     needs: validate
     runs-on: ubuntu-${{ matrix.release }}
     strategy:
@@ -57,8 +57,8 @@ jobs:
         run: ./scripts/install-ubuntu.sh
       - name: Verify installed package and Runtime tools
         run: |
-          test "$(dpkg-query -W -f='${db:Status-Status}' sunshinecloud-core)" = installed
-          sudo dpkg -V sunshinecloud-core
+          test "$(dpkg-query -W -f='${db:Status-Status}' sunshinecloud-platform)" = installed
+          sudo dpkg -V sunshinecloud-platform
           cmp --silent /usr/lib/sunshinecloud/runtime-tools/micromamba /opt/sunshinecloud/bin/micromamba
           cmp --silent /usr/lib/sunshinecloud/runtime-tools/uv /opt/sunshinecloud/bin/uv
           sunshinecloud-version
@@ -97,8 +97,8 @@ jobs:
           su -s /bin/bash sunshinecloud-ci -c "cd '$GITHUB_WORKSPACE' && ./scripts/install-debian.sh"
       - name: Verify installed package and Runtime tools
         run: |
-          test "$(dpkg-query -W -f='${db:Status-Status}' sunshinecloud-core)" = installed
-          dpkg -V sunshinecloud-core
+          test "$(dpkg-query -W -f='${db:Status-Status}' sunshinecloud-platform)" = installed
+          dpkg -V sunshinecloud-platform
           cmp --silent /usr/lib/sunshinecloud/runtime-tools/micromamba /opt/sunshinecloud/bin/micromamba
           cmp --silent /usr/lib/sunshinecloud/runtime-tools/uv /opt/sunshinecloud/bin/uv
           sunshinecloud-version
