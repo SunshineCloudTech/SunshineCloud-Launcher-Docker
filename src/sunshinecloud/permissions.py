@@ -86,11 +86,13 @@ def secure_tree(
     except KeyError as exc:
         raise SunshineCloudError(f"required system user does not exist: {owner_name}") from exc
 
+    service_group = group_name == "sdwebui"
+    directory_mode = 0o2770 if service_group else 0o750
     for current, directories, files in os.walk(path, topdown=True, followlinks=False):
         current_path = Path(current)
         os.chown(current_path, owner_id, group_id)
         _remove_posix_acls(current_path)
-        os.chmod(current_path, 0o750)
+        os.chmod(current_path, directory_mode)
         for directory in tuple(directories):
             entry = current_path / directory
             if entry.is_symlink():
@@ -99,7 +101,7 @@ def secure_tree(
             else:
                 os.chown(entry, owner_id, group_id)
                 _remove_posix_acls(entry)
-                os.chmod(entry, 0o750)
+                os.chmod(entry, directory_mode)
         for filename in files:
             entry = current_path / filename
             if entry.is_symlink():
@@ -108,7 +110,7 @@ def secure_tree(
             mode = entry.stat(follow_symlinks=False).st_mode
             os.chown(entry, owner_id, group_id)
             _remove_posix_acls(entry)
-            os.chmod(entry, 0o750 if mode & 0o111 else 0o640)
+            os.chmod(entry, (0o770 if mode & 0o111 else 0o660) if service_group else (0o750 if mode & 0o111 else 0o640))
 
 
 def assert_no_symlink_components(path: Path) -> None:
