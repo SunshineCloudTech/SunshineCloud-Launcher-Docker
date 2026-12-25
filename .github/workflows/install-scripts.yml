@@ -114,6 +114,6 @@ jobs:
           command -v wget
           command -v python3
           if command -v caddy >/dev/null 2>&1; then
-            echo "Core installation unexpectedly installed Caddy" >&2
+            echo "Platform installation unexpectedly installed Caddy" >&2
             exit 1
           fi
