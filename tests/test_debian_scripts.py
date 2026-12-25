@@ -107,9 +107,9 @@ class DebianMaintainerScriptTest(unittest.TestCase):
 
 
 
-    def test_postinst_reconfigures_existing_application_only_on_package_upgrade(self):
+    def test_postinst_reconfigures_existing_application_after_install_or_upgrade(self):
         contents = (REPOSITORY / "debian/postinst").read_text(encoding="utf-8")
-        self.assertIn('if [ -n "${2:-}" ]', contents)
+        self.assertIn('if [ -f /var/lib/sunshinecloud/apps/automatic1111.json ]', contents)
         self.assertIn('/var/lib/sunshinecloud/apps/automatic1111.json', contents)
         self.assertIn('sunshinecloud-admin reconfigure automatic1111', contents)
 
