@@ -51,6 +51,8 @@ class OfficialInstallerScriptsTest(unittest.TestCase):
 
     def test_platform_declares_base_runtime_dependencies_without_caddy(self):
         package = self.control.split("Package: sunshinecloud-platform", 1)[1]
+        self.assertIn("Breaks: sunshinecloud-core", package)
+        self.assertIn("Replaces: sunshinecloud-core", package)
         for dependency in ("curl", "wget", "python3"):
             self.assertRegex(package, rf"(?m)^\s+{dependency},?$")
         self.assertNotRegex(package, re.compile(r"(?i)\bcaddy\b"))
