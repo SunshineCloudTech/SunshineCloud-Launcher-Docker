@@ -73,7 +73,7 @@ jobs:
           sudo -u sdwebui id
           echo "===== Python environment path permissions ====="
           sudo namei -l "$environment/lib/python3.10/encodings/__init__.py"
-          stat -c '%A %a %U:%G %u:%g %n' \
+          sudo stat -c '%A %a %U:%G %u:%g %n' \
             "$environment" "$environment/lib" "$environment/lib/python3.10" \
             "$environment/lib/python3.10/encodings" \
             "$environment/lib/python3.10/encodings/__init__.py"
@@ -81,8 +81,8 @@ jobs:
           sudo -u sdwebui test -r "$environment/lib/python3.10/encodings/__init__.py"
           sudo -u sdwebui test -x "$environment/lib/python3.10/encodings"
           echo "===== Python executable and ACL diagnostics ====="
-          ls -l "$python" "$environment/bin/python" "$environment/bin/python3.10"
-          getfacl -p "$environment" "$environment/lib" \
+          sudo ls -l "$python" "$environment/bin/python" "$environment/bin/python3.10"
+          sudo getfacl -p "$environment" "$environment/lib" \
             "$environment/lib/python3.10" \
             "$environment/lib/python3.10/encodings" \
             "$environment/lib/python3.10/encodings/__init__.py" || true
@@ -91,7 +91,7 @@ jobs:
             'from pathlib import Path; p=Path("/opt/sunshinecloud/runtimes/environments/automatic1111/lib/python3.10/encodings/__init__.py"); print("uid", __import__("os").getuid(), "gid", __import__("os").getgid()); print("read bytes", len(p.read_bytes()))'
           wheelhouse="$(mktemp -d)"
           trap 'rm -rf "$wheelhouse"' EXIT
-          "$python" -m pip download --only-binary=:all: --no-deps \
+          sudo "$python" -m pip download --only-binary=:all: --no-deps \
             --dest "$wheelhouse" chardet==5.2.0
           chmod 755 "$wheelhouse"
           sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 \
@@ -184,10 +184,10 @@ jobs:
         run: |
           set -euo pipefail
           python="/opt/sunshinecloud/runtimes/environments/automatic1111/bin/python"
-          app_inode_before="$(stat -c %i /apps/automatic1111)"
-          env_inode_before="$(stat -c %i /opt/sunshinecloud/runtimes/environments/automatic1111)"
-          data_inode_before="$(stat -c %i /var/lib/sunshinecloud/automatic1111)"
-          python_sha_before="$(sha256sum "$python" | cut -d' ' -f1)"
+          app_inode_before="$(sudo stat -c %i /apps/automatic1111)"
+          env_inode_before="$(sudo stat -c %i /opt/sunshinecloud/runtimes/environments/automatic1111)"
+          data_inode_before="$(sudo stat -c %i /var/lib/sunshinecloud/automatic1111)"
+          python_sha_before="$(sudo sha256sum "$python" | cut -d' ' -f1)"
           source_commit_before="$(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /apps/automatic1111 rev-parse HEAD)"
           state_sha_before="$(sudo sha256sum /var/lib/sunshinecloud/apps/automatic1111.json | cut -d' ' -f1)"
 
@@ -201,7 +201,7 @@ jobs:
 
           wheelhouse="$(mktemp -d)"
           trap 'rm -rf "$wheelhouse"' EXIT
-          "$python" -m pip download --only-binary=:all: --no-deps \
+          sudo "$python" -m pip download --only-binary=:all: --no-deps \
             --dest "$wheelhouse" chardet==5.2.0
           chmod 755 "$wheelhouse"
           sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 \
@@ -210,10 +210,10 @@ jobs:
           sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 \
             "$python" -c 'import chardet; print("post-upgrade chardet reinstall passed:", chardet.__version__)'
 
-          test "$(stat -c %i /apps/automatic1111)" = "$app_inode_before"
-          test "$(stat -c %i /opt/sunshinecloud/runtimes/environments/automatic1111)" = "$env_inode_before"
-          test "$(stat -c %i /var/lib/sunshinecloud/automatic1111)" = "$data_inode_before"
-          test "$(sha256sum "$python" | cut -d' ' -f1)" = "$python_sha_before"
+          test "$(sudo stat -c %i /apps/automatic1111)" = "$app_inode_before"
+          test "$(sudo stat -c %i /opt/sunshinecloud/runtimes/environments/automatic1111)" = "$env_inode_before"
+          test "$(sudo stat -c %i /var/lib/sunshinecloud/automatic1111)" = "$data_inode_before"
+          test "$(sudo sha256sum "$python" | cut -d' ' -f1)" = "$python_sha_before"
           test "$(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /apps/automatic1111 rev-parse HEAD)" = "$source_commit_before"
           test "$(sudo sha256sum /var/lib/sunshinecloud/apps/automatic1111.json | cut -d' ' -f1)" = "$state_sha_before"
           # Supervisor reports STOPPED with exit code 3; accept that documented
