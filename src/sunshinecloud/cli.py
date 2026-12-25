@@ -157,17 +157,23 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "start":
             require_application_access()
-            adapter.start()
+            with operation_log(args.application, "start", backend, ["start", args.application]) as log_path:
+                print(f"Start log: {log_path}", file=sys.stderr)
+                adapter.start()
             print(f"{args.application}: started")
             return 0
         if args.command == "stop":
             require_application_access()
-            adapter.stop()
+            with operation_log(args.application, "stop", backend, ["stop", args.application]) as log_path:
+                print(f"Stop log: {log_path}", file=sys.stderr)
+                adapter.stop()
             print(f"{args.application}: stopped")
             return 0
         if args.command == "restart":
             require_application_access()
-            adapter.restart()
+            with operation_log(args.application, "restart", backend, ["restart", args.application]) as log_path:
+                print(f"Restart log: {log_path}", file=sys.stderr)
+                adapter.restart()
             print(f"{args.application}: restarted")
             return 0
         if args.command == "status":
