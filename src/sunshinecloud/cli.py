@@ -85,8 +85,17 @@ def application_lifecycle(argv: list[str]) -> int:
                 with operation_log(args.application, "launch", args.backend, ["launch", args.application, "--backend", args.backend]) as log_path:
                     print(f"Deployment log: {log_path}", file=sys.stderr)
                     adapter.install(args.backend)
-                    adapter.start()
-                    print(f"{args.application}: {adapter.status()}")
+                    report = adapter.installation_report()
+                    if report.get("model_state") == "missing":
+                        print(
+                            f"{args.application}: installed; service remains stopped "
+                            "because no Stable Diffusion checkpoint is present. "
+                            "Add a trusted model or run the model download command, "
+                            "then run sunshinecloud-start automatic1111."
+                        )
+                    else:
+                        adapter.start()
+                        print(f"{args.application}: {adapter.status()}")
             else:
                 require_application_access()
                 adapter.start()
