@@ -28,10 +28,10 @@ For example, after downloading the package to `~/Downloads`:
 ```bash
 cd ~/Downloads
 sudo apt-get update
-sudo apt-get install ./sunshinecloud-platform_<version>_amd64.deb
+sudo apt-get install ./sunshinecloud-platform_*_amd64.deb
 ```
 
-Replace `<version>` with the actual version in the downloaded filename. Installing the local package through APT resolves and installs its declared dependencies and upgrades an existing compatible installation in place.
+Make sure the wildcard matches exactly one downloaded package. Installing the local package through APT resolves and installs its declared dependencies and upgrades an existing compatible installation in place.
 
 The package post-installation process automatically:
 - creates the `micromamba` and `micromamba-admin` system groups and the application service account;
