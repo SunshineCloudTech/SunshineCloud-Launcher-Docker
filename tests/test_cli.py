@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from sunshinecloud import cli
+from sunshinecloud.adapters.base import AdapterCapabilities
 from sunshinecloud.cli import application_lifecycle
 from sunshinecloud.manifest import load_manifest
 
@@ -21,6 +22,11 @@ class CliTest(unittest.TestCase):
 
     def test_launch_completes_installation_without_starting_when_checkpoint_missing(self):
         adapter = SimpleNamespace(
+            capabilities=AdapterCapabilities(
+                compute_backends=("cpu", "cuda-12.6", "cuda-12.8"),
+                default_compute_backend="cpu",
+                installation_report=True,
+            ),
             install=lambda backend: None,
             installation_report=lambda: {"state": "installed", "model_state": "missing"},
             start=lambda: self.fail("service must remain stopped without a checkpoint"),
@@ -54,6 +60,7 @@ class CliTest(unittest.TestCase):
     def test_doctor_returns_nonzero_for_unhealthy_application(self):
         manifest = SimpleNamespace(id="automatic1111")
         adapter = SimpleNamespace(
+            capabilities=AdapterCapabilities(installation_report=True),
             installation_report=lambda: {
                 "state": "unhealthy",
                 "issues": ["process is running but HTTP health check failed"],
@@ -78,6 +85,7 @@ class CliTest(unittest.TestCase):
     def test_doctor_accepts_installed_application_without_model(self):
         manifest = SimpleNamespace(id="automatic1111")
         adapter = SimpleNamespace(
+            capabilities=AdapterCapabilities(installation_report=True),
             installation_report=lambda: {
                 "state": "installed", "issues": [], "model_state": "missing",
             },
@@ -103,6 +111,7 @@ class CliTest(unittest.TestCase):
             environment_path="/opt/sunshinecloud/runtimes/environments/automatic1111",
         )
         adapter = SimpleNamespace(
+            capabilities=AdapterCapabilities(installation_report=True),
             installation_report=lambda: {"state": "installed", "issues": []},
             _installation_record=lambda: {"backend": "cuda-12.6"},
         )
@@ -158,7 +167,10 @@ class CliTest(unittest.TestCase):
 
 
     def test_reconfigure_command_requires_admin_and_calls_adapter(self):
-        adapter = SimpleNamespace(reconfigure_service=lambda: True)
+        adapter = SimpleNamespace(
+            capabilities=AdapterCapabilities(service_reconfiguration=True),
+            reconfigure_service=lambda: True,
+        )
         with patch("sunshinecloud.cli.configure_logging"), \
                 patch("sunshinecloud.cli.adapter_for", return_value=adapter), \
                 patch("sunshinecloud.cli.require_administrator") as require_admin, \
@@ -174,6 +186,35 @@ class CliTest(unittest.TestCase):
                 patch("sys.argv", ["sunshinecloud-admin", "reconfigure", "automatic1111"]):
             self.assertEqual(cli.admin_entry(), 0)
         lifecycle.assert_called_once_with(["reconfigure", "automatic1111"])
+
+    def test_backend_selection_uses_adapter_capabilities_instead_of_global_choices(self):
+        adapter = SimpleNamespace(
+            manifest=SimpleNamespace(id="example"),
+            capabilities=AdapterCapabilities(),
+        )
+        self.assertIsNone(cli._resolve_backend(adapter, None))
+        with self.assertRaisesRegex(cli.UnsupportedApplicationError, "does not support"):
+            cli._resolve_backend(adapter, "cpu")
+
+    def test_backend_selection_uses_adapter_default_and_supported_values(self):
+        adapter = SimpleNamespace(
+            manifest=SimpleNamespace(id="automatic1111"),
+            capabilities=AdapterCapabilities(
+                compute_backends=("cpu", "cuda-12.6"),
+                default_compute_backend="cpu",
+            ),
+        )
+        self.assertEqual(cli._resolve_backend(adapter, None), "cpu")
+        self.assertEqual(cli._resolve_backend(adapter, "cuda-12.6"), "cuda-12.6")
+        with self.assertRaisesRegex(cli.SunshineCloudError, "unsupported compute backend"):
+            cli._resolve_backend(adapter, "cuda-12.8")
+
+    def test_cli_backend_option_is_not_hardcoded_to_automatic1111_choices(self):
+        args = cli.build_parser().parse_args(
+            ["install", "example_app", "--backend", "custom-accelerator"]
+        )
+        self.assertEqual(args.backend, "custom-accelerator")
+
 
 if __name__ == "__main__":
     unittest.main()
