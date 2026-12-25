@@ -24,7 +24,7 @@ class PermissionTest(unittest.TestCase):
         def stat(path, *args, **kwargs):
             result = original_stat(path, *args, **kwargs)
             if path == root or root in path.parents:
-                return SimpleNamespace(st_uid=uid, st_mode=result.st_mode)
+                return SimpleNamespace(st_uid=uid, st_gid=os.getgid(), st_mode=result.st_mode)
             return result
 
         return patch.object(Path, "stat", autospec=True, side_effect=stat)
@@ -65,11 +65,13 @@ class PermissionTest(unittest.TestCase):
             self.assertIn(call(root, 1234, 2000), chown_mock.call_args_list)
             self.assertIn(call(package, 1234, 2000), chown_mock.call_args_list)
 
+    @patch("sunshinecloud.permissions.grp.getgrnam")
     @patch("sunshinecloud.permissions.pwd.getpwnam")
     def test_verify_accepts_service_owned_environment_but_root_owned_source(
-        self, user_mock
+        self, user_mock, group_mock
     ):
         user_mock.return_value.pw_uid = 1234
+        group_mock.return_value.gr_gid = os.getgid()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             app = root / "app"
@@ -83,9 +85,9 @@ class PermissionTest(unittest.TestCase):
             def stat(path, *args, **kwargs):
                 result = original_stat(path, *args, **kwargs)
                 if path == environment or environment in path.parents:
-                    return SimpleNamespace(st_uid=1234, st_mode=result.st_mode)
+                    return SimpleNamespace(st_uid=1234, st_gid=120, st_mode=result.st_mode)
                 if path == app or app in path.parents:
-                    return SimpleNamespace(st_uid=0, st_mode=result.st_mode)
+                    return SimpleNamespace(st_uid=0, st_gid=0, st_mode=result.st_mode)
                 return result
 
             with patch.object(Path, "stat", autospec=True, side_effect=stat):
