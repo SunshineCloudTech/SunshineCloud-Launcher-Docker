@@ -21,6 +21,24 @@ class ManifestTest(unittest.TestCase):
     def setUp(self):
         self.document = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
 
+    def test_manifest_schema_version_defaults_to_legacy_v1(self):
+        document = copy.deepcopy(self.document)
+        document.pop("schema_version", None)
+        manifest = Manifest.from_dict(document)
+        self.assertEqual(manifest.schema_version, 1)
+
+    def test_manifest_schema_version_is_explicit_and_validated(self):
+        document = copy.deepcopy(self.document)
+        document["schema_version"] = 1
+        self.assertEqual(Manifest.from_dict(document).schema_version, 1)
+
+        for unsupported in (0, 2, "1", True, None):
+            with self.subTest(schema_version=unsupported):
+                invalid = copy.deepcopy(document)
+                invalid["schema_version"] = unsupported
+                with self.assertRaisesRegex(ValueError, "unsupported manifest schema_version"):
+                    Manifest.from_dict(invalid)
+
     def test_automatic1111_manifest_is_registered_with_fixed_commit(self):
         manifest = Manifest.from_dict(self.document)
         self.assertEqual(manifest.version, "1.10.1")

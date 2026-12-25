@@ -54,6 +54,7 @@ class Manifest:
     healthcheck_type: str
     healthcheck_path: str
     healthcheck_statuses: tuple[int, ...]
+    schema_version: int = 1
 
     @classmethod
     def from_dict(cls, value: dict) -> "Manifest":
@@ -63,6 +64,11 @@ class Manifest:
                     "service", "launch", "healthcheck"):
             if key not in value:
                 raise ValueError(f"manifest missing required field: {key}")
+
+        schema_version = value.get("schema_version", 1)
+        if (not isinstance(schema_version, int) or isinstance(schema_version, bool)
+                or schema_version != 1):
+            raise ValueError(f"unsupported manifest schema_version: {schema_version!r}")
 
         app_id = value["id"]
         if not isinstance(app_id, str) or not _APP_ID.fullmatch(app_id):
@@ -233,6 +239,7 @@ class Manifest:
             healthcheck_type=health_type,
             healthcheck_path=health_path,
             healthcheck_statuses=tuple(statuses),
+            schema_version=schema_version,
         )
 
 
