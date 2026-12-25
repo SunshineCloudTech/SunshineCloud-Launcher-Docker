@@ -34,6 +34,8 @@ class OfficialInstallerScriptsTest(unittest.TestCase):
 
     def test_standard_debian_build_hook_is_used(self):
         self.assertIn('dpkg-buildpackage -us -uc -b', self.common)
+        self.assertIn('installed_package_version="$(dpkg-query -W -f=\'${Version}\' sunshinecloud-platform)"', self.common)
+        self.assertIn('does not match the package built from this checkout', self.common)
         self.assertIn('dpkg-deb --extract "$deb_file" "$payload_dir"', self.common)
         self.assertIn('binary_sha256', self.common)
         self.assertIn('sunshinecloud-admin init-runtime', self.common)
