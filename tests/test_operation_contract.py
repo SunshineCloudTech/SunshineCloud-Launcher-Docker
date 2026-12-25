@@ -81,13 +81,16 @@ class CommandExecutionContractTests(unittest.TestCase):
         completed = subprocess.CompletedProcess(["tool"], 0, "out", "err")
         environment = {"PATH": "/test"}
         with patch("sunshinecloud.runtime.subprocess.run", return_value=completed) as mocked:
-            result = runtime.run(["tool"], cwd=Path("/tmp"), env=environment, timeout=5)
+            with self.assertLogs("sunshinecloud.command", level="INFO") as captured:
+                result = runtime.run(["tool"], cwd=Path("/tmp"), env=environment, timeout=5)
         self.assertEqual(result.stdout, "out")
         self.assertEqual(result.stderr, "err")
         self.assertEqual(mocked.call_args.kwargs["cwd"], "/tmp")
         self.assertEqual(mocked.call_args.kwargs["env"], environment)
         self.assertEqual(mocked.call_args.kwargs["timeout"], 5)
         self.assertFalse(mocked.call_args.kwargs["check"])
+        self.assertIn("environment variable names: PATH", "\\n".join(captured.output))
+        self.assertNotIn("/test", "\\n".join(captured.output))
 
     def test_nonzero_exit_raises_with_both_streams_when_check_enabled(self):
         completed = subprocess.CompletedProcess(["tool"], 7, "stdout detail", "stderr detail")
