@@ -79,6 +79,21 @@ class OperationOutcomeTests(unittest.TestCase):
             'Authorization: Bearer <redacted> https://<redacted>@example.test/x "access_token": "<redacted>"',
         )
 
+        secret_flags = (
+            "--access_token", "--refresh_token", "--client_secret",
+            "--api_token", "--api_key", "--client-secret", "--access-token",
+        )
+        for flag in secret_flags:
+            with self.subTest(flag=flag):
+                self.assertEqual(
+                    sunshine_logging.redact_command(["tool", flag, "sensitive-value"]),
+                    ["tool", flag, "<redacted>"],
+                )
+                self.assertEqual(
+                    sunshine_logging.redact_command(["tool", f"{flag}=sensitive-value"]),
+                    ["tool", f"{flag}=<redacted>"],
+                )
+
 
 class CommandExecutionContractTests(unittest.TestCase):
     def test_stdout_stderr_cwd_env_and_exit_status_are_preserved(self):
