@@ -26,6 +26,7 @@ class OperationOutcome:
     duration_seconds: float | None = None
     error_type: str | None = None
     error_message: str | None = None
+    schema_version: int = 1
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
