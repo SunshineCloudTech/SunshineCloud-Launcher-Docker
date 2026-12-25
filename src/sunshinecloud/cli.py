@@ -253,11 +253,15 @@ def doctor() -> int:
             failed = True
         for issue in issues:
             print(f"  {issue}")
-        try:
-            record = adapter._installation_record()
-        except SunshineCloudError as exc:
+        record_loader = getattr(adapter, "_installation_record", None)
+        if record_loader is None:
             record = None
-            print(f"  GPU runtime diagnostic: unavailable ({exc})")
+        else:
+            try:
+                record = record_loader()
+            except SunshineCloudError as exc:
+                record = None
+                print(f"  GPU runtime diagnostic: unavailable ({exc})")
         if record and record.get("backend") in ("cuda-12.6", "cuda-12.8"):
             if not gpu.get("gpu_present"):
                 print("  CUDA runtime: skipped (no NVIDIA GPU visible; real-device test deferred)")
