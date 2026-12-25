@@ -72,6 +72,11 @@ def _write_operation_outcome(path: Path, outcome: OperationOutcome) -> None:
         json.dumps(outcome.to_dict(), indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
+    try:
+        group_id = grp.getgrnam("micromamba").gr_gid
+        os.chown(temporary, 0, group_id)
+    except (KeyError, PermissionError):
+        pass
     os.chmod(temporary, 0o640)
     os.replace(temporary, path)
 
