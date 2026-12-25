@@ -124,8 +124,10 @@ The Base-to-Head Git diff contains only the addition of `ARCHITECTURE_AUDIT.md`;
 | --- | --- |
 | Workflow | `SunshineCloud Platform Debian package` (`.github/workflows/debian-package.yml`; workflow ID `464905766`) |
 | Trigger | `pull_request` with no path filter; workflow is active. The PR changes no workflow YAML. |
-| Run | [Run 51735449118](https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker/actions/runs/51735449118) |
-| Event / Head | `pull_request`; `docs/phase-1-architecture-audit` at `8166e9890433e6fc22ed28c590f2944908581f31` |
+| Initial run | [Run 51735449118](https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker/actions/runs/51735449118) |
+| Initial event / Head | `pull_request`; `docs/phase-1-architecture-audit` at `8166e9890433e6fc22ed28c590f2944908581f31` |
+| Latest run | [Run 51736528332](https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker/actions/runs/51736528332) |
+| Latest event / Head | `pull_request`; `docs/phase-1-architecture-audit` at `7278d8ac3cd1f4603f07b7d44bb42ddbf93d60ea` |
 | State | `completed`, conclusion `action_required` |
 | Jobs / check runs | 0 Jobs; 0 check runs; `latest_check_runs_count=0` |
 | Logs | GitHub reports `log not found`; there are no job logs to inspect. |
@@ -134,7 +136,7 @@ The Base-to-Head Git diff contains only the addition of `ARCHITECTURE_AUDIT.md`;
 
 The PR is same-repository (not a fork); the workflow's `pull_request` trigger is valid, and the PR has no review records. These observations rule out the fork-PR explanation but do not identify why GitHub concluded `action_required`. Reading the repository Actions permissions endpoint returned HTTP 403 (`Resource not accessible by integration`); this session cannot inspect repository approval/policy settings. No setting was changed, no approval was bypassed, and the run is not a CI pass.
 
-**Normal PR update attempt:** A report-only update was pushed to the same head branch at `75f57a8`. A subsequent `gh run list` still returned only run `51735449118` for the earlier head `8166e989...`; no new run or job was created for the updated PR head at the time of the check. This does not establish the policy cause.
+**Normal PR update attempts:** Report-only pushes at `75f57a8` and `7278d8a` both produced `pull_request` runs, later listed as `51736425307` and `51736528332`; both runs concluded `action_required`. The latest run was confirmed to have 0 Jobs, 0 check runs, and no logs. An immediate list after the first update had not yet shown its run; the later query did. This proves that PR updates reach the workflow trigger, but they do not result in executed jobs. It does not establish the policy cause.
 
 **Required owner action:** inspect the run in GitHub Actions and the repository's Actions settings. If GitHub presents an approval action for this run, an authorized repository owner must approve it using the GitHub UI; if not, inspect the applicable repository/organization Actions policy and resolve it through the normal authorized process. After authorization, verify that Debian 12 and 13 jobs actually start and inspect their results. This agent has not established that approval is definitely the cause.
 
@@ -515,7 +517,7 @@ Existing test coverage includes A1111 adapter rollback and lifecycle paths, mani
 1. **Repository state and layout:** Confirmed `main` matched `origin/main` and the worktree was clean before the audit; identified the tracked source, Debian packaging, scripts, tests, docs, and three existing GitHub Actions workflows.
 2. **Implementation audit:** Read the CLI, manifest/runtime code, A1111 adapter, permissions, hardware checks, Supervisor integration, Debian lifecycle scripts, installer scripts, and package metadata. Confirmed no runtime/model implementation changes were made.
 3. **Coverage audit:** Reviewed existing tests, CI jobs, and user/developer docs. An earlier `make test` run reported 153 pass, 1 failure, and 2 errors; its commit SHA was not captured.
-4. **Acceptance follow-up:** Verified the PR's exact Base/Head SHAs, workflow run metadata, zero Jobs/check runs, and inability to read Actions policy settings. Created two clean worktrees, but execution of tests in those worktrees was denied; no paired result is claimed. A normal report-only PR update did not produce a newer workflow run.
+4. **Acceptance follow-up:** Verified the PR's exact Base/Head SHAs, workflow run metadata, zero Jobs/check runs, and inability to read Actions policy settings. Created two clean worktrees, but execution of tests in those worktrees was denied; no paired result is claimed. Normal report-only PR updates produced new runs, but they completed with `action_required` before creating Jobs.
 5. **Report verification:** Checked the report for trailing whitespace and embedded the full preliminary test output. The Base-to-Head diff is limited to this audit report.
 
 ## Phased implementation plan
