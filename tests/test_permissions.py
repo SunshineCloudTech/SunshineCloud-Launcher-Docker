@@ -24,7 +24,9 @@ class PermissionTest(unittest.TestCase):
         def stat(path, *args, **kwargs):
             result = original_stat(path, *args, **kwargs)
             if path == root or root in path.parents:
-                return SimpleNamespace(st_uid=uid, st_mode=result.st_mode)
+                return SimpleNamespace(
+                    st_uid=uid, st_gid=result.st_gid, st_mode=result.st_mode
+                )
             return result
 
         return patch.object(Path, "stat", autospec=True, side_effect=stat)
@@ -45,6 +47,31 @@ class PermissionTest(unittest.TestCase):
             self.assertEqual(root.stat().st_mode & 0o777, 0o750)
             self.assertEqual(executable.stat().st_mode & 0o777, 0o750)
             self.assertFalse(executable.stat().st_mode & 0o022)
+
+    @patch("sunshinecloud.permissions.os.chown")
+    @patch("sunshinecloud.permissions.grp.getgrnam")
+    def test_secure_tree_can_enable_group_write_for_runtime_environment(
+        self, group_mock, _chown_mock
+    ):
+        group_mock.return_value.gr_gid = 2001
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "environment"
+            root.mkdir(mode=0o700)
+            package = root / "site-packages"
+            package.mkdir()
+            extension = package / "module.so"
+            extension.write_text("binary", encoding="utf-8")
+            executable = root / "bin"
+            executable.mkdir()
+            python = executable / "python"
+            python.write_text("binary", encoding="utf-8")
+            python.chmod(0o755)
+            secure_tree(root, group_name="sdwebui", group_writable=True)
+            self.assertEqual(root.stat().st_mode & 0o7777, 0o2770)
+            self.assertEqual(package.stat().st_mode & 0o7777, 0o2770)
+            self.assertEqual(extension.stat().st_mode & 0o777, 0o660)
+            self.assertEqual(python.stat().st_mode & 0o777, 0o770)
+            self.assertFalse(root.stat().st_mode & 0o007)
 
     @patch("sunshinecloud.permissions.pwd.getpwnam")
     @patch("sunshinecloud.permissions.os.chown")
@@ -288,6 +315,49 @@ class PermissionTest(unittest.TestCase):
             (repository / "local-cache" / "user.bin").write_text("preserve", encoding="utf-8")
             with self.assertRaisesRegex(SunshineCloudError, "local-cache"):
                 _assert_repository_has_no_local_files(repository)
+
+    @patch("sunshinecloud.permissions.pwd.getpwnam")
+    @patch("sunshinecloud.permissions.grp.getgrnam")
+    def test_verify_accepts_group_writable_service_runtime(self, group_mock, user_mock):
+        group_mock.return_value.gr_gid = os.getgid()
+        user_mock.return_value.pw_uid = 1234
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "app"
+            environment = root / "environment"
+            data = root / "data"
+            app.mkdir(mode=0o750)
+            environment.mkdir(mode=0o2770)
+            data.mkdir()
+            package = environment / "site-packages"
+            package.mkdir(mode=0o2770)
+            (package / "module.so").write_text("binary", encoding="utf-8")
+            (package / "module.so").chmod(0o660)
+            environment.chmod(0o2770)
+            package.chmod(0o2770)
+            with self._production_stat_as(root, 0):
+                verify_application_permissions(
+                    app, environment, data, environment_group="sdwebui"
+                )
+
+    @patch("sunshinecloud.permissions.pwd.getpwnam")
+    @patch("sunshinecloud.permissions.grp.getgrnam")
+    def test_verify_rejects_runtime_environment_with_wrong_group(self, group_mock, user_mock):
+        group_mock.return_value.gr_gid = os.getgid() + 1
+        user_mock.return_value.pw_uid = 1234
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "app"
+            environment = root / "environment"
+            data = root / "data"
+            app.mkdir(mode=0o750)
+            environment.mkdir(mode=0o2770)
+            data.mkdir()
+            with self._production_stat_as(root, 0):
+                with self.assertRaisesRegex(SunshineCloudError, "unexpected group"):
+                    verify_application_permissions(
+                        app, environment, data, environment_group="sdwebui"
+                    )
 
     def test_verify_rejects_group_writable_production_files(self):
         with tempfile.TemporaryDirectory() as directory:

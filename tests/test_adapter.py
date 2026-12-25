@@ -1051,6 +1051,8 @@ class AdapterLifecycleTest(unittest.TestCase):
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.CONFIG_DIR", config_dir))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.manager_is_running", return_value=True))
                 configure_git = stack.enter_context(patch("sunshinecloud.adapters.automatic1111._configure_git_safe_directory"))
+                secure_runtime = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.secure_tree"))
+                verify_permissions = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.verify_application_permissions"))
                 generate = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
                 control = stack.enter_context(patch(
                     "sunshinecloud.adapters.automatic1111.supervisor.control",
@@ -1058,6 +1060,17 @@ class AdapterLifecycleTest(unittest.TestCase):
                 ))
                 self.assertTrue(adapter.reconfigure_service())
             configure_git.assert_called_once_with(manifest)
+            secure_runtime.assert_called_once_with(
+                Path(manifest.environment_path),
+                group_name=manifest.user,
+                group_writable=True,
+            )
+            verify_permissions.assert_called_once_with(
+                Path(manifest.application_path),
+                Path(manifest.environment_path),
+                Path(manifest.data_path),
+                environment_group=manifest.user,
+            )
             generate.assert_called_once_with(manifest, allow_inactive=True)
             self.assertEqual([call.args[1] for call in control.call_args_list], ["status", "status", "stop"])
             self.assertTrue(Path(manifest.environment_path).is_dir())
@@ -1091,6 +1104,8 @@ class AdapterLifecycleTest(unittest.TestCase):
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.CONFIG_DIR", config_dir))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.manager_is_running", return_value=True))
                 configure_git = stack.enter_context(patch("sunshinecloud.adapters.automatic1111._configure_git_safe_directory"))
+                secure_runtime = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.secure_tree"))
+                verify_permissions = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.verify_application_permissions"))
                 stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
                 control = stack.enter_context(patch(
                     "sunshinecloud.adapters.automatic1111.supervisor.control",
