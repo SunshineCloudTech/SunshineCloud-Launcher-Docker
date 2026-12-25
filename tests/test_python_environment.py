@@ -73,7 +73,9 @@ class PythonEnvironmentTest(unittest.TestCase):
                     return subprocess.CompletedProcess(command, 0, "numpy==2.1.0\n")
                 raise AssertionError(command)
 
-            with patch.object(python_env, "run", side_effect=fake_run):
+            with patch.object(python_env, "_ensure_uv"), patch.object(
+                python_env, "run", side_effect=fake_run
+            ):
                 with python_env.create_python_environment(
                     target, selected, expected_version="3.11",
                     dependency_input="requirements.lock@abc123",
@@ -116,7 +118,9 @@ class PythonEnvironmentTest(unittest.TestCase):
                     )
                 raise AssertionError(command)
 
-            with patch.object(python_env, "run", side_effect=fake_run):
+            with patch.object(python_env, "_ensure_uv"), patch.object(
+                python_env, "run", side_effect=fake_run
+            ):
                 with self.assertRaisesRegex(SunshineCloudError, "configure failed"):
                     with python_env.create_python_environment(
                         target, selected, configure=lambda _path: (_ for _ in ()).throw(
@@ -157,7 +161,9 @@ class PythonEnvironmentTest(unittest.TestCase):
                     return subprocess.CompletedProcess(command, 0, "")
                 raise AssertionError(command)
 
-            with patch.object(python_env, "run", side_effect=fake_run):
+            with patch.object(python_env, "_ensure_uv"), patch.object(
+                python_env, "run", side_effect=fake_run
+            ):
                 with self.assertRaisesRegex(RuntimeError, "service config failed"):
                     with python_env.create_python_environment(target, selected):
                         raise RuntimeError("service config failed")
