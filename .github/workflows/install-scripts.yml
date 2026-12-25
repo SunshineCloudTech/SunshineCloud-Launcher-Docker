@@ -1,4 +1,4 @@
-name: Official installer validation
+name: SunshineCloud Platform installer validation
 
 on:
   push:
@@ -53,9 +53,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Prepare a Caddy-free Ubuntu runner
         run: sudo apt-get remove -y caddy || true
-      - name: Run official Ubuntu installer (core only)
+      - name: Build and install Platform from checked-out source (Ubuntu)
         run: ./scripts/install-ubuntu.sh
-      - name: Verify installed package and Runtime tools
+      - name: Verify checked-out Platform package version and Runtime tools
         run: |
           test "$(dpkg-query -W -f='${db:Status-Status}' sunshinecloud-platform)" = installed
           sudo dpkg -V sunshinecloud-platform
@@ -66,12 +66,12 @@ jobs:
           command -v wget
           command -v python3
           if command -v caddy >/dev/null 2>&1; then
-            echo "Core installation unexpectedly installed Caddy" >&2
+            echo "Platform installation unexpectedly installed Caddy" >&2
             exit 1
           fi
 
   debian-installer-smoke:
-    name: Debian ${{ matrix.release }} core installation
+    name: Debian ${{ matrix.release }} Platform installation
     needs: validate
     runs-on: ubuntu-latest
     container:
@@ -92,7 +92,7 @@ jobs:
           chmod 0440 /etc/sudoers.d/sunshinecloud-ci
           chown -R sunshinecloud-ci:sunshinecloud-ci "$GITHUB_WORKSPACE"
           chown sunshinecloud-ci:sunshinecloud-ci "$(dirname "$GITHUB_WORKSPACE")"
-      - name: Run official Debian installer (core only)
+      - name: Build and install Platform from checked-out source (Debian)
         run: |
           su -s /bin/bash sunshinecloud-ci -c "cd '$GITHUB_WORKSPACE' && ./scripts/install-debian.sh"
       - name: Verify installed package and Runtime tools
