@@ -1,3 +1,5 @@
+> **Historical document — superseded by V1.0.** This Phase 2 design predates the approved SunshineCloud AI Platform V1.0 scope. It is retained as an audit artifact only. Where it conflicts with the V1.0 product and architecture documents, those documents take precedence. In particular, V1.0 includes F04 Model Management and uses the directory compatibility policy in DIRECTORY_STRUCTURE.md.
+
 # Phase 2.1 — Multi-Application Runtime Management Architecture
 
 **Product:** SunshineCloud AI Platform  
