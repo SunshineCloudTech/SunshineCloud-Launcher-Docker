@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from sunshinecloud.adapters import adapter_class_for, create_adapter
+from sunshinecloud.adapters import AdapterRegistry, adapter_class_for, create_adapter
 from sunshinecloud.adapters.base import AdapterCapabilities, ApplicationAdapter
 from sunshinecloud.adapters.automatic1111 import Automatic1111Adapter
 from sunshinecloud.adapters.automatic1111 import (
@@ -1115,6 +1115,49 @@ class AdapterLifecycleTest(unittest.TestCase):
             self.assertFalse(adapter.reconfigure_service())
         generate.assert_not_called()
 
+class AdapterRegistryContractTest(unittest.TestCase):
+    def test_registry_supports_independent_explicit_registration(self):
+        class ExampleAdapter(ApplicationAdapter):
+            def validate(self, backend=None): pass
+            def install(self, backend=None, *, force=False): pass
+            def start(self): pass
+            def stop(self): pass
+            def restart(self): pass
+            def status(self): return "stopped"
+            def logs(self, lines=200): return ""
+            def healthcheck(self): return True
+            def upgrade(self, backend=None): pass
+            def uninstall(self, purge_data=False): pass
+
+        registry = AdapterRegistry()
+        registry.register("example_app", ExampleAdapter)
+        manifest = replace(load_manifest("automatic1111"), id="example_app")
+        self.assertIs(registry.adapter_class_for("example_app"), ExampleAdapter)
+        self.assertIsInstance(registry.create(manifest), ExampleAdapter)
+        self.assertEqual(registry.application_ids, ("example_app",))
+
+    def test_registry_rejects_duplicate_or_invalid_registration(self):
+        registry = AdapterRegistry()
+        registry.register("example_app", Automatic1111Adapter)
+        with self.assertRaisesRegex(ValueError, "already registered"):
+            registry.register("example_app", Automatic1111Adapter)
+        with self.assertRaisesRegex(ValueError, "valid lowercase"):
+            registry.register("Invalid ID", Automatic1111Adapter)
+        with self.assertRaisesRegex(TypeError, "concrete ApplicationAdapter"):
+            registry.register("other_app", object)
+
+    def test_registry_rejects_abstract_adapter_classes(self):
+        class IncompleteAdapter(ApplicationAdapter):
+            pass
+
+        with self.assertRaisesRegex(TypeError, "concrete ApplicationAdapter"):
+            AdapterRegistry().register("example_app", IncompleteAdapter)
+
+    def test_registry_requires_a_validated_manifest_instance(self):
+        with self.assertRaisesRegex(TypeError, "validated Manifest"):
+            AdapterRegistry().create({"id": "automatic1111"})
+
+
 class AdapterRegistryAndCapabilityTest(unittest.TestCase):
     def test_builtin_registry_resolves_only_explicitly_registered_adapters(self):
         self.assertIs(adapter_class_for("automatic1111"), Automatic1111Adapter)
@@ -1128,7 +1171,7 @@ class AdapterRegistryAndCapabilityTest(unittest.TestCase):
     def test_registry_rejects_registered_manifest_without_adapter(self):
         manifest = replace(load_manifest("automatic1111"), id="comfyui")
         with self.assertRaisesRegex(
-            UnsupportedApplicationError, "registered but has no implementation"
+            UnsupportedApplicationError, "no adapter implementation is registered"
         ):
             create_adapter(manifest)
 
@@ -1148,6 +1191,16 @@ class AdapterRegistryAndCapabilityTest(unittest.TestCase):
         self.assertEqual(capabilities.default_compute_backend, "cpu")
         self.assertTrue(capabilities.installation_report)
         self.assertTrue(capabilities.service_reconfiguration)
+
+    def test_capability_backend_collection_must_be_immutable_and_well_formed(self):
+        with self.assertRaisesRegex(TypeError, "tuple of non-empty strings"):
+            AdapterCapabilities(compute_backends=["cpu"])
+        with self.assertRaisesRegex(TypeError, "tuple of non-empty strings"):
+            AdapterCapabilities(compute_backends=("cpu", ""))
+
+    def test_capability_flags_must_be_booleans(self):
+        with self.assertRaisesRegex(TypeError, "installation_report must be a boolean"):
+            AdapterCapabilities(installation_report=1)
 
     def test_capability_default_must_be_a_supported_backend(self):
         with self.assertRaisesRegex(ValueError, "one of compute_backends"):
