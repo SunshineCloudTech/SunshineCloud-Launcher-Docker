@@ -10,7 +10,7 @@ Build-Depends:
  python3,
  python3-setuptools
 Standards-Version: 4.6.2
-Homepage: https://github.com/SunshineCloudTech/sunshinecloud
+Homepage: https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker
 
 Package: sunshinecloud-platform
 Architecture: amd64
