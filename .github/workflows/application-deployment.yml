@@ -1,4 +1,4 @@
-name: AUTOMATIC1111 deployment integration
+name: SunshineCloud Platform and AUTOMATIC1111 deployment integration
 
 on:
   pull_request:
@@ -43,7 +43,7 @@ jobs:
       matrix:
         backend: [cpu, cuda-12.6, cuda-12.8]
     steps:
-      - name: Check out SunshineCloud
+      - name: Check out current SunshineCloud Platform source
         uses: actions/checkout@v4
 
       - name: Show runner capacity
@@ -56,7 +56,7 @@ jobs:
       - name: Prepare a Caddy-free integration runner
         run: sudo apt-get remove -y caddy || true
 
-      - name: Install SunshineCloud core and AUTOMATIC1111
+      - name: Build current Platform source and install AUTOMATIC1111
         env:
           BACKEND: ${{ matrix.backend }}
         run: |
@@ -180,7 +180,7 @@ jobs:
             exit 1
           fi
 
-      - name: Verify Core package upgrade preserves installed application
+      - name: Verify current Platform package upgrade preserves installed application
         env:
           BACKEND: ${{ matrix.backend }}
         run: |
@@ -199,7 +199,7 @@ jobs:
 
           # Simulate dpkg's postinst configure call while supplying the prior
           # package version, exactly as dpkg does during an upgrade.
-          sudo /var/lib/dpkg/info/sunshinecloud-core.postinst configure 0.1.3-1
+          sudo /var/lib/dpkg/info/sunshinecloud-platform.postinst configure 0.1.3-1
 
           wheelhouse="$(mktemp -d)"
           trap 'rm -rf "$wheelhouse"' EXIT
@@ -233,7 +233,7 @@ jobs:
             echo "Unexpected supervisorctl exit code after package upgrade: $upgrade_service_rc" >&2
             exit 1
           fi
-          echo "Core package upgrade preserved the app checkout, Python environment, data directory, install record, and STOPPED service state."
+          echo "Platform package upgrade preserved the app checkout, Python environment, data directory, install record, and STOPPED service state."
 
       - name: Verify real PyTorch runtime and AUTOMATIC1111 imports
         env:
@@ -330,7 +330,7 @@ jobs:
           nvidia-smi
           nvidia-smi --query-gpu=name,driver_version,compute_cap --format=csv,noheader
 
-      - name: Install SunshineCloud core and AUTOMATIC1111 CUDA backend
+      - name: Build current Platform source and install AUTOMATIC1111 CUDA backend
         run: |
           set -euo pipefail
           ./scripts/install-ubuntu.sh --backend cuda-12.8

@@ -1,4 +1,4 @@
-name: Debian package
+name: SunshineCloud Platform Debian package
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Debian ${{ matrix.debian }} package
+    name: Platform package on Debian ${{ matrix.debian }}
     runs-on: ubuntu-latest
     container:
       image: debian:${{ matrix.debian }}
@@ -49,9 +49,9 @@ jobs:
         run: |
           dpkg-checkbuilddeps
           dpkg-buildpackage -us -uc -b
-          mv ../sunshinecloud-core_*.deb .
-          dpkg-deb --info sunshinecloud-core_*.deb
-          package_depends="$(dpkg-deb -f sunshinecloud-core_*.deb Depends)"
+          mv ../sunshinecloud-platform_*.deb .
+          dpkg-deb --info sunshinecloud-platform_*.deb
+          package_depends="$(dpkg-deb -f sunshinecloud-platform_*.deb Depends)"
           printf '%s\n' "$package_depends" | grep -q "curl"
           printf '%s\n' "$package_depends" | grep -q "wget"
           printf '%s\n' "$package_depends" | grep -q "aria2"
@@ -59,8 +59,8 @@ jobs:
           if printf '%s\n' "$package_depends" | grep -qi "caddy"; then exit 1; fi
           package_root="$(mktemp -d)"
           trap 'rm -rf "$package_root"' EXIT
-          dpkg-deb --contents sunshinecloud-core_*.deb
-          dpkg-deb --extract sunshinecloud-core_*.deb "$package_root"
+          dpkg-deb --contents sunshinecloud-platform_*.deb
+          dpkg-deb --extract sunshinecloud-platform_*.deb "$package_root"
           "$package_root/usr/lib/sunshinecloud/runtime-tools/micromamba" --version
           "$package_root/usr/lib/sunshinecloud/runtime-tools/uv" --version
           python3 - "$package_root" <<'PY'
@@ -79,14 +79,18 @@ jobs:
           print("Verified package-bundled micromamba and uv payloads.")
           PY
 
-      - name: Install Debian package and verify bundled runtime tools
+      - name: Install current-checkout Platform package and verify runtime tools
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends adduser curl sudo supervisor wget python3
-          package="$(find . -maxdepth 1 -type f -name 'sunshinecloud-core_*_amd64.deb' -print -quit)"
+          package="$(find . -maxdepth 1 -type f -name 'sunshinecloud-platform_*_amd64.deb' -print -quit)"
           test -n "$package"
           DEBIAN_FRONTEND=noninteractive apt-get install -y "$package"
-          dpkg-query -W -f='${Status} ${Version}\n' sunshinecloud-core
+          dpkg-query -W -f='${Status} ${Version}\n' sunshinecloud-platform
+          expected_version="$(dpkg-parsechangelog -S Version)"
+          installed_version="$(dpkg-query -W -f='${Version}' sunshinecloud-platform)"
+          test "$installed_version" = "$expected_version"
+          echo "Verified current checkout package version: $installed_version"
           test -x /usr/lib/sunshinecloud/runtime-tools/micromamba
           test -x /usr/lib/sunshinecloud/runtime-tools/uv
           test -x /opt/sunshinecloud/bin/micromamba
@@ -98,18 +102,18 @@ jobs:
           sunshinecloud-admin init-runtime
           cmp --silent /usr/lib/sunshinecloud/runtime-tools/micromamba /opt/sunshinecloud/bin/micromamba
           cmp --silent /usr/lib/sunshinecloud/runtime-tools/uv /opt/sunshinecloud/bin/uv
-          dpkg -V sunshinecloud-core
+          dpkg -V sunshinecloud-platform
 
       - name: Upload Debian package
         uses: actions/upload-artifact@v4
         with:
-          name: sunshinecloud-core-debian-${{ matrix.debian }}
-          path: sunshinecloud-core_*.deb
+          name: sunshinecloud-platform-debian-${{ matrix.debian }}
+          path: sunshinecloud-platform_*.deb
           if-no-files-found: error
           retention-days: 14
   
   release:
-    name: Publish versioned GitHub Release
+    name: Publish versioned SunshineCloud AI Platform Release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     concurrency:
       group: sunshinecloud-release-${{ github.repository }}
@@ -125,7 +129,7 @@ jobs:
       - name: Download Debian 12 package
         uses: actions/download-artifact@v4
         with:
-          name: sunshinecloud-core-debian-12
+          name: sunshinecloud-platform-debian-12
           path: release
 
       - name: Prepare release assets and checksums
@@ -139,8 +143,8 @@ jobs:
             echo "Skipping stale release run for $SOURCE_SHA; main is now $latest_sha."
             exit 0
           fi
-          version="$(sed -n '1s/^sunshinecloud (\([^)]*\)).*/\1/p' debian/changelog)"
-          package="$(find release -maxdepth 1 -type f -name 'sunshinecloud-core_*.deb' -print -quit)"
+          version="$(sed -n '1s/^sunshinecloud-platform (\([^)]*\)).*/\1/p' debian/changelog)"
+          package="$(find release -maxdepth 1 -type f -name 'sunshinecloud-platform_*.deb' -print -quit)"
           test -n "$package"
           package_version="$(dpkg-deb -f "$package" Version)"
           if [[ "$package_version" != "$version" ]]; then
@@ -154,8 +158,8 @@ jobs:
             scripts/install-ubuntu.sh \
             scripts/install-debian.sh \
             scripts/lib/install-common.sh
-          git archive --format=tar --prefix="sunshinecloud-$version/" "$SOURCE_SHA" \
-            | gzip -n > "release/sunshinecloud-source-$version.tar.gz"
+          git archive --format=tar --prefix="sunshinecloud-platform-$version/" "$SOURCE_SHA" \
+            | gzip -n > "release/sunshinecloud-platform-source-$version.tar.gz"
 
           (
             cd release
@@ -169,9 +173,9 @@ jobs:
           fi
 
           cat > RELEASE_NOTES.md <<EOF
-          ## SunshineCloud $version
+          ## SunshineCloud AI Platform $version
 
-          - Debian package: sunshinecloud-core_${version}_amd64.deb (built and installation-verified on Debian 12 and Debian 13).
+          - Debian package: sunshinecloud-platform_${version}_amd64.deb (built and installation-verified on Debian 12 and Debian 13).
           - Ubuntu and Debian installer entrypoints are attached separately.
           - The source archive contains the complete tagged source tree and the official scripts directory.
           - Verify downloaded assets with: sha256sum -c SHA256SUMS.
@@ -189,9 +193,9 @@ jobs:
             echo "Skipping stale release run for $GITHUB_SHA; main is now $latest_sha."
             exit 0
           fi
-          version="$(sed -n '1s/^sunshinecloud (\([^)]*\)).*/\1/p' debian/changelog)"
+          version="$(sed -n '1s/^sunshinecloud-platform (\([^)]*\)).*/\1/p' debian/changelog)"
           tag="v$version"
           gh release create "$tag" release/* \
-            --title "SunshineCloud $version" \
+            --title "SunshineCloud AI Platform $version" \
             --notes-file RELEASE_NOTES.md \
             --target "$GITHUB_SHA"

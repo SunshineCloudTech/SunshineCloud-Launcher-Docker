@@ -29,9 +29,13 @@ class OfficialInstallerScriptsTest(unittest.TestCase):
         self.assertIn('tools/vendor_runtime_tools.py', self.common)
         self.assertIn('dpkg-checkbuilddeps', self.common)
         self.assertIn('    git\n', self.common)
+        self.assertIn('--platform-only', self.common)
+        self.assertIn('--core-only', self.common)
 
     def test_standard_debian_build_hook_is_used(self):
         self.assertIn('dpkg-buildpackage -us -uc -b', self.common)
+        self.assertIn('installed_package_version="$(dpkg-query -W -f=\'${Version}\' sunshinecloud-platform)"', self.common)
+        self.assertIn('does not match the package built from this checkout', self.common)
         self.assertIn('dpkg-deb --extract "$deb_file" "$payload_dir"', self.common)
         self.assertIn('binary_sha256', self.common)
         self.assertIn('sunshinecloud-admin init-runtime', self.common)
@@ -49,8 +53,10 @@ class OfficialInstallerScriptsTest(unittest.TestCase):
         self.assertIn('sudo sunshinecloud-admin install automatic1111 --backend "$backend"', self.common)
         self.assertIn('No package purge was performed', self.common)
 
-    def test_core_declares_base_runtime_dependencies_without_caddy(self):
-        package = self.control.split("Package: sunshinecloud-core", 1)[1]
+    def test_platform_declares_base_runtime_dependencies_without_caddy(self):
+        package = self.control.split("Package: sunshinecloud-platform", 1)[1]
+        self.assertIn("Breaks: sunshinecloud-core", package)
+        self.assertIn("Replaces: sunshinecloud-core", package)
         for dependency in ("curl", "wget", "python3"):
             self.assertRegex(package, rf"(?m)^\s+{dependency},?$")
         self.assertNotRegex(package, re.compile(r"(?i)\bcaddy\b"))

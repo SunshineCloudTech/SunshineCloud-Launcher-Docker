@@ -1,5 +1,5 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: sunshinecloud
+Upstream-Name: SunshineCloud AI Platform
 Source: https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker
 
 Files: src/* tests/* tools/vendor_runtime_tools.py docs/* .github/* README.md LICENSE Makefile pyproject.toml .gitignore sunshinecloud-seventh-round.sh debian/changelog debian/control debian/rules debian/*.install debian/*.postinst debian/*.prerm debian/*.postrm debian/*.dirs debian/runtime-tools.lock.json
@@ -16,7 +16,7 @@ License: BSD-3-Clause
  The upstream micromamba executable is distributed separately from
  SunshineCloud. Its upstream project license notice and the additional
  runtime-tool licensing provenance are shipped in
- /usr/share/doc/sunshinecloud-core/third-party-runtime-licenses.md.
+ /usr/share/doc/sunshinecloud-platform/third-party-runtime-licenses.md.
  The conda-forge micromamba package metadata reports the composite license
  expression BSD-3-Clause AND MIT AND OpenSSL; see
  https://github.com/conda-forge/micromamba-feedstock/tree/main/recipe
@@ -27,4 +27,4 @@ Copyright: 2025-2026 Astral Software Inc.; 2026 OpenAI
 License: Apache-2.0 OR MIT
  The uv executable is dual-licensed under Apache-2.0 or MIT. Complete
  license texts are shipped in
- /usr/share/doc/sunshinecloud-core/third-party-runtime-licenses.md.
+ /usr/share/doc/sunshinecloud-platform/third-party-runtime-licenses.md.

@@ -25,8 +25,8 @@ case "$1" in
       visudo -cf /etc/sudoers.d/sunshinecloud
     fi
 
-    # On package upgrades, synchronize the installed service with the new manifest.
-    if [ -n "${2:-}" ] && [ -f /var/lib/sunshinecloud/apps/automatic1111.json ]; then
+    # Reconcile an existing application after install, upgrade, or legacy-package replacement.
+    if [ -f /var/lib/sunshinecloud/apps/automatic1111.json ]; then
       if ! sunshinecloud-admin reconfigure automatic1111; then
         echo "SunshineCloud: failed to synchronize AUTOMATIC1111 service configuration" >&2
         exit 1

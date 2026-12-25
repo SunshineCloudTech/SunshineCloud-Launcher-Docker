@@ -11,7 +11,7 @@ sunshinecloud_install() {
   local backend="cpu"
   while (($#)); do
     case "$1" in
-      --core-only)
+      --core-only|--platform-only)
         install_automatic1111=0
         ;;
       --with-automatic1111)
@@ -26,10 +26,11 @@ sunshinecloud_install() {
       -h|--help)
         cat <<'HELP'
 Usage:
-  install-{ubuntu|debian}.sh [--core-only] [--with-automatic1111] [--backend cpu|cuda-12.6|cuda-12.8]
+  install-{ubuntu|debian}.sh [--platform-only|--core-only] [--with-automatic1111] [--backend cpu|cuda-12.6|cuda-12.8]
 
 Options:
-  --core-only             Install/upgrade the SunshineCloud core package only (default).
+  --platform-only         Install/upgrade the SunshineCloud Platform package only (default).
+  --core-only             Backward-compatible alias for --platform-only.
   --with-automatic1111    Also install the AUTOMATIC1111 application using CPU backend.
   --backend BACKEND       Also install AUTOMATIC1111 with cpu, cuda-12.6, or cuda-12.8 backend.
   -h, --help              Show this help.
@@ -138,7 +139,7 @@ HELP
   build_marker="$(mktemp "$parent_dir/.sunshinecloud-build-start.XXXXXX")"
   trap 'rm -f -- "$build_marker"' RETURN
 
-  echo "==> Building sunshinecloud-core from the checked-out source"
+  echo "==> Building sunshinecloud-platform from the checked-out source"
   (
     cd "$repo_root" || exit 1
     dpkg-buildpackage -us -uc -b
@@ -146,7 +147,7 @@ HELP
 
   mapfile -t deb_files < <(
     find "$parent_dir" -maxdepth 1 -type f \
-      -name 'sunshinecloud-core_*_amd64.deb' -newer "$build_marker" -print | sort
+      -name 'sunshinecloud-platform_*_amd64.deb' -newer "$build_marker" -print | sort
   )
   if (("${#deb_files[@]}" != 1)); then
     printf 'ERROR: expected exactly one newly built amd64 package; found %s\n' "${#deb_files[@]}" >&2
@@ -159,7 +160,7 @@ HELP
   package_name="$(dpkg-deb -f "$deb_file" Package)"
   package_arch="$(dpkg-deb -f "$deb_file" Architecture)"
   package_version="$(dpkg-deb -f "$deb_file" Version)"
-  [[ "$package_name" == "sunshinecloud-core" ]] || {
+  [[ "$package_name" == "sunshinecloud-platform" ]] || {
     echo "ERROR: unexpected package name: $package_name" >&2
     return 1
   }
@@ -222,8 +223,16 @@ PY
     -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \
     install -y "$deb_file"
 
-  echo "==> Verifying installed core package and persistent Runtime tools"
-  sudo dpkg -V sunshinecloud-core
+  local installed_package_version
+  installed_package_version="$(dpkg-query -W -f='${Version}' sunshinecloud-platform)"
+  if [[ "$installed_package_version" != "$package_version" ]]; then
+    echo "ERROR: installed Platform package version $installed_package_version does not match the package built from this checkout: $package_version" >&2
+    return 1
+  fi
+  echo "Verified installed Platform package version: $installed_package_version (built from $repo_root)"
+
+  echo "==> Verifying installed Platform package and persistent Runtime tools"
+  sudo dpkg -V sunshinecloud-platform
   sudo test -x /opt/sunshinecloud/bin/micromamba
   sudo test -x /opt/sunshinecloud/bin/uv
   sudo test -x /usr/lib/sunshinecloud/runtime-tools/micromamba
@@ -239,7 +248,7 @@ PY
     echo "==> Installing AUTOMATIC1111 through the supported admin CLI"
     sudo sunshinecloud-admin install automatic1111 --backend "$backend"
   else
-    echo "Core installation completed. To install the application later:"
+    echo "Platform installation completed. To install the application later:"
     echo "  sudo sunshinecloud-admin install automatic1111 --backend cpu"
     echo "For a preconfigured NVIDIA driver, use --backend cuda-12.8."
   fi

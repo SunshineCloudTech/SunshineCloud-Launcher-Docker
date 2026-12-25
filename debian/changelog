@@ -1,8 +1,11 @@
-sunshinecloud (0.1.8-3) unstable; urgency=medium
+sunshinecloud-platform (0.1.8-4) unstable; urgency=medium
 
   * Treat missing AUTOMATIC1111 checkpoints as a successful installation.
   * Add checksum-verified MeinaMix V11 model downloads using aria2.
-  * Add aria2 to Core dependencies and document model setup.
+  * Add aria2 to Platform dependencies and document model setup.
+  * Rename the binary Debian package from sunshinecloud-core to sunshinecloud-platform.
+  * Preserve package upgrade compatibility for existing sunshinecloud-core installations.
+  * Align product, package, documentation, installer, and release naming with SunshineCloud AI Platform.
 
   * Make the AUTOMATIC1111 Python environment writable by the sdwebui service account.
   * Keep application source root-owned while preserving group-readable runtime files.

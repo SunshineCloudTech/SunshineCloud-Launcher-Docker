@@ -12,7 +12,7 @@ override_dh_strip:
 
 override_dh_fixperms:
 	dh_fixperms
-	chmod 0440 debian/sunshinecloud-core/etc/sudoers.d/sunshinecloud
+	chmod 0440 debian/sunshinecloud-platform/etc/sudoers.d/sunshinecloud
 
 override_dh_auto_test:
 	$(MAKE) test
