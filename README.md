@@ -13,53 +13,59 @@
 
 The NVIDIA driver is not installed, updated, or modified. Selecting the CUDA backend installs and validates the CUDA-enabled PyTorch software stack without requiring a GPU on the installation host. GPU access is checked separately at runtime; a container must be started with compatible NVIDIA Container Toolkit/device and driver-library injection.
 
-## Official installation scripts
+## Install from GitHub Releases (recommended)
 
-You can install directly from the GitHub repository; a pre-existing local checkout is not required. The commands below clone the official `main` branch into a directory owned by the current user, then run the matching installer. They intentionally do not pipe a remote script directly into `sudo bash`, and the installer itself must be run as a normal user with sudo access.
+The recommended installation method for end users is to download the published Debian package. You do not need Git or a source-code checkout.
 
-Install Git if it is not already present, then clone the repository:
+1. Open the [GitHub Releases](https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker/releases) page and select the latest stable release.
+2. Download `sunshinecloud-platform_<version>_amd64.deb` from that release. Confirm that the release supports your distribution version.
+3. Install the downloaded package with APT:
 
 ```bash
+cd ~/Downloads
 sudo apt-get update
-sudo apt-get install -y git
-git clone --depth 1 --branch main https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker.git
-cd SunshineCloud-Launcher-Docker
+sudo apt-get install ./sunshinecloud-platform_<version>_amd64.deb
 ```
 
-Ubuntu 24.04/26.04 (amd64):
+Replace `<version>` with the version in the downloaded filename. APT installs the package and its dependencies. The package post-installation step initializes the bundled micromamba/uv runtime and creates the required system accounts and directories.
+
+Supported platforms:
+
+| Distribution | Versions | Architecture |
+| --- | --- | --- |
+| Ubuntu | 24.04, 26.04 | amd64 |
+| Debian | 12, 13 | amd64 |
+
+### Configure and install an application
+
+The Platform package installation does not automatically deploy AUTOMATIC1111. Choose a backend and install the application explicitly:
 
 ```bash
-# Install/upgrade the core package only:
-./scripts/install-ubuntu.sh
+# CPU backend
+sudo sunshinecloud-admin install automatic1111 --backend cpu
 
-# Also install AUTOMATIC1111 with CPU backend:
-./scripts/install-ubuntu.sh --with-automatic1111
+# Pascal GPUs (for example GTX 1050 Ti): CUDA 12.6 software stack
+sudo sunshinecloud-admin install automatic1111 --backend cuda-12.6
 
-# Install AUTOMATIC1111 on Pascal GPUs (e.g. GTX 1050 Ti, sm_61):
-./scripts/install-ubuntu.sh --backend cuda-12.6
-
-# Install AUTOMATIC1111 with CUDA 12.8 backend on newer GPUs:
-./scripts/install-ubuntu.sh --backend cuda-12.8
+# Turing and newer GPUs: CUDA 12.8 software stack
+sudo sunshinecloud-admin install automatic1111 --backend cuda-12.8
 ```
 
-Debian 12/13 (amd64):
+The CUDA options install the CUDA-enabled PyTorch software stack; they do not install NVIDIA drivers. A compatible host driver and GPU access are required for actual GPU inference.
+
+AUTOMATIC1111 does not bundle a Stable Diffusion checkpoint. To download the preset MeinaMix V11 model and then start the service:
 
 ```bash
-# Install/upgrade the core package only:
-./scripts/install-debian.sh
-
-# Also install AUTOMATIC1111 with CPU backend:
-./scripts/install-debian.sh --with-automatic1111
-
-# Install AUTOMATIC1111 on Pascal GPUs (e.g. GTX 1050 Ti, sm_61):
-./scripts/install-debian.sh --backend cuda-12.6
-
-# Install AUTOMATIC1111 with CUDA 12.8 backend on newer GPUs:
-./scripts/install-debian.sh --backend cuda-12.8
+sudo sunshinecloud download-model automatic1111 meinamix-v11
+sudo sunshinecloud-start automatic1111
 ```
 
-If you already have a complete source checkout, run the matching `./scripts/install-*.sh` command from its root instead of cloning again. The installer builds the Debian package using the standard `debian/rules` hook, verifies the bundled micromamba/uv assets, and installs or upgrades the package in place. The default is Platform-only; the application is installed only when `--with-automatic1111` or `--backend` is supplied. The installer does not purge the previous package, delete user data, download models, or install/modify NVIDIA drivers. It builds from the checked-out source tree and therefore requires network access for APT and the pinned build-time Runtime assets.
+If you use another trusted checkpoint, place it in `/var/lib/sunshinecloud/automatic1111/models/Stable-diffusion/` before starting the service.
 
+### Source-based installation (advanced)
+
+The source-based installers are retained for developers, CI, and automated deployments. They build a Debian package from the checked-out source tree; they are not the recommended end-user installation path. See [docs/INSTALL.md](docs/INSTALL.md) for details.
+ 
 ## Platform CLI commands
 
 ```bash
