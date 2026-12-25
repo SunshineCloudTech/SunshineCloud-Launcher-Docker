@@ -183,7 +183,7 @@ class PythonEnvironmentTest(unittest.TestCase):
                 "/opt/sunshinecloud/bin/uv", "pip", "install", "--python"
             ])
             self.assertEqual(command[4], str(python))
-            self.assertIn("--constraints", command)
+            self.assertIn("--constraint", command)
             self.assertEqual(command[-2:], ["--requirements", str(requirements)])
 
     def test_install_requirements_rejects_missing_environment_without_system_pip_fallback(self):
