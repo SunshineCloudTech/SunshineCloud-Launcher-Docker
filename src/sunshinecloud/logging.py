@@ -22,9 +22,15 @@ _URL_CREDENTIALS = re.compile(r"(?i)(https?://)[^/@\s]+@")
 _BEARER = re.compile(r"(?i)(\bBearer\s+)[A-Za-z0-9._~+/=-]+")
 
 
+_STRUCTURED_SECRET = re.compile(
+    r"""(?i)(["']?(?:password|token|access[_-]?token|refresh[_-]?token|api[_-]?key|client[_-]?secret|secret)["']?\s*[:=]\s*["']?)([^"'\s,}]+)"""
+)
+
+
 def redact_text(value: str) -> str:
     value = _INLINE_SECRET.sub(r"\1<redacted>", str(value))
-    value = re.sub(r"(?i)(https?://)[^/@\s]+:[^/@\s]+@", r"\1<redacted>@", value)
+    value = _STRUCTURED_SECRET.sub(r"\1<redacted>", value)
+    value = _URL_CREDENTIALS.sub(r"\1<redacted>@", value)
     value = _BEARER.sub(r"\1<redacted>", value)
     return value
 
