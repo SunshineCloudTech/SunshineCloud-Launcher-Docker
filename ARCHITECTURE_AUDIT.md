@@ -86,21 +86,435 @@ The model feature is not yet a model-management subsystem. The CLI exposes one a
 8. **Upstream drift:** ComfyUI, Forge, and llama.cpp change rapidly. Pin audited commits and record verification evidence; do not assume upstream repository layout, default model paths, Python versions, or CUDA build requirements.
 9. **Baseline test failures:** Existing tests are not fully green in this checkout; distinguish these before attributing later failures to model/runtime changes.
 
-## Baseline verification
+## Verification and acceptance evidence
 
-`make test` ran 156 tests and exited nonzero:
+### Test environment
 
-- **1 failure:** `test_read_operation_logs_lists_and_reads_latest_transcript` expected `"complete"` in the latest-log result but received only the last configured line (`tests/test_logging.py`).
-- **2 errors:** `test_repository_upgrade_guard_detects_ignored_files` and `test_repository_upgrade_guard_detects_untracked_files` failed while creating their temporary Git fixture commits (`tests/test_permissions.py`).
+| Field | Observed value |
+| --- | --- |
+| OS | Ubuntu 24.04.5 LTS (Noble), `VERSION_ID=24.04` |
+| Python / pip | Python 3.12.3 / pip 24.0 |
+| Project test dependencies | `pyproject.toml` declares no project dependencies; tests use `PYTHONPATH=src` and the standard library. |
+| Installed Python packages observed during acceptance | `dbus-python==1.3.2`, `psutil==5.9.8`, `PyGObject==3.48.2`, `setuptools==68.1.2`, `websockets==10.4`, `wheel==0.42.0` |
+| Test command | `make test` (`PYTHONPATH=src python3 -m unittest discover -s tests -v`) |
+| Base commit | `cf9c76c758040e6bcdce12a82312ba19387667d4` |
+| PR Head commit | `8166e9890433e6fc22ed28c590f2944908581f31` |
 
-These are pre-existing test-suite findings for this audit; no implementation/test changes were made to address them. Existing test coverage includes A1111 adapter rollback and lifecycle paths, manifest validation, permissions/symlink handling, CLI compatibility, runtime tool verification, and mocked Supervisor behavior. It does not constitute model-manager or non-A1111 runtime acceptance.
+The OS/interpreter/package inventory above was collected during this acceptance session, not emitted by the earlier test invocation itself. No dependency installation or environment changes were made between the earlier invocation and this inventory.
+
+### Test baseline comparison
+
+| Test item | Base Commit | PR Head | Conclusion |
+| --- | --- | --- | --- |
+| Passed | 153 in the earlier, non-isolated run on the base source tree; commit SHA was not recorded in that run's transcript. | Not run in an independent clean checkout; result unknown. | No formal paired comparison. |
+| Failed | 1 in the earlier run. | Unknown. | Cannot determine regression status. |
+| Errors | 2 in the earlier run. | Unknown. | Cannot determine whether the same errors reproduce. |
+| `test_logging` | `test_read_operation_logs_lists_and_reads_latest_transcript` failed: `AssertionError: 'complete' not found in 'Latest operation log: ...\nsecond'`. | Unknown. | Observed symptom only; not confirmed pre-existing by a clean paired run. |
+| `test_permissions` | `test_repository_upgrade_guard_detects_ignored_files` and `test_repository_upgrade_guard_detects_untracked_files` each errored during `git commit -qm initial` with exit 128. The test transcript does not include Git's underlying stderr, so the cause is unknown. | Unknown. | Observed fixture-setup errors only; not confirmed pre-existing by a clean paired run. |
+
+The earlier transcript was produced before the PR commit, in the primary checkout on `main` after `ARCHITECTURE_AUDIT.md` had been created as an untracked file. The checkout was not clean, and the test transcript did not record `git rev-parse HEAD`; the branch was observed synchronized with `origin/main` at audit start, and the base SHA was verified later. The `make test` command returned exit code **2**. Treat this as preliminary evidence for the base source tree, **not** as the required clean-worktree Base run.
+
+Two independent worktrees (`/tmp/sunshinecloud-audit-base-cf9c76c` and `/tmp/sunshinecloud-audit-head-8166e98`) were subsequently created and verified clean at the exact Base and Head SHAs. Invoking `make test` in those worktrees was denied by the execution permission gate because the targets were outside the session workspace. The commands did not start and produced no Base/Head results. The saved earlier output is retained below as the complete preliminary transcript; it cannot substitute for the requested paired run.
+
+The Base-to-Head Git diff contains only the addition of `ARCHITECTURE_AUDIT.md`; no runtime code, tests, or workflow files changed. That limits the possible code regression surface but does not establish the requested test comparison.
+
+### GitHub Actions verification
+
+| Field | Observed result |
+| --- | --- |
+| Workflow | `SunshineCloud Platform Debian package` (`.github/workflows/debian-package.yml`; workflow ID `464905766`) |
+| Trigger | `pull_request` with no path filter; workflow is active. The PR changes no workflow YAML. |
+| Run | [Run 51735449118](https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker/actions/runs/51735449118) |
+| Event / Head | `pull_request`; `docs/phase-1-architecture-audit` at `8166e9890433e6fc22ed28c590f2944908581f31` |
+| State | `completed`, conclusion `action_required` |
+| Jobs / check runs | 0 Jobs; 0 check runs; `latest_check_runs_count=0` |
+| Logs | GitHub reports `log not found`; there are no job logs to inspect. |
+| Required workflow steps | Debian 12/13 build matrix, `make test`, package build and package installation checks were **not executed**. |
+| Other workflows | The application deployment workflow is not triggered by this documentation-only PR's path filters; the installer workflow likewise does not match the changed paths. No GPU test was run. |
+
+The PR is same-repository (not a fork); the workflow's `pull_request` trigger is valid, and the PR has no review records. These observations rule out the fork-PR explanation but do not identify why GitHub concluded `action_required`. Reading the repository Actions permissions endpoint returned HTTP 403 (`Resource not accessible by integration`); this session cannot inspect repository approval/policy settings. No setting was changed, no approval was bypassed, and the run is not a CI pass.
+
+**Required owner action:** inspect the run in GitHub Actions and the repository's Actions settings. If GitHub presents an approval action for this run, an authorized repository owner must approve it using the GitHub UI; if not, inspect the applicable repository/organization Actions policy and resolve it through the normal authorized process. After authorization, verify that Debian 12 and 13 jobs actually start and inspect their results. This agent has not established that approval is definitely the cause.
+
+### Known issues and status
+
+- **Confirmed historical test failures:** none. The observed failures have not been proven to exist on Base using the required clean, isolated run.
+- **PR-introduced regression:** none identified by the diff; test status on exact Head remains unverified.
+- **Unverified:** exact Base/Head paired test results, root cause of the two temporary Git fixture errors, reason for `action_required`, all Debian Actions jobs, and all GPU inference behavior.
+- **Current acceptance status: `BLOCKED_BY_BASELINE`.** The requested isolated comparison could not be run. The real Actions verification is also blocked because the workflow produced no Jobs and the repository policy cannot be read from this session.
+
+### Complete preliminary test transcript
+
+The following is the complete saved command output (352 lines, 39,228 bytes; excluding the outer progress-marker line) of the earlier `make test` invocation. It is labeled preliminary because it came from the non-clean primary checkout described above; it is not a clean Base/Head comparison.
+
+<details>
+<summary>Show full make test output</summary>
+
+```text
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+test_application_source_reports_unavailable_pinned_commit_and_preserves_old_source (test_adapter.AdapterLifecycleTest.test_application_source_reports_unavailable_pinned_commit_and_preserves_old_source) ... ok
+test_backend_pytorch_installs_before_requirements_can_pull_transitive_torch (test_adapter.AdapterLifecycleTest.test_backend_pytorch_installs_before_requirements_can_pull_transitive_torch) ... ok
+test_clip_build_failure_rolls_back_staging_without_success_record_or_data_loss (test_adapter.AdapterLifecycleTest.test_clip_build_failure_rolls_back_staging_without_success_record_or_data_loss) ... ok
+test_cuda_environment_validation_does_not_require_a_visible_gpu (test_adapter.AdapterLifecycleTest.test_cuda_environment_validation_does_not_require_a_visible_gpu) ... ok
+test_dependency_install_failure_rolls_back_install_before_service_setup (test_adapter.AdapterLifecycleTest.test_dependency_install_failure_rolls_back_install_before_service_setup) ... ok
+test_dirty_checker_allows_only_explicitly_managed_paths (test_adapter.AdapterLifecycleTest.test_dirty_checker_allows_only_explicitly_managed_paths) ... ok
+test_environment_switch_failure_does_not_leave_service_configuration (test_adapter.AdapterLifecycleTest.test_environment_switch_failure_does_not_leave_service_configuration) ... ok
+test_failed_health_check_rolls_back_application_and_supervisor (test_adapter.AdapterLifecycleTest.test_failed_health_check_rolls_back_application_and_supervisor) ... ok
+test_failed_install_does_not_replace_previous_success_record (test_adapter.AdapterLifecycleTest.test_failed_install_does_not_replace_previous_success_record) ... ok
+test_failed_source_staging_rolls_back_without_creating_services (test_adapter.AdapterLifecycleTest.test_failed_source_staging_rolls_back_without_creating_services) ... ok
+test_git_safe_directory_is_added_for_service_user (test_adapter.AdapterLifecycleTest.test_git_safe_directory_is_added_for_service_user) ... ok
+test_git_safe_directory_is_idempotent_and_preserves_other_entries (test_adapter.AdapterLifecycleTest.test_git_safe_directory_is_idempotent_and_preserves_other_entries) ... ok
+test_git_safe_directory_rejects_symlinked_gitconfig (test_adapter.AdapterLifecycleTest.test_git_safe_directory_rejects_symlinked_gitconfig) ... ok
+test_install_record_without_environment_is_reported_incomplete (test_adapter.AdapterLifecycleTest.test_install_record_without_environment_is_reported_incomplete) ... ok
+test_install_running_application_is_idempotent_without_source_replacement (test_adapter.AdapterLifecycleTest.test_install_running_application_is_idempotent_without_source_replacement) ... ok
+test_install_running_application_requires_upgrade_before_replacement (test_adapter.AdapterLifecycleTest.test_install_running_application_requires_upgrade_before_replacement) ... ok
+test_install_without_checkpoint_succeeds_and_leaves_service_stopped (test_adapter.AdapterLifecycleTest.test_install_without_checkpoint_succeeds_and_leaves_service_stopped) ... ok
+test_managed_torch_patch_is_recognized_only_when_exactly_based_on_git_head (test_adapter.AdapterLifecycleTest.test_managed_torch_patch_is_recognized_only_when_exactly_based_on_git_head) ... ok
+test_manifest_launch_repository_must_match_installed_dependency_pin (test_adapter.AdapterLifecycleTest.test_manifest_launch_repository_must_match_installed_dependency_pin) ... ok
+test_missing_dependency_commit_fails_with_dependency_context_and_cleans_staging (test_adapter.AdapterLifecycleTest.test_missing_dependency_commit_fails_with_dependency_context_and_cleans_staging) ... ok
+test_package_reconfigure_does_not_touch_uninstalled_application (test_adapter.AdapterLifecycleTest.test_package_reconfigure_does_not_touch_uninstalled_application) ... ok
+test_package_reconfigure_preserves_environment_data_and_stopped_state (test_adapter.AdapterLifecycleTest.test_package_reconfigure_preserves_environment_data_and_stopped_state) ... ok
+test_package_reconfigure_restarts_running_service_to_apply_manifest (test_adapter.AdapterLifecycleTest.test_package_reconfigure_restarts_running_service_to_apply_manifest) ... ok
+test_pascal_cuda_environment_validation_checks_wheel_architecture_without_gpu (test_adapter.AdapterLifecycleTest.test_pascal_cuda_environment_validation_checks_wheel_architecture_without_gpu) ... ok
+test_pinned_dependency_clone_failure_names_repository_url_commit_and_cleans_staging (test_adapter.AdapterLifecycleTest.test_pinned_dependency_clone_failure_names_repository_url_commit_and_cleans_staging) ... ok
+test_restart_of_running_application_uses_supervisor_restart (test_adapter.AdapterLifecycleTest.test_restart_of_running_application_uses_supervisor_restart) ... ok
+test_restart_of_stopped_application_uses_start_transition (test_adapter.AdapterLifecycleTest.test_restart_of_stopped_application_uses_start_transition) ... ok
+test_retry_keeps_existing_pinned_dependency_directory (test_adapter.AdapterLifecycleTest.test_retry_keeps_existing_pinned_dependency_directory) ... ok
+test_running_upgrade_failure_restarts_the_previous_service (test_adapter.AdapterLifecycleTest.test_running_upgrade_failure_restarts_the_previous_service) ... ok
+test_source_switch_failure_restores_previous_checkout (test_adapter.AdapterLifecycleTest.test_source_switch_failure_restores_previous_checkout) ... ok
+test_start_accepts_installed_application_in_stopped_state (test_adapter.AdapterLifecycleTest.test_start_accepts_installed_application_in_stopped_state) ... ok
+test_start_requires_a_user_provided_checkpoint (test_adapter.AdapterLifecycleTest.test_start_requires_a_user_provided_checkpoint) ... ok
+test_status_reports_missing_checkpoint_without_marking_install_incomplete (test_adapter.AdapterLifecycleTest.test_status_reports_missing_checkpoint_without_marking_install_incomplete) ... ok
+test_supervisor_activation_failure_restores_service_and_application_files (test_adapter.AdapterLifecycleTest.test_supervisor_activation_failure_restores_service_and_application_files) ... ok
+test_supervisor_rollback_error_names_component_and_reason (test_adapter.AdapterLifecycleTest.test_supervisor_rollback_error_names_component_and_reason) ... ok
+test_torch_load_compatibility_patch_is_idempotent (test_adapter.AdapterLifecycleTest.test_torch_load_compatibility_patch_is_idempotent) ... ok
+test_torch_load_compatibility_patch_refuses_unknown_upstream_source (test_adapter.AdapterLifecycleTest.test_torch_load_compatibility_patch_refuses_unknown_upstream_source) ... ok
+test_uninstall_preserves_models_outputs_and_user_configuration (test_adapter.AdapterLifecycleTest.test_uninstall_preserves_models_outputs_and_user_configuration) ... ok
+test_uninstall_requires_administrator_before_removing_managed_files (test_adapter.AdapterLifecycleTest.test_uninstall_requires_administrator_before_removing_managed_files) ... ok
+test_upgrade_uses_transactional_install_path (test_adapter.AdapterLifecycleTest.test_upgrade_uses_transactional_install_path) ... ok
+test_admin_entry_accepts_reconfigure_subcommand (test_cli.CliTest.test_admin_entry_accepts_reconfigure_subcommand) ... ok
+test_doctor_accepts_installed_application_without_model (test_cli.CliTest.test_doctor_accepts_installed_application_without_model) ... ok
+test_doctor_returns_nonzero_for_unhealthy_application (test_cli.CliTest.test_doctor_returns_nonzero_for_unhealthy_application) ... ok
+test_doctor_skips_cuda_kernel_execution_without_visible_gpu (test_cli.CliTest.test_doctor_skips_cuda_kernel_execution_without_visible_gpu) ... ok
+test_download_model_command_is_registered (test_cli.CliTest.test_download_model_command_is_registered) ... ok
+test_internal_runner_accepts_manifest_command_without_second_file_argument (test_cli.CliTest.test_internal_runner_accepts_manifest_command_without_second_file_argument) ... exec sentinel
+ok
+test_launch_completes_installation_without_starting_when_checkpoint_missing (test_cli.CliTest.test_launch_completes_installation_without_starting_when_checkpoint_missing) ... Deployment log: /tmp/operation.log
+ok
+test_list_outputs_manifest (test_cli.CliTest.test_list_outputs_manifest) ... ok
+test_python_package_version_matches_cli_version (test_cli.CliTest.test_python_package_version_matches_cli_version) ... ok
+test_reconfigure_command_requires_admin_and_calls_adapter (test_cli.CliTest.test_reconfigure_command_requires_admin_and_calls_adapter) ... Reconfiguration log: /tmp/operation.log
+ok
+test_unknown_application_returns_error (test_cli.CliTest.test_unknown_application_returns_error) ... ok
+test_package_install_manifest_and_sudoers_targets_are_scoped (test_debian_scripts.DebianMaintainerScriptTest.test_package_install_manifest_and_sudoers_targets_are_scoped) ... ok
+test_package_upgrade_does_not_stop_or_remove_running_application (test_debian_scripts.DebianMaintainerScriptTest.test_package_upgrade_does_not_stop_or_remove_running_application) ... ok
+test_postinst_is_valid_shell (test_debian_scripts.DebianMaintainerScriptTest.test_postinst_is_valid_shell) ... ok
+test_postinst_reconfigures_existing_application_after_install_or_upgrade (test_debian_scripts.DebianMaintainerScriptTest.test_postinst_reconfigures_existing_application_after_install_or_upgrade) ... ok
+test_purge_removes_only_framework_owned_configuration_and_credentials (test_debian_scripts.DebianMaintainerScriptTest.test_purge_removes_only_framework_owned_configuration_and_credentials) ... ok
+test_remove_does_not_apply_unrelated_supervisor_changes (test_debian_scripts.DebianMaintainerScriptTest.test_remove_does_not_apply_unrelated_supervisor_changes) ... ok
+test_remove_stops_only_its_supervisor_program_and_preserves_user_data (test_debian_scripts.DebianMaintainerScriptTest.test_remove_stops_only_its_supervisor_program_and_preserves_user_data) ... ok
+test_cpu_selection_does_not_require_nvidia_tools (test_hardware.HardwareTest.test_cpu_selection_does_not_require_nvidia_tools) ... ok
+test_cuda_runtime_status_converts_missing_interpreter_to_diagnostic (test_hardware.HardwareTest.test_cuda_runtime_status_converts_missing_interpreter_to_diagnostic) ... ok
+test_cuda_runtime_status_converts_timeout_to_diagnostic (test_hardware.HardwareTest.test_cuda_runtime_status_converts_timeout_to_diagnostic) ... ok
+test_cuda_runtime_status_preserves_unavailable_diagnostic (test_hardware.HardwareTest.test_cuda_runtime_status_preserves_unavailable_diagnostic) ... ok
+test_cuda_runtime_status_reports_successful_tensor_smoke_test (test_hardware.HardwareTest.test_cuda_runtime_status_reports_successful_tensor_smoke_test) ... ok
+test_cuda_selection_succeeds_without_host_gpu_or_driver (test_hardware.HardwareTest.test_cuda_selection_succeeds_without_host_gpu_or_driver) ... ok
+test_pascal_cuda_selection_does_not_require_gpu_on_ci (test_hardware.HardwareTest.test_pascal_cuda_selection_does_not_require_gpu_on_ci) ... ok
+test_unknown_backend_is_rejected (test_hardware.HardwareTest.test_unknown_backend_is_rejected) ... ok
+test_application_install_is_explicit_and_uses_admin_cli (test_install_scripts.OfficialInstallerScriptsTest.test_application_install_is_explicit_and_uses_admin_cli) ... ok
+test_installer_requires_supported_checkout_and_amd64 (test_install_scripts.OfficialInstallerScriptsTest.test_installer_requires_supported_checkout_and_amd64) ... ok
+test_installer_upgrades_in_place_without_removing_or_purging (test_install_scripts.OfficialInstallerScriptsTest.test_installer_upgrades_in_place_without_removing_or_purging) ... ok
+test_no_nvidia_driver_mutation_or_tls_bypass (test_install_scripts.OfficialInstallerScriptsTest.test_no_nvidia_driver_mutation_or_tls_bypass) ... ok
+test_platform_declares_base_runtime_dependencies_without_caddy (test_install_scripts.OfficialInstallerScriptsTest.test_platform_declares_base_runtime_dependencies_without_caddy) ... ok
+test_platform_wrappers_are_separate_and_pin_supported_releases (test_install_scripts.OfficialInstallerScriptsTest.test_platform_wrappers_are_separate_and_pin_supported_releases) ... ok
+test_runtime_manifest_is_checked_before_install (test_install_scripts.OfficialInstallerScriptsTest.test_runtime_manifest_is_checked_before_install) ... ok
+test_standard_debian_build_hook_is_used (test_install_scripts.OfficialInstallerScriptsTest.test_standard_debian_build_hook_is_used) ... ok
+test_operation_log_persists_successful_operation_and_command_details (test_logging.OperationLoggingTest.test_operation_log_persists_successful_operation_and_command_details) ... 2026-12-25 05:50:33,801 INFO ===== SunshineCloud operation started =====
+2026-12-25 05:50:33,802 INFO application=automatic1111 operation=install backend=cuda-12.6
+2026-12-25 05:50:33,802 INFO argv=install automatic1111 --backend cuda-12.6
+2026-12-25 05:50:33,802 INFO log_file=/tmp/tmprpwv5ezs/automatic1111-install-20261225T055033Z-1286-044e4215.log
+2026-12-25 05:50:33,802 INFO $ uv pip install torch
+2026-12-25 05:50:33,802 INFO command exit code: 0
+2026-12-25 05:50:33,802 INFO operation completed successfully
+2026-12-25 05:50:33,802 INFO ===== SunshineCloud operation finished =====
+ok
+test_operation_log_records_failure_before_propagating (test_logging.OperationLoggingTest.test_operation_log_records_failure_before_propagating) ... 2026-12-25 05:50:33,804 INFO ===== SunshineCloud operation started =====
+2026-12-25 05:50:33,804 INFO application=automatic1111 operation=install backend=cpu
+2026-12-25 05:50:33,804 INFO argv=install automatic1111
+2026-12-25 05:50:33,804 INFO log_file=/tmp/tmpdqrhp4wz/automatic1111-install-20261225T055033Z-1286-aa313845.log
+2026-12-25 05:50:33,804 ERROR operation failed
+Traceback (most recent call last):
+  File "/workspaces/SunshineCloud-Launcher-Docker/SunshineCloudTech/SunshineCloud-Launcher-Docker/src/sunshinecloud/logging.py", line 84, in operation_log
+    yield path
+  File "/workspaces/SunshineCloud-Launcher-Docker/SunshineCloudTech/SunshineCloud-Launcher-Docker/tests/test_logging.py", line 49, in test_operation_log_records_failure_before_propagating
+    raise RuntimeError("simulated failure")
+RuntimeError: simulated failure
+2026-12-25 05:50:33,804 INFO ===== SunshineCloud operation finished =====
+ok
+test_read_operation_logs_lists_and_reads_latest_transcript (test_logging.OperationLoggingTest.test_read_operation_logs_lists_and_reads_latest_transcript) ... FAIL
+test_redact_command_hides_passwords_and_url_credentials (test_logging.OperationLoggingTest.test_redact_command_hides_passwords_and_url_credentials) ... ok
+test_runtime_run_records_command_output_and_exit_status (test_logging.OperationLoggingTest.test_runtime_run_records_command_output_and_exit_status) ... ok
+test_automatic1111_manifest_is_registered_with_fixed_commit (test_manifest.ManifestTest.test_automatic1111_manifest_is_registered_with_fixed_commit) ... ok
+test_external_manifest_overrides_package_manifest_for_load_and_list (test_manifest.ManifestTest.test_external_manifest_overrides_package_manifest_for_load_and_list) ... ok
+test_invalid_external_manifest_fails_instead_of_falling_back (test_manifest.ManifestTest.test_invalid_external_manifest_fails_instead_of_falling_back) ... ok
+test_manifest_allows_all_interface_service_binding (test_manifest.ManifestTest.test_manifest_allows_all_interface_service_binding) ... ok
+test_manifest_declares_pascal_cuda_backend_and_native_libraries (test_manifest.ManifestTest.test_manifest_declares_pascal_cuda_backend_and_native_libraries) ... ok
+test_manifest_list_is_deterministic (test_manifest.ManifestTest.test_manifest_list_is_deterministic) ... ok
+test_manifest_listing_discovers_distinct_external_application (test_manifest.ManifestTest.test_manifest_listing_discovers_distinct_external_application) ... ok
+test_manifest_rejects_arbitrary_service_bind_address (test_manifest.ManifestTest.test_manifest_rejects_arbitrary_service_bind_address) ... ok
+test_manifest_rejects_duplicate_dependency_repository_names (test_manifest.ManifestTest.test_manifest_rejects_duplicate_dependency_repository_names) ... ok
+test_manifest_rejects_invalid_dependency_git_url_and_commit (test_manifest.ManifestTest.test_manifest_rejects_invalid_dependency_git_url_and_commit) ... ok
+test_manifest_rejects_root_service_user (test_manifest.ManifestTest.test_manifest_rejects_root_service_user) ... ok
+test_manifest_rejects_undeclared_launch_placeholder (test_manifest.ManifestTest.test_manifest_rejects_undeclared_launch_placeholder) ... ok
+test_manifest_rejects_unsafe_data_path (test_manifest.ManifestTest.test_manifest_rejects_unsafe_data_path) ... ok
+test_manifest_requires_exact_backend_wheel_configuration (test_manifest.ManifestTest.test_manifest_requires_exact_backend_wheel_configuration) ... ok
+test_manifest_requires_exact_build_dependency_constraints (test_manifest.ManifestTest.test_manifest_requires_exact_build_dependency_constraints) ... ok
+test_package_manifest_loader_preserves_clip_build_constraints (test_manifest.ManifestTest.test_package_manifest_loader_preserves_clip_build_constraints) ... ok
+test_admin_operations_require_root (test_permissions.PermissionTest.test_admin_operations_require_root) ... ok
+test_application_access_requires_a_management_group (test_permissions.PermissionTest.test_application_access_requires_a_management_group) ... ok
+test_failed_data_migration_restores_source_file_and_removes_link (test_permissions.PermissionTest.test_failed_data_migration_restores_source_file_and_removes_link) ... ok
+test_failed_merge_restores_source_directory_mode (test_permissions.PermissionTest.test_failed_merge_restores_source_directory_mode) ... ok
+test_identical_tracked_template_is_deduplicated_during_reinstall (test_permissions.PermissionTest.test_identical_tracked_template_is_deduplicated_during_reinstall) ... ok
+test_prepare_user_data_moves_existing_files_and_is_idempotent (test_permissions.PermissionTest.test_prepare_user_data_moves_existing_files_and_is_idempotent) ... ok
+test_prepare_user_data_refuses_colliding_user_data (test_permissions.PermissionTest.test_prepare_user_data_refuses_colliding_user_data) ... ok
+test_prepare_user_data_rejects_nested_symlink_escape (test_permissions.PermissionTest.test_prepare_user_data_rejects_nested_symlink_escape) ... ok
+test_prepare_user_data_rejects_symlink_that_escapes_data_root (test_permissions.PermissionTest.test_prepare_user_data_rejects_symlink_that_escapes_data_root) ... ok
+test_repository_upgrade_guard_detects_ignored_files (test_permissions.PermissionTest.test_repository_upgrade_guard_detects_ignored_files) ... error: gpg failed to sign the data:
+?[2m2026-12-25T05:50:33.862617Z?[0m ?[32m INFO?[0m initialized OS cryptography and TLS ?[3mprovider?[0m?[2m=?[0m"OpenSSL 3.0.13 30 Jan 2024"
+[GNUPG:] BEGIN_SIGNING
+?[2m2026-12-25T05:50:34.083097Z?[0m ?[31mERROR?[0m supervisor failed ?[3merror?[0m?[2m=?[0mcommit signing request failed with status 422: {"code":"missing_coauthor","documentation_url":"https://docs.github.com/rest","message":"commits in this environment must credit the agent as co-author. Add this line to the final paragraph of the commit message, after a blank line, and retry the same git command: Co-authored-by: copilot-swe-agent[bot] \u003c198982749+Copilot@users.noreply.github.com\u003e"}
+ ?[3mexit_status?[0m?[2m=?[0m1
+
+fatal: failed to write commit object
+ERROR
+test_repository_upgrade_guard_detects_untracked_files (test_permissions.PermissionTest.test_repository_upgrade_guard_detects_untracked_files) ... error: gpg failed to sign the data:
+?[2m2026-12-25T05:50:34.112993Z?[0m ?[32m INFO?[0m initialized OS cryptography and TLS ?[3mprovider?[0m?[2m=?[0m"OpenSSL 3.0.13 30 Jan 2024"
+[GNUPG:] BEGIN_SIGNING
+?[2m2026-12-25T05:50:34.209799Z?[0m ?[31mERROR?[0m supervisor failed ?[3merror?[0m?[2m=?[0mcommit signing request failed with status 422: {"code":"missing_coauthor","documentation_url":"https://docs.github.com/rest","message":"commits in this environment must credit the agent as co-author. Add this line to the final paragraph of the commit message, after a blank line, and retry the same git command: Co-authored-by: copilot-swe-agent[bot] \u003c198982749+Copilot@users.noreply.github.com\u003e"}
+ ?[3mexit_status?[0m?[2m=?[0m1
+
+fatal: failed to write commit object
+ERROR
+test_secure_tree_can_be_owned_by_service_user_for_mutable_venv (test_permissions.PermissionTest.test_secure_tree_can_be_owned_by_service_user_for_mutable_venv) ... ok
+test_secure_tree_removes_access_and_default_acls (test_permissions.PermissionTest.test_secure_tree_removes_access_and_default_acls) ... ok
+test_secure_tree_removes_write_access_from_group_and_others (test_permissions.PermissionTest.test_secure_tree_removes_write_access_from_group_and_others) ... ok
+test_secure_tree_uses_setgid_service_group_for_mutable_venv (test_permissions.PermissionTest.test_secure_tree_uses_setgid_service_group_for_mutable_venv) ... ok
+test_tracked_file_conflicting_with_user_data_aborts_without_mutation (test_permissions.PermissionTest.test_tracked_file_conflicting_with_user_data_aborts_without_mutation) ... ok
+test_verify_accepts_service_owned_environment_but_root_owned_source (test_permissions.PermissionTest.test_verify_accepts_service_owned_environment_but_root_owned_source) ... ok
+test_verify_rejects_group_writable_production_files (test_permissions.PermissionTest.test_verify_rejects_group_writable_production_files) ... ok
+test_verify_rejects_non_root_owned_production_directory (test_permissions.PermissionTest.test_verify_rejects_non_root_owned_production_directory) ... ok
+test_verify_rejects_world_writable_production_directory (test_permissions.PermissionTest.test_verify_rejects_world_writable_production_directory) ... ok
+test_native_package_alternatives_are_resolved_without_network_or_gpu (test_runtime.NativeSystemPackageInstallTest.test_native_package_alternatives_are_resolved_without_network_or_gpu) ... ok
+test_native_package_resolution_uses_t64_alternative_when_legacy_name_is_absent (test_runtime.NativeSystemPackageInstallTest.test_native_package_resolution_uses_t64_alternative_when_legacy_name_is_absent) ... ok
+test_exception_after_swap_restores_previous_environment (test_runtime.RuntimeTest.test_exception_after_swap_restores_previous_environment) ... ok
+test_failed_create_keeps_existing_environment (test_runtime.RuntimeTest.test_failed_create_keeps_existing_environment) ... ok
+test_failed_package_configuration_cleans_stage_and_retry_replaces_atomically (test_runtime.RuntimeTest.test_failed_package_configuration_cleans_stage_and_retry_replaces_atomically) ... ok
+test_init_runtime_installs_verified_package_bundled_tools_without_downloads (test_runtime.RuntimeTest.test_init_runtime_installs_verified_package_bundled_tools_without_downloads) ... ok
+test_init_runtime_preserves_known_old_tools_until_bundle_is_verified_and_replaces_them (test_runtime.RuntimeTest.test_init_runtime_preserves_known_old_tools_until_bundle_is_verified_and_replaces_them) ... ok
+test_init_runtime_refuses_to_overwrite_unrecorded_existing_tool (test_runtime.RuntimeTest.test_init_runtime_refuses_to_overwrite_unrecorded_existing_tool) ... ok
+test_init_runtime_rejects_corrupt_package_bundled_tool (test_runtime.RuntimeTest.test_init_runtime_rejects_corrupt_package_bundled_tool) ... ok
+test_init_runtime_retains_recovery_backup_when_rollback_fails (test_runtime.RuntimeTest.test_init_runtime_retains_recovery_backup_when_rollback_fails) ... ok
+test_python_package_build_constraints_use_scoped_uv_option (test_runtime.RuntimeTest.test_python_package_build_constraints_use_scoped_uv_option) ... ok
+test_python_package_build_failure_cleans_constraints_and_preserves_error (test_runtime.RuntimeTest.test_python_package_build_failure_cleans_constraints_and_preserves_error) ... ok
+test_pytorch_backend_configuration_comes_from_manifest (test_runtime.RuntimeTest.test_pytorch_backend_configuration_comes_from_manifest) ... ok
+test_requirements_failure_preserves_full_command_output (test_runtime.RuntimeTest.test_requirements_failure_preserves_full_command_output) ... 2026-12-25 05:50:34,251 INFO $ uv pip install --python /tmp/tmp_i0vd0gx/bin/python --requirements /tmp/tmp_i0vd0gx/.requirements.txt.mc8nny9c.filtered
+2026-12-25 05:50:34,251 INFO working directory: /tmp/tmp_i0vd0gx
+2026-12-25 05:50:34,251 ERROR command exit code: 2
+2026-12-25 05:50:34,251 ERROR command output:
+resolver output
+first error
+last line
+ok
+test_requirements_install_in_declared_order_and_exclude_torch (test_runtime.RuntimeTest.test_requirements_install_in_declared_order_and_exclude_torch) ... ok
+test_successful_create_replaces_environment_and_records_freeze (test_runtime.RuntimeTest.test_successful_create_replaces_environment_and_records_freeze) ... ok
+test_config_has_non_root_user_and_process_group_cleanup (test_services.SupervisorTest.test_config_has_non_root_user_and_process_group_cleanup) ... ok
+test_detects_openrc_pid_one (test_services.SupervisorTest.test_detects_openrc_pid_one) ... ok
+test_detects_sysvinit_only_with_init_pid_one_and_script (test_services.SupervisorTest.test_detects_sysvinit_only_with_init_pid_one_and_script) ... ok
+test_does_not_detect_sysvinit_from_service_wrapper_alone (test_services.SupervisorTest.test_does_not_detect_sysvinit_from_service_wrapper_alone) ... ok
+test_does_not_start_supervisor_without_supported_init (test_services.SupervisorTest.test_does_not_start_supervisor_without_supported_init) ... 2026-12-25 05:50:34,256 INFO no supported init system detected; leaving Supervisor lifecycle to the container entrypoint
+ok
+test_explicit_stopped_status_exit_three_is_accepted (test_services.SupervisorTest.test_explicit_stopped_status_exit_three_is_accepted) ... ok
+test_generate_config_can_validate_and_write_when_supervisor_is_inactive (test_services.SupervisorTest.test_generate_config_can_validate_and_write_when_supervisor_is_inactive) ... 2026-12-25 05:50:34,261 INFO no supported init system detected; leaving Supervisor lifecycle to the container entrypoint
+ok
+test_no_supervisor_changes_accepts_stopped_program_exit_three (test_services.SupervisorTest.test_no_supervisor_changes_accepts_stopped_program_exit_three) ... 2026-12-25 05:50:34,263 INFO $ /tmp/tmpuvzfebfa/bin/supervisorctl -c /tmp/tmpuvzfebfa/etc/supervisor/supervisord.conf pid
+2026-12-25 05:50:34,263 INFO service command output:
+7121
+2026-12-25 05:50:34,263 INFO service command exit code: 0
+2026-12-25 05:50:34,263 INFO $ /tmp/tmpuvzfebfa/bin/supervisorctl -c /tmp/tmpuvzfebfa/etc/supervisor/supervisord.conf reread
+2026-12-25 05:50:34,263 INFO service command output:
+No config updates to processes
+2026-12-25 05:50:34,263 INFO service command exit code: 0
+2026-12-25 05:50:34,263 INFO $ /tmp/tmpuvzfebfa/bin/supervisorctl -c /tmp/tmpuvzfebfa/etc/supervisor/supervisord.conf status sunshinecloud-automatic1111
+2026-12-25 05:50:34,263 INFO service command output:
+sunshinecloud-automatic1111 STOPPED Not started
+2026-12-25 05:50:34,263 INFO service command exit code: 3
+ok
+test_no_supervisor_changes_does_not_hide_a_missing_program (test_services.SupervisorTest.test_no_supervisor_changes_does_not_hide_a_missing_program) ... 2026-12-25 05:50:34,264 INFO $ /tmp/tmpxw4bsy8p/bin/supervisorctl -c /tmp/tmpxw4bsy8p/etc/supervisor/supervisord.conf pid
+2026-12-25 05:50:34,265 INFO service command output:
+7121
+2026-12-25 05:50:34,265 INFO service command exit code: 0
+2026-12-25 05:50:34,265 INFO $ /tmp/tmpxw4bsy8p/bin/supervisorctl -c /tmp/tmpxw4bsy8p/etc/supervisor/supervisord.conf reread
+2026-12-25 05:50:34,265 INFO service command output:
+No config updates to processes
+2026-12-25 05:50:34,265 INFO service command exit code: 0
+2026-12-25 05:50:34,265 INFO $ /tmp/tmpxw4bsy8p/bin/supervisorctl -c /tmp/tmpxw4bsy8p/etc/supervisor/supervisord.conf status sunshinecloud-automatic1111
+2026-12-25 05:50:34,265 INFO service command output:
+ERROR (no such process)
+2026-12-25 05:50:34,265 INFO service command exit code: 3
+ok
+test_no_supervisor_changes_is_success_if_program_is_already_loaded (test_services.SupervisorTest.test_no_supervisor_changes_is_success_if_program_is_already_loaded) ... 2026-12-25 05:50:34,266 INFO $ /tmp/tmpu8jxux68/bin/supervisorctl -c /tmp/tmpu8jxux68/etc/supervisor/supervisord.conf pid
+2026-12-25 05:50:34,267 INFO service command output:
+7121
+2026-12-25 05:50:34,267 INFO service command exit code: 0
+2026-12-25 05:50:34,267 INFO $ /tmp/tmpu8jxux68/bin/supervisorctl -c /tmp/tmpu8jxux68/etc/supervisor/supervisord.conf reread
+2026-12-25 05:50:34,267 INFO service command output:
+No config updates to processes
+2026-12-25 05:50:34,267 INFO service command exit code: 0
+2026-12-25 05:50:34,267 INFO $ /tmp/tmpu8jxux68/bin/supervisorctl -c /tmp/tmpu8jxux68/etc/supervisor/supervisord.conf status sunshinecloud-automatic1111
+2026-12-25 05:50:34,267 INFO service command output:
+sunshinecloud-automatic1111 STOPPED Not started
+2026-12-25 05:50:34,267 INFO service command exit code: 0
+ok
+test_non_root_cannot_manage_supervisor_socket_directly (test_services.SupervisorTest.test_non_root_cannot_manage_supervisor_socket_directly) ... ok
+test_reread_failure_keeps_exit_code_and_stderr_and_rolls_back_file (test_services.SupervisorTest.test_reread_failure_keeps_exit_code_and_stderr_and_rolls_back_file) ... 2026-12-25 05:50:34,273 INFO $ /tmp/tmpx8ap7_r2/bin/supervisorctl -c /tmp/tmpx8ap7_r2/etc/supervisor/supervisord.conf pid
+2026-12-25 05:50:34,273 INFO service command output:
+7121
+2026-12-25 05:50:34,273 INFO service command exit code: 0
+2026-12-25 05:50:34,273 INFO $ /tmp/tmpx8ap7_r2/bin/supervisorctl -c /tmp/tmpx8ap7_r2/etc/supervisor/supervisord.conf reread
+2026-12-25 05:50:34,273 INFO service command output:
+SyntaxError: invalid program definition
+2026-12-25 05:50:34,273 INFO service command exit code: 7
+2026-12-25 05:50:34,273 INFO $ /tmp/tmpx8ap7_r2/bin/supervisorctl -c /tmp/tmpx8ap7_r2/etc/supervisor/supervisord.conf pid
+2026-12-25 05:50:34,273 INFO service command output:
+7121
+2026-12-25 05:50:34,273 INFO service command exit code: 0
+2026-12-25 05:50:34,273 INFO $ /tmp/tmpx8ap7_r2/bin/supervisorctl -c /tmp/tmpx8ap7_r2/etc/supervisor/supervisord.conf reread
+2026-12-25 05:50:34,274 INFO service command output:
+No config updates to processes
+2026-12-25 05:50:34,274 INFO service command exit code: 0
+2026-12-25 05:50:34,274 INFO $ /tmp/tmpx8ap7_r2/bin/supervisorctl -c /tmp/tmpx8ap7_r2/etc/supervisor/supervisord.conf status sunshinecloud-automatic1111
+2026-12-25 05:50:34,274 INFO service command output:
+ERROR (no such process)
+2026-12-25 05:50:34,274 INFO service command exit code: 3
+ok
+test_running_supervisor_rereads_and_updates_only_sunshinecloud_group (test_services.SupervisorTest.test_running_supervisor_rereads_and_updates_only_sunshinecloud_group) ... 2026-12-25 05:50:34,278 INFO $ /tmp/tmp61urpeds/bin/supervisorctl -c /tmp/tmp61urpeds/etc/supervisor/supervisord.conf pid
+2026-12-25 05:50:34,278 INFO service command output:
+7121
+2026-12-25 05:50:34,278 INFO service command exit code: 0
+2026-12-25 05:50:34,278 INFO $ /tmp/tmp61urpeds/bin/supervisorctl -c /tmp/tmp61urpeds/etc/supervisor/supervisord.conf reread
+2026-12-25 05:50:34,278 INFO service command output:
+sunshinecloud-automatic1111: available
+unrelated-program: changed
+2026-12-25 05:50:34,278 INFO service command exit code: 0
+2026-12-25 05:50:34,278 INFO $ /tmp/tmp61urpeds/bin/supervisorctl -c /tmp/tmp61urpeds/etc/supervisor/supervisord.conf update sunshinecloud-automatic1111
+2026-12-25 05:50:34,278 INFO service command output:
+sunshinecloud-automatic1111: added process group
+2026-12-25 05:50:34,278 INFO service command exit code: 0
+2026-12-25 05:50:34,278 INFO $ /tmp/tmp61urpeds/bin/supervisorctl -c /tmp/tmp61urpeds/etc/supervisor/supervisord.conf status sunshinecloud-automatic1111
+2026-12-25 05:50:34,278 INFO service command output:
+sunshinecloud-automatic1111 RUNNING pid 8123
+2026-12-25 05:50:34,278 INFO service command exit code: 0
+ok
+test_running_supervisor_rpc_permission_failure_is_not_misclassified_as_stopped (test_services.SupervisorTest.test_running_supervisor_rpc_permission_failure_is_not_misclassified_as_stopped) ... 2026-12-25 05:50:34,281 INFO $ /tmp/tmpnhjxbyl8/bin/supervisorctl -c /tmp/tmpnhjxbyl8/etc/supervisor/supervisord.conf pid
+2026-12-25 05:50:34,281 INFO service command output:
+Permission denied
+2026-12-25 05:50:34,281 INFO service command exit code: 1
+ok
+test_starts_supervisor_with_openrc (test_services.SupervisorTest.test_starts_supervisor_with_openrc) ... 2026-12-25 05:50:34,282 INFO starting Supervisor through openrc
+2026-12-25 05:50:34,282 INFO Supervisor RPC became available after 1 startup check(s)
+ok
+test_starts_supervisor_with_sysvinit (test_services.SupervisorTest.test_starts_supervisor_with_sysvinit) ... 2026-12-25 05:50:34,283 INFO starting Supervisor through sysvinit
+2026-12-25 05:50:34,283 INFO Supervisor RPC became available after 1 startup check(s)
+ok
+test_stopped_status_does_not_mask_missing_program_or_rpc_errors (test_services.SupervisorTest.test_stopped_status_does_not_mask_missing_program_or_rpc_errors) ... ok
+test_stopped_supervisor_uses_isolated_temporary_paths_and_cleans_them (test_services.SupervisorTest.test_stopped_supervisor_uses_isolated_temporary_paths_and_cleans_them) ... 2026-12-25 05:50:34,285 INFO $ /tmp/tmpn1o0qsqe/bin/supervisorctl -c /tmp/tmpn1o0qsqe/etc/supervisor/supervisord.conf pid
+2026-12-25 05:50:34,285 INFO service command output:
+Connection refused
+2026-12-25 05:50:34,285 INFO service command exit code: 1
+2026-12-25 05:50:34,285 INFO no supported init system detected; leaving Supervisor lifecycle to the container entrypoint
+2026-12-25 05:50:34,286 INFO $ /tmp/tmpn1o0qsqe/bin/supervisord -t -c /tmp/sunshinecloud-supervisor-check-dmad1_r6/supervisord.conf
+2026-12-25 05:50:34,286 INFO service command exit code: 0
+ok
+test_update_failure_rolls_back_config_and_removes_new_process_group (test_services.SupervisorTest.test_update_failure_rolls_back_config_and_removes_new_process_group) ... 2026-12-25 05:50:34,290 INFO $ /tmp/tmp6_ypwk_z/bin/supervisorctl -c /tmp/tmp6_ypwk_z/etc/supervisor/supervisord.conf pid
+2026-12-25 05:50:34,290 INFO service command output:
+7121
+2026-12-25 05:50:34,290 INFO service command exit code: 0
+2026-12-25 05:50:34,290 INFO $ /tmp/tmp6_ypwk_z/bin/supervisorctl -c /tmp/tmp6_ypwk_z/etc/supervisor/supervisord.conf reread
+2026-12-25 05:50:34,290 INFO service command output:
+sunshinecloud-automatic1111: available
+2026-12-25 05:50:34,290 INFO service command exit code: 0
+2026-12-25 05:50:34,290 INFO $ /tmp/tmp6_ypwk_z/bin/supervisorctl -c /tmp/tmp6_ypwk_z/etc/supervisor/supervisord.conf update sunshinecloud-automatic1111
+2026-12-25 05:50:34,290 INFO service command output:
+injected update failure
+2026-12-25 05:50:34,290 INFO service command exit code: 1
+2026-12-25 05:50:34,290 INFO $ /tmp/tmp6_ypwk_z/bin/supervisorctl -c /tmp/tmp6_ypwk_z/etc/supervisor/supervisord.conf pid
+2026-12-25 05:50:34,290 INFO service command output:
+7121
+2026-12-25 05:50:34,290 INFO service command exit code: 0
+2026-12-25 05:50:34,290 INFO $ /tmp/tmp6_ypwk_z/bin/supervisorctl -c /tmp/tmp6_ypwk_z/etc/supervisor/supervisord.conf reread
+2026-12-25 05:50:34,290 INFO service command output:
+sunshinecloud-automatic1111: disappeared
+2026-12-25 05:50:34,290 INFO service command exit code: 0
+2026-12-25 05:50:34,290 INFO $ /tmp/tmp6_ypwk_z/bin/supervisorctl -c /tmp/tmp6_ypwk_z/etc/supervisor/supervisord.conf update sunshinecloud-automatic1111
+2026-12-25 05:50:34,290 INFO service command exit code: 0
+2026-12-25 05:50:34,290 INFO $ /tmp/tmp6_ypwk_z/bin/supervisorctl -c /tmp/tmp6_ypwk_z/etc/supervisor/supervisord.conf status sunshinecloud-automatic1111
+2026-12-25 05:50:34,290 INFO service command output:
+ERROR (no such process)
+2026-12-25 05:50:34,290 INFO service command exit code: 3
+ok
+test_atomic_build_staging_keeps_previous_payload_on_failure (test_vendor_runtime_tools.VendorRuntimeToolsTest.test_atomic_build_staging_keeps_previous_payload_on_failure) ... ok
+test_debian_rules_vendor_runtime_assets_during_standard_build (test_vendor_runtime_tools.VendorRuntimeToolsTest.test_debian_rules_vendor_runtime_assets_during_standard_build) ... ok
+test_lock_pins_amd64_release_assets_and_sha256 (test_vendor_runtime_tools.VendorRuntimeToolsTest.test_lock_pins_amd64_release_assets_and_sha256) ... ok
+test_stage_micromamba_verifies_and_executes_exact_pinned_version (test_vendor_runtime_tools.VendorRuntimeToolsTest.test_stage_micromamba_verifies_and_executes_exact_pinned_version) ... ok
+test_stage_uv_extracts_only_expected_regular_member_and_accepts_build_suffix (test_vendor_runtime_tools.VendorRuntimeToolsTest.test_stage_uv_extracts_only_expected_regular_member_and_accepts_build_suffix) ... ok
+test_verify_accepts_correct_digest_and_rejects_tampering (test_vendor_runtime_tools.VendorRuntimeToolsTest.test_verify_accepts_correct_digest_and_rejects_tampering) ... ok
+
+======================================================================
+ERROR: test_repository_upgrade_guard_detects_ignored_files (test_permissions.PermissionTest.test_repository_upgrade_guard_detects_ignored_files)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspaces/SunshineCloud-Launcher-Docker/SunshineCloudTech/SunshineCloud-Launcher-Docker/tests/test_permissions.py", line 334, in test_repository_upgrade_guard_detects_ignored_files
+    subprocess.run(
+  File "/usr/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['git', '-C', '/tmp/tmprfsmibil', 'commit', '-qm', 'initial']' returned non-zero exit status 128.
+
+======================================================================
+ERROR: test_repository_upgrade_guard_detects_untracked_files (test_permissions.PermissionTest.test_repository_upgrade_guard_detects_untracked_files)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspaces/SunshineCloud-Launcher-Docker/SunshineCloudTech/SunshineCloud-Launcher-Docker/tests/test_permissions.py", line 310, in test_repository_upgrade_guard_detects_untracked_files
+    subprocess.run(
+  File "/usr/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['git', '-C', '/tmp/tmp8ro66qxo', 'commit', '-qm', 'initial']' returned non-zero exit status 128.
+
+======================================================================
+FAIL: test_read_operation_logs_lists_and_reads_latest_transcript (test_logging.OperationLoggingTest.test_read_operation_logs_lists_and_reads_latest_transcript)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspaces/SunshineCloud-Launcher-Docker/SunshineCloudTech/SunshineCloud-Launcher-Docker/tests/test_logging.py", line 91, in test_read_operation_logs_lists_and_reads_latest_transcript
+    self.assertIn("complete", latest)
+AssertionError: 'complete' not found in 'Latest operation log: /tmp/tmpa20ikdv_/automatic1111-install-1.log\nsecond'
+
+----------------------------------------------------------------------
+Ran 156 tests in 0.638s
+
+FAILED (failures=1, errors=2)
+AUTOMATIC1111 is installed, but no checkpoint was found; the service remains stopped. Add a .safetensors or .ckpt model and run sunshinecloud-start automatic1111.
+make: *** [Makefile:4: test] Error 1
+```
+</details>
+
+Existing test coverage includes A1111 adapter rollback and lifecycle paths, manifest validation, permissions/symlink handling, CLI compatibility, runtime tool verification, and mocked Supervisor behavior. It does not constitute model-manager or non-A1111 runtime acceptance.
 
 ## Phase 1 execution log
 
 1. **Repository state and layout:** Confirmed `main` matched `origin/main` and the worktree was clean before the audit; identified the tracked source, Debian packaging, scripts, tests, docs, and three existing GitHub Actions workflows.
 2. **Implementation audit:** Read the CLI, manifest/runtime code, A1111 adapter, permissions, hardware checks, Supervisor integration, Debian lifecycle scripts, installer scripts, and package metadata. Confirmed no runtime/model implementation changes were made.
-3. **Coverage audit:** Reviewed existing tests, CI jobs, and user/developer docs. Ran `make test`; recorded the 1 failure and 2 errors above rather than treating the baseline as passing.
-4. **Report verification:** Checked the report for trailing whitespace and confirmed the only worktree change is this untracked audit report.
+3. **Coverage audit:** Reviewed existing tests, CI jobs, and user/developer docs. An earlier `make test` run reported 153 pass, 1 failure, and 2 errors; its commit SHA was not captured.
+4. **Acceptance follow-up:** Verified the PR's exact Base/Head SHAs, workflow run metadata, zero Jobs/check runs, and inability to read Actions policy settings. Created two clean worktrees, but execution of tests in those worktrees was denied; no paired result is claimed.
+5. **Report verification:** Checked the report for trailing whitespace. The Base-to-Head diff is limited to this audit report.
 
 ## Phased implementation plan
 
@@ -119,4 +533,4 @@ The plan is intentionally incremental. Each phase should land with focused tests
 | 9. CI and hardware acceptance | Add CPU model/runtime feature tests and optional self-hosted GPU tests with truthful labels; document GPU availability and GTX 1050 Ti limits. | CPU functional evidence; GPU test only reported as passed with real hardware/job evidence; no duplicated large model downloads. |
 | 10. Docs and release | Update CLI/model/runtime/security/troubleshooting docs, build artifacts, and publish only from a commit whose applicable CPU and real-GPU acceptance results are recorded. | Debian package/release artifacts match tested commit; catalog provenance, licenses, and verification status are explicit. |
 
-**Recommended immediate next work after approval:** resolve or explicitly quarantine the three baseline test failures, then implement the model core as a separate, testable module before changing A1111 or adding runtime adapters. This reduces the risk of combining storage migration, provider download, and service lifecycle changes in one unreviewable step.
+**Recommended immediate next work after approval:** establish the paired test baseline and investigate the three observed failure signatures before implementing the model core as a separate, testable module. This reduces the risk of misclassifying existing test debt or combining storage migration, provider download, and service lifecycle changes in one unreviewable step.
