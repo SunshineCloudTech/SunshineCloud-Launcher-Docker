@@ -744,7 +744,7 @@ class Automatic1111Adapter(ApplicationAdapter):
                             staged, self.manifest, backend
                         ),
                     ) as transaction:
-                        secure_tree(environment, owner_name=self.manifest.user)
+                        secure_tree(environment, group_name="sdwebui", owner_name=self.manifest.user)
                         secure_tree(application)
                         _configure_git_safe_directory(self.manifest)
                         logging.getLogger("sunshinecloud.install").info("phase: configure Git trust and filesystem permissions")
@@ -1119,7 +1119,7 @@ class Automatic1111Adapter(ApplicationAdapter):
             # the upstream assets repository is cloned during native startup.
             # Repair ownership and modes on existing environments as well; this is
             # intentionally limited to the managed venv, never user model/data trees.
-            secure_tree(Path(self.manifest.environment_path), owner_name=self.manifest.user)
+            secure_tree(Path(self.manifest.environment_path), group_name="sdwebui", owner_name=self.manifest.user)
             secure_tree(Path(self.manifest.application_path))
             verify_application_permissions(
                 Path(self.manifest.application_path),
