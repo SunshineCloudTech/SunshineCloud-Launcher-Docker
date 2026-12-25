@@ -1,4 +1,4 @@
-Source: sunshinecloud
+Source: sunshinecloud-platform
 Section: admin
 Priority: optional
 Maintainer: SunshineCloud <maintainer@sunshinecloud.invalid>
@@ -12,8 +12,10 @@ Build-Depends:
 Standards-Version: 4.6.2
 Homepage: https://github.com/SunshineCloudTech/sunshinecloud
 
-Package: sunshinecloud-core
+Package: sunshinecloud-platform
 Architecture: amd64
+Breaks: sunshinecloud-core (<< 0.1.8-4~)
+Replaces: sunshinecloud-core
 Depends:
  ${misc:Depends},
  ${python3:Depends},
@@ -26,6 +28,6 @@ Depends:
  python3,
  sudo,
  supervisor
-Description: SunshineCloud Debian AI application lifecycle framework
- Provides the SunshineCloud framework core, application manifests,
+Description: SunshineCloud AI Platform runtime and application management framework
+ Provides the SunshineCloud Platform runtime core, application manifests,
  lifecycle CLI, micromamba/uv runtime management, and Supervisor integration.
