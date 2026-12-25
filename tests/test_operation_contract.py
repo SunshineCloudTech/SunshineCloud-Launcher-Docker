@@ -22,6 +22,7 @@ class OperationOutcomeTests(unittest.TestCase):
                 self.assertEqual(outcome["application"], "comfyui")
                 self.assertEqual(outcome["operation"], "install")
                 self.assertEqual(outcome["state"], "succeeded")
+                self.assertEqual(outcome["schema_version"], 1)
                 self.assertIsNotNone(outcome["finished_at"])
                 self.assertGreaterEqual(outcome["duration_seconds"], 0)
 
