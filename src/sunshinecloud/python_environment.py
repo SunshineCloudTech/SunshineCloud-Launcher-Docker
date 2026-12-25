@@ -99,6 +99,11 @@ def discover_python(candidates: Iterable[str | Path]) -> PythonInterpreter:
     )
 
 
+def _ensure_uv() -> None:
+    if Path(UV).is_symlink() or not Path(UV).is_file() or not os.access(UV, os.X_OK):
+        raise SunshineCloudError(f"required uv executable is missing or not executable: {UV}")
+
+
 def _version_matches(actual: str, expected: str | None) -> bool:
     if expected is None:
         return True
@@ -220,8 +225,7 @@ def create_python_environment(
         raise SunshineCloudError(
             f"selected Python {selected.version} does not match required version {expected_version}"
         )
-    if Path(UV).is_symlink() or not Path(UV).is_file() or not os.access(UV, os.X_OK):
-        raise SunshineCloudError(f"required uv executable is missing or not executable: {UV}")
+    _ensure_uv()
 
     target.parent.mkdir(parents=True, exist_ok=True)
     staging = target.parent / f".{target.name}.staging-{uuid.uuid4().hex}"
