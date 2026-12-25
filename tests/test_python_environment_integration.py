@@ -65,7 +65,11 @@ class PythonEnvironmentRealUvIntegrationTest(unittest.TestCase):
             requirements_dir.mkdir()
             wheel = _write_probe_wheel(requirements_dir)
             requirements = requirements_dir / "requirements.txt"
-            requirements.write_text(\n                f"--no-index\n--find-links {requirements_dir}\n"\n                "sunshinecloud-probe==1.0\\n",\n                encoding="utf-8",\n            )
+            requirements.write_text(
+                f"--no-index\n--find-links {requirements_dir}\n"
+                "sunshinecloud-probe==1.0\n",
+                encoding="utf-8",
+            )
             first = root / "apps" / "first" / "venv"
             second = root / "apps" / "second" / "venv"
             selected_python = Path(sys.executable)
