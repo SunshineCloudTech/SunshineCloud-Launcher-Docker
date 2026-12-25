@@ -10,13 +10,13 @@
 
 SunshineCloud AI Platform is responsible for deploying and managing AI application software and the environments in which those applications run. The platform provides consistent lifecycle and operational capabilities while allowing each application to retain its own installation and runtime requirements.
 
-The applications in the planned support scope are:
+The applications in the current support scope are:
 
-- **AUTOMATIC1111 / Stable Diffusion WebUI** — current implemented application and the reference implementation.
-- **ComfyUI** — planned application adapter.
-- **Stable Diffusion WebUI Forge** — planned application adapter.
-- **Ollama** — planned application/runtime adapter.
-- **llama.cpp** — planned application/runtime adapter.
+- **AUTOMATIC1111 / Stable Diffusion WebUI** — currently implemented application and compatibility baseline.
+- **ComfyUI** — planned Python application adapter.
+- **Stable Diffusion WebUI Forge** — planned Python application adapter.
+
+The current product scope is limited to Python-based AI applications managed through isolated Python environments. Ollama, llama.cpp, and other native-runtime applications are not included in the current support plan.
 
 The goal of Phase 2 is to evolve the current A1111-focused implementation into a maintainable multi-application platform without rewriting working functionality or forcing unlike applications into an identical runtime model.
 
@@ -36,10 +36,10 @@ This audit is based on the repository tree at the baseline SHA above. The curren
 |---|---|---|
 | Application adapter boundary | `src/sunshinecloud/adapters/base.py` defines an abstract contract for validate/install/start/stop/restart/status/logs/healthcheck/upgrade/uninstall. `adapters/__init__.py` statically maps only `automatic1111` to an implementation. | Retain the existing contract as the compatibility starting point. P2.2 must decide how to represent optional capabilities and registration without prematurely designing a plugin framework. |
 | A1111 adapter | `adapters/automatic1111.py` contains the application-specific deployment and lifecycle implementation. | Treat A1111 as the compatibility baseline; avoid destabilizing its tested installation and service behavior during framework extraction. |
-| Application manifests | `manifest.py` currently requires a Python minor version, non-empty compute-backend list, PyTorch specifications for every backend, and an HTTP health check. The current A1111 manifest uses these fields. | The current schema is A1111/Python/PyTorch-specific and cannot directly describe native Ollama/llama.cpp runtimes or non-HTTP health probes. A versioned schema evolution is a prerequisite for native adapters; retain strict validation and backward compatibility for the existing manifest. |
+| Application manifests | `manifest.py` currently requires a Python minor version, non-empty compute-backend list, PyTorch specifications for every backend, and an HTTP health check. The current A1111 manifest uses these fields. | The current schema is A1111/Python/PyTorch-specific. It should be evolved carefully to support the differing requirements of additional Python applications while retaining strict validation and backward compatibility for the existing A1111 manifest. |
 | Runtime orchestration | `runtime.py` provides Python environment transactions and bundled micromamba/uv provisioning, PyTorch installation inputs, and a general subprocess runner. | Reuse proven command-execution and transaction primitives selectively. Do not treat the current Python/PyTorch runtime implementation as a generic native-runtime manager. |
 | CLI | `cli.py` exposes lifecycle commands, but adapter resolution uses a static `ADAPTERS` mapping. `launch`, `install`, and `upgrade` expose A1111's CPU/CUDA backend choices universally; diagnostics and launch behavior also call A1111-shaped adapter methods. A fixed `download-model automatic1111 meinamix-v11` special case exists. | P2.2 must separate universal lifecycle commands from optional runtime/backend capabilities, avoid assuming every adapter has A1111-specific report methods, and preserve or explicitly deprecate existing A1111 command compatibility. |
-| Persistent data and permissions | `permissions.py` manages application data paths, ownership, permissions, and migration protections. | Make paths and service identities application-scoped; do not assume all applications share A1111's directory or user model. |
+| Persistent data and permissions | `permissions.py` manages application data paths, ownership, permissions, and migration protections. | Make paths and service identities application-scoped while preserving the existing A1111 directory and service behavior. |
 | Service management | `services/supervisor.py` manages Supervisor integration; service configuration is generated/managed through platform code. | Reuse the service-management backend, but allow each application to define its own service command, environment, working directory, and lifecycle readiness checks. |
 | Configuration transaction | `services/config_transaction.py` provides transactional configuration handling. | Reuse for safe configuration changes where applicable; verify rollback behavior for each adapter's filesystem changes. |
 | Logging and operations | `logging.py` provides structured logging/operation output. | Standardize operation context and diagnostics across adapters without hiding application-specific output. |
@@ -47,7 +47,7 @@ This audit is based on the repository tree at the baseline SHA above. The curren
 
 ### Current implementation boundary
 
-The repository currently contains an implemented AUTOMATIC1111 adapter and one application manifest. ComfyUI, Forge, Ollama, and llama.cpp are targets for future support, not capabilities that should be described as already implemented. The current `Manifest` dataclass and validator are not yet runtime-neutral: they require Python/PyTorch fields and HTTP health checks. Native runtime support therefore requires an intentional, versioned manifest-schema change rather than simply adding another JSON file.
+The repository currently contains an implemented AUTOMATIC1111 adapter and one application manifest. ComfyUI and Forge are targets for future support, not capabilities that should be described as already implemented. The current `Manifest` dataclass and validator reflect the existing A1111/Python/PyTorch implementation; schema changes for additional Python applications must preserve backward compatibility and be driven by their concrete requirements.
 
 The current A1111 implementation includes application-specific source installation, Python environment/dependency setup, persistent data preparation, permissions, service configuration, and startup behavior. Those details must be inspected and separated carefully before extracting shared abstractions.
 
@@ -92,9 +92,6 @@ The existing platform modules provide useful foundations, but this audit does no
                                |
                      OS / Debian / Init layer
 
-             Ollama and llama.cpp adapters use the same
-             platform lifecycle boundary, but may use
-             non-Python runtime implementations.
 ```
 
 The diagram is a logical responsibility map, not a requirement that every component become a separate process or package.
@@ -133,7 +130,7 @@ An adapter may call shared platform services, but should not duplicate their gen
 
 ### 5.1 Manifest role
 
-The current manifest schema is not yet capable of representing all planned applications. P2.2 must introduce a versioned, backward-compatible schema boundary before a native-runtime adapter is implemented. In particular, Python and PyTorch fields must become runtime-family-specific optional sections, and health checks must support application-appropriate probe types (for example HTTP, TCP, process, or command) without requiring every application to expose an HTTP endpoint.
+The current manifest schema is tailored to A1111. Any evolution for ComfyUI or Forge must be versioned, backward-compatible, and based on verified Python application requirements. Do not generalize the schema speculatively; retain existing A1111 validation behavior while introducing only fields required by an additional supported application.
 
 The manifest should hold declarative, schema-validated information such as:
 
@@ -148,7 +145,7 @@ The manifest should hold declarative, schema-validated information such as:
 
 Do not put secrets, executable shell fragments, arbitrary Python code, or unvalidated user-provided commands in manifests. Complex conditional workflows belong in adapter code.
 
-A manifest should not pretend that every application is Python-based. Runtime family should be extensible (for example Python, native binary, or application-managed runtime), with optional runtime-specific fields validated by schema.
+Within the current product scope, manifests describe Python-based application environments. Avoid adding abstractions for native or application-managed runtimes that are not part of the supported application plan.
 
 ### 5.2 Adapter lifecycle contract
 
@@ -167,13 +164,13 @@ The shared contract should converge on a small set of platform operations:
 
 Not every application must implement every operation identically. The contract should distinguish required operations from optional capabilities and return structured results/errors rather than relying on parsing human-readable output.
 
-Avoid adding speculative methods before a second adapter needs them. When ComfyUI or Ollama exposes a genuine difference, decide whether it belongs in the shared contract, an optional capability, or the adapter itself.
+Avoid adding speculative methods before a second adapter needs them. When ComfyUI or Forge exposes a genuine difference, decide whether it belongs in the shared contract, an optional capability, or the adapter itself.
 
 ### 5.3 Application identity and isolation
 
-Use stable application IDs (for example `automatic1111`, `comfyui`, `forge`, `ollama`, `llama-cpp`). Each installation should have explicit paths and ownership.
+Use stable application IDs (for example `automatic1111`, `comfyui`, and `forge`). Each installation should have explicit paths and ownership.
 
-A proposed layout, subject to reconciliation with existing A1111 paths and Debian conventions:
+A proposed layout for new applications, subject to Debian conventions and without migrating existing A1111 installations:
 
 ```text
 /opt/sunshinecloud/apps/<app-id>/       # application source or installed program
@@ -184,7 +181,7 @@ A proposed layout, subject to reconciliation with existing A1111 paths and Debia
 /var/log/sunshinecloud/<app-id>/        # application/platform operation logs
 ```
 
-This is a target pattern, not an instruction to move existing A1111 data immediately. Existing paths must remain compatible until an explicit migration plan, backup, rollback, and upgrade test are approved.
+This is a target pattern for new applications only. A1111's existing installation directory, runtime location, and environment layout must remain compatible; no forced migration or path relocation is part of the current plan. Any future migration would require a separate explicit decision, backup, rollback, and upgrade test.
 
 ## 6. Runtime and dependency strategy
 
@@ -201,10 +198,6 @@ For A1111, ComfyUI, and Forge:
 - Keep application dependencies isolated unless a specific, tested sharing strategy proves safe.
 - Record Python version, environment path, dependency input revision, and installation outcome for diagnostics.
 - Treat CUDA/PyTorch and other accelerator dependencies as application/runtime-specific compatibility inputs; do not assume a single CUDA package set works for every application.
-
-### Native or application-managed runtimes
-
-Ollama and llama.cpp may not follow the Python environment model. The platform should support adapters that install/manage native binaries, upstream packages, or source builds without manufacturing an unnecessary Python virtual environment.
 
 ### Dependency execution
 
@@ -299,27 +292,25 @@ Each adapter should have a support matrix listing tested Debian versions, archit
 | **P2.3 — Runtime and dependency primitives** | Extract only proven reusable Python/native runtime provisioning and dependency execution helpers. | A1111 uses the shared primitives; deterministic tests cover interpreter selection, isolation, failure handling, and logs. |
 | **P2.4 — First additional Python adapter** | Implement ComfyUI or Forge as the first second application, chosen after version/runtime compatibility research. | Independent install, service, status, upgrade, and failure tests; A1111 remains unaffected. |
 | **P2.5 — Additional Python adapter** | Implement the remaining one of ComfyUI/Forge using the validated shared contract. | Same lifecycle evidence and explicit application-specific support matrix. |
-| **P2.6 — Native runtime adapters** | Add Ollama and llama.cpp with runtime-specific installation and service behavior. | Native binary/runtime versioning, service lifecycle, health checks, upgrade/uninstall tests. |
-| **P2.7 — Cross-application integration** | Validate simultaneous installations, path/user/service isolation, resource conflicts, CLI consistency, and package upgrade behavior. | Debian 12/13 end-to-end matrix; no cross-application data or dependency leakage. |
+| **P2.6 — Cross-application integration** | Validate simultaneous A1111, ComfyUI, and Forge installations, path/user/service isolation, resource conflicts, CLI consistency, and package upgrade behavior. | Debian 12/13 end-to-end matrix; no cross-application data or dependency leakage. |
 
-Phases are review gates, not automatic authorization to implement the next phase. The exact order of ComfyUI and Forge, and the sequencing of Ollama versus llama.cpp, should be finalized after their upstream runtime requirements are audited.
+Phases are review gates, not automatic authorization to implement the next phase. The order of ComfyUI and Forge should be finalized after their upstream Python and dependency requirements are audited.
 
 ## 11. Decisions required before implementation
 
 1. **Application path layout:** the current manifest validator requires `/apps/<app-id>` for the application path, while the illustrative target layout proposes `/opt/sunshinecloud/apps/<app-id>`. These are not interchangeable. Recommended default: preserve A1111's current paths and do not migrate its installation as part of P2; choose and document a consistent path policy for new applications before changing the manifest schema.
 2. **Adapter and CLI capabilities:** which current A1111 methods are truly generic, and how should optional capabilities (such as CPU/CUDA backend selection, HTTP health checks, or installation reports) be exposed without requiring them from every application?
-3. **Runtime ownership:** should each application installation own its Python environment independently, with no shared site-packages by default? The recommended default is yes.
+3. **Python environment ownership:** each Python application must have its own virtual environment by default. Python dependencies and site-packages are not shared between applications.
 4. **Version policy:** define how the CLI selects stable releases versus pinned commits, and whether users may explicitly request development revisions.
 5. **Upgrade strategy:** determine which applications support staged deployment/switch-over and which require in-place upgrades with backup and repair.
 6. **Service identity:** use one dedicated service account per application by default, subject to upstream requirements and filesystem access needs?
 7. **First additional adapter:** implement ComfyUI or Forge first based on the most complete, reproducible upstream installation path and testability.
-8. **Native runtime sequencing:** decide whether Ollama or llama.cpp is the first non-Python adapter after reviewing package/source installation and service behavior.
 
 ## 12. Conclusion
 
 The repository has a useful foundation for evolving from an A1111-focused deployment tool into SunshineCloud AI Platform: an adapter boundary, application manifest validation, runtime orchestration, permission and persistent-data handling, Supervisor integration, configuration transactions, operation logging, and a growing test suite.
 
-The correct next step is to strengthen the shared application lifecycle contract while preserving application-specific runtime and dependency differences. A1111 remains the compatibility baseline; ComfyUI and Forge require isolated Python deployment strategies; Ollama and llama.cpp require support for native or application-managed runtimes.
+The correct next step is to strengthen the shared application lifecycle contract while preserving application-specific runtime and dependency differences. A1111 remains the compatibility baseline. ComfyUI and Forge will be added as Python applications, each using its own isolated virtual environment by default. The current plan does not include Ollama, llama.cpp, or other native-runtime applications.
 
 **The platform manages applications and their execution environments, not AI models.** No model-management subsystem or model lifecycle feature is proposed in this document. This Phase 2.1 architecture is the authoritative Phase 2 direction and supersedes the model-core/download/shared-storage implementation phases previously listed as a possible roadmap in `ARCHITECTURE_AUDIT.md`.
 
