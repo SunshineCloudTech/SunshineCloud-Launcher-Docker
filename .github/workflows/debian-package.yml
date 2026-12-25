@@ -87,6 +87,10 @@ jobs:
           test -n "$package"
           DEBIAN_FRONTEND=noninteractive apt-get install -y "$package"
           dpkg-query -W -f='${Status} ${Version}\n' sunshinecloud-platform
+          expected_version="$(dpkg-parsechangelog -S Version)"
+          installed_version="$(dpkg-query -W -f='${Version}' sunshinecloud-platform)"
+          test "$installed_version" = "$expected_version"
+          echo "Verified current checkout package version: $installed_version"
           test -x /usr/lib/sunshinecloud/runtime-tools/micromamba
           test -x /usr/lib/sunshinecloud/runtime-tools/uv
           test -x /opt/sunshinecloud/bin/micromamba
