@@ -58,8 +58,8 @@ def build_parser() -> argparse.ArgumentParser:
             item.add_argument("--backend", help="select an application-supported compute backend")
         if command == "logs":
             item.add_argument("--lines", type=int, default=200)
-            item.add_argument("--operations", action="store_true", help="show the latest install/upgrade operation log")
-            item.add_argument("--list-operations", action="store_true", help="list saved install/upgrade operation logs")
+            item.add_argument("--operations", action="store_true", help="show the latest administrative operation log")
+            item.add_argument("--list-operations", action="store_true", help="list saved administrative operation logs")
         if command == "uninstall":
             item.add_argument("--purge-data", action="store_true")
 
