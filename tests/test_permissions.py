@@ -85,7 +85,7 @@ class PermissionTest(unittest.TestCase):
             def stat(path, *args, **kwargs):
                 result = original_stat(path, *args, **kwargs)
                 if path == environment or environment in path.parents:
-                    return SimpleNamespace(st_uid=1234, st_gid=120, st_mode=result.st_mode)
+                    return SimpleNamespace(st_uid=1234, st_gid=os.getgid(), st_mode=result.st_mode)
                 if path == app or app in path.parents:
                     return SimpleNamespace(st_uid=0, st_gid=0, st_mode=result.st_mode)
                 return result
