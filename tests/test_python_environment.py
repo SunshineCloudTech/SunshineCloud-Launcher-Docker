@@ -164,6 +164,53 @@ class PythonEnvironmentTest(unittest.TestCase):
             self.assertEqual((target / "old.marker").read_text(), "old")
             self.assertEqual(list(root.glob(".venv.backup-*")), [])
 
+
+    def test_validate_environment_reads_and_checks_platform_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            python = root / "venv" / "bin" / "python"
+            python.parent.mkdir(parents=True)
+            python.touch()
+            (root / "venv" / "sunshinecloud-runtime.json").write_text(json.dumps({
+                "schema_version": 1,
+                "python_version": "3.10.14",
+                "dependency_input": "requirements.lock@deadbeef",
+                "packages": ["numpy==2.0.0"],
+            }))
+            def fake_run(command, **_kwargs):
+                if command[0].endswith("/bin/python"):
+                    return subprocess.CompletedProcess(
+                        command, 0,
+                        json.dumps({"executable": command[0], "version": "3.10.14"}),
+                    )
+                return subprocess.CompletedProcess(command, 0, "numpy==2.0.0\\n")
+            with patch.object(python_env, "run", side_effect=fake_run):
+                result = python_env.validate_python_environment(root / "venv", "3.10")
+            self.assertEqual(result.dependency_input, "requirements.lock@deadbeef")
+            self.assertEqual(result.packages, ("numpy==2.0.0",))
+
+    def test_validate_environment_rejects_mismatched_runtime_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "venv"
+            python = root / "bin" / "python"
+            python.parent.mkdir(parents=True)
+            python.touch()
+            (root / "sunshinecloud-runtime.json").write_text(json.dumps({
+                "schema_version": 1,
+                "python_version": "3.9.0",
+                "packages": [],
+            }))
+            def fake_run(command, **_kwargs):
+                if command[0].endswith("/bin/python"):
+                    return subprocess.CompletedProcess(
+                        command, 0,
+                        json.dumps({"executable": command[0], "version": "3.10.14"}),
+                    )
+                return subprocess.CompletedProcess(command, 0, "")
+            with patch.object(python_env, "run", side_effect=fake_run):
+                with self.assertRaisesRegex(SunshineCloudError, "metadata does not match"):
+                    python_env.validate_python_environment(root)
+
     def test_install_requirements_binds_uv_to_environment_interpreter(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
