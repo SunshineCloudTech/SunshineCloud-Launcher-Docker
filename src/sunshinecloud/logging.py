@@ -124,7 +124,11 @@ def operation_log(application: str, operation: str, backend: str | None, argv: l
             handler.flush()
             logger.removeHandler(handler)
             handler.close()
-    except BaseException:
+    except BaseException as exc:
+        if state == OperationState.RUNNING:
+            state = OperationState.FAILED
+            error_type = type(exc).__name__
+            error_message = redact_text(str(exc))
         if path.exists() and path.stat().st_size == 0:
             path.unlink(missing_ok=True)
         raise
