@@ -37,6 +37,19 @@ class OperationOutcomeTests(unittest.TestCase):
                 self.assertEqual(outcome["error_type"], "RuntimeError")
                 self.assertEqual(outcome["error_message"], "failure detail")
 
+
+    def test_cancellation_writes_cancelled_outcome(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(sunshine_logging, "OPERATIONS_DIR", Path(directory)):
+                with patch("sunshinecloud.logging.grp.getgrnam", side_effect=KeyError):
+                    with self.assertRaises(KeyboardInterrupt):
+                        with sunshine_logging.operation_log("comfyui", "install", None, ["install"]):
+                            raise KeyboardInterrupt()
+                path = next(Path(directory).glob("*.json"))
+                outcome = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(outcome["state"], "cancelled")
+                self.assertEqual(outcome["error_type"], "KeyboardInterrupt")
+
     def test_credentials_are_redacted_in_split_inline_and_bearer_forms(self):
         self.assertEqual(
             sunshine_logging.redact_command(["tool", "--token=secret", "--password", "pw"])[1:],
