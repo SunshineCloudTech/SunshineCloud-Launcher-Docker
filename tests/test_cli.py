@@ -14,6 +14,29 @@ from sunshinecloud.manifest import load_manifest
 
 
 class CliTest(unittest.TestCase):
+    def test_download_model_command_is_registered(self):
+        args = cli.build_parser().parse_args(["download-model", "automatic1111", "meinamix-v11"])
+        self.assertEqual(args.command, "download-model")
+        self.assertEqual(args.model, "meinamix-v11")
+
+    def test_launch_completes_installation_without_starting_when_checkpoint_missing(self):
+        adapter = SimpleNamespace(
+            install=lambda backend: None,
+            installation_report=lambda: {"state": "installed", "model_state": "missing"},
+            start=lambda: self.fail("service must remain stopped without a checkpoint"),
+        )
+        output = io.StringIO()
+        with (
+            patch("sunshinecloud.cli.configure_logging"),
+            patch("sunshinecloud.cli.adapter_for", return_value=adapter),
+            patch("sunshinecloud.cli.require_administrator"),
+            patch("sunshinecloud.cli.Path.is_file", return_value=False),
+            patch("sunshinecloud.cli.operation_log", return_value=nullcontext(Path("/tmp/operation.log"))),
+            redirect_stdout(output),
+        ):
+            result = application_lifecycle(["launch", "automatic1111"])
+        self.assertEqual(result, 0)
+        self.assertIn("installed; service remains stopped", output.getvalue())
     def test_python_package_version_matches_cli_version(self):
         project = Path(__file__).resolve().parents[1] / "pyproject.toml"
         version_line = next(line for line in project.read_text(encoding="utf-8").splitlines() if line.startswith("version = "))

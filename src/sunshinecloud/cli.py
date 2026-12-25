@@ -14,8 +14,8 @@ from .errors import NotInstalledError, SunshineCloudError, UnsupportedApplicatio
 from .hardware import cuda_runtime_status, nvidia_status
 from .logging import configure_logging, operation_log, read_operation_logs
 from .manifest import list_manifests, load_manifest
-from .permissions import require_administrator, require_application_access
-from .runtime import initialize_core_tools
+from .permissions import assert_no_symlink_components, require_administrator, require_application_access
+from .runtime import initialize_core_tools, run, sha256
 
 
 def adapter_for(application_id: str):
@@ -45,6 +45,10 @@ def build_parser() -> argparse.ArgumentParser:
             item.add_argument("--list-operations", action="store_true", help="list saved install/upgrade operation logs")
         if command == "uninstall":
             item.add_argument("--purge-data", action="store_true")
+
+    download = subcommands.add_parser("download-model")
+    download.add_argument("application", choices=("automatic1111",))
+    download.add_argument("model", choices=("meinamix-v11",))
 
     subcommands.add_parser("list")
     subcommands.add_parser("version")
@@ -78,6 +82,31 @@ def application_lifecycle(argv: list[str]) -> int:
             return doctor()
 
         adapter = adapter_for(args.application)
+        if args.command == "download-model":
+            require_administrator()
+            manifest = adapter.manifest
+            destination = Path(manifest.data_path) / "models" / "Stable-diffusion"
+            assert_no_symlink_components(destination)
+            destination.mkdir(parents=True, exist_ok=True)
+            account = pwd.getpwnam(manifest.user)
+            os.chown(destination, account.pw_uid, account.pw_gid)
+            os.chmod(destination, 0o2775)
+            filename = "meinamix_meinaV11.safetensors"
+            target = destination / filename
+            expected_sha256 = "54ef3e3610eee7f0f6c9f9b82eee26aa404598512d800494d1db344e3bc560b1"
+            if target.is_symlink():
+                raise SunshineCloudError(f"refusing to replace model symlink: {target}")
+            if target.exists():
+                if target.is_file() and sha256(target) == expected_sha256:
+                    print(f"{args.model}: already downloaded ({target})")
+                    return 0
+                raise SunshineCloudError(f"model destination already exists with unexpected content: {target}")
+            run(["aria2c", "--continue=true", "--max-connection-per-server=8", "--split=8", "--min-split-size=1M", f"--checksum=sha-256={expected_sha256}", "--allow-overwrite=false", "--auto-file-renaming=false", "--dir", str(destination), "--out", filename, "https://huggingface.co/digiplay/MeinaMix_v11/resolve/main/meinamix_meinaV11.safetensors"])
+            os.chown(target, account.pw_uid, account.pw_gid)
+            os.chmod(target, 0o644)
+            print(f"{args.model}: downloaded to {target}")
+            print("Run: sudo sunshinecloud-start automatic1111")
+            return 0
         if args.command == "launch":
             state = Path("/var/lib/sunshinecloud/apps") / f"{args.application}.json"
             if not state.is_file():
@@ -85,8 +114,17 @@ def application_lifecycle(argv: list[str]) -> int:
                 with operation_log(args.application, "launch", args.backend, ["launch", args.application, "--backend", args.backend]) as log_path:
                     print(f"Deployment log: {log_path}", file=sys.stderr)
                     adapter.install(args.backend)
-                    adapter.start()
-                    print(f"{args.application}: {adapter.status()}")
+                    report = adapter.installation_report()
+                    if report.get("model_state") == "missing":
+                        print(
+                            f"{args.application}: installed; service remains stopped "
+                            "because no Stable Diffusion checkpoint is present. "
+                            "Add a trusted model or run the model download command, "
+                            "then run sunshinecloud-start automatic1111."
+                        )
+                    else:
+                        adapter.start()
+                        print(f"{args.application}: {adapter.status()}")
             else:
                 require_application_access()
                 adapter.start()

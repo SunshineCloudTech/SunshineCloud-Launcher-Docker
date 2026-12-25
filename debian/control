@@ -20,6 +20,7 @@ Depends:
  git,
  adduser,
  ca-certificates,
+ aria2,
  curl,
  wget,
  python3,
