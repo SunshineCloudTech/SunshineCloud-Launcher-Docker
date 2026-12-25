@@ -221,17 +221,34 @@ class PythonEnvironmentTest(unittest.TestCase):
             requirements.write_text("numpy==2.1.0\n")
             constraints = root / "constraints.txt"
             constraints.write_text("setuptools==80.9.0\n")
-            with patch.object(python_env, "run") as run:
+            observed = []
+            def fake_run(command, **_kwargs):
+                observed.append(command)
+                if command[0].endswith("/bin/python"):
+                    return subprocess.CompletedProcess(
+                        command, 0,
+                        json.dumps({"executable": command[0], "version": "3.11.9"}),
+                    )
+                if command[1:3] == ["pip", "freeze"]:
+                    return subprocess.CompletedProcess(command, 0, "numpy==2.1.0\\n")
+                return subprocess.CompletedProcess(command, 0, "")
+            with patch.object(python_env, "run", side_effect=fake_run):
                 python_env.install_requirements(
-                    python.parent.parent, requirements, constraints=constraints
+                    python.parent.parent, requirements, constraints=constraints,
+                    dependency_input="requirements.txt@cafebabe",
                 )
-            command = run.call_args.args[0]
+            command = observed[0]
             self.assertEqual(command[:4], [
                 "/opt/sunshinecloud/bin/uv", "pip", "install", "--python"
             ])
             self.assertEqual(command[4], str(python))
             self.assertIn("--constraint", command)
             self.assertEqual(command[-2:], ["--requirements", str(requirements)])
+            metadata = json.loads(
+                (python.parent.parent / "sunshinecloud-runtime.json").read_text()
+            )
+            self.assertEqual(metadata["dependency_input"], "requirements.txt@cafebabe")
+            self.assertEqual(metadata["packages"], ["numpy==2.1.0"])
 
     def test_install_requirements_rejects_missing_environment_without_system_pip_fallback(self):
         with tempfile.TemporaryDirectory() as directory:
