@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .adapters import ADAPTERS
+from .adapters import create_adapter
 from .errors import NotInstalledError, SunshineCloudError, UnsupportedApplicationError
 from .hardware import cuda_runtime_status, nvidia_status
 from .logging import configure_logging, operation_log, read_operation_logs
@@ -20,12 +20,7 @@ from .runtime import initialize_core_tools, run, sha256
 
 def adapter_for(application_id: str):
     manifest = load_manifest(application_id)
-    adapter_class = ADAPTERS.get(application_id)
-    if adapter_class is None:
-        raise UnsupportedApplicationError(
-            f"application {application_id} is registered but has no implementation"
-        )
-    return adapter_class(manifest)
+    return create_adapter(manifest)
 
 
 def build_parser() -> argparse.ArgumentParser:
