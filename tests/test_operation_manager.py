@@ -55,8 +55,10 @@ class OperationManagerTests(unittest.TestCase):
         @contextmanager
         def lock(application):
             events.append("lock")
-            yield
-            events.append("unlock")
+            try:
+                yield
+            finally:
+                events.append("unlock")
 
         @contextmanager
         def record(*_args):
