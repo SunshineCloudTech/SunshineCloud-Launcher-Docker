@@ -393,14 +393,14 @@ def _validate_tree_symlinks(root: Path, allowed_roots: tuple[Path, ...]) -> None
                     if raw_target.is_absolute()
                     else (link.parent / raw_target).resolve(strict=False)
                 )
-                if not any(resolved == base or base in resolved.parents for base in allowed):
-                    raise SunshineCloudError(
-                        f"managed tree symlink escapes its allowed roots: {link} -> {raw_target}"
-                    )
             except (OSError, RuntimeError) as exc:
                 raise SunshineCloudError(
                     f"could not safely resolve managed tree symlink: {link}"
                 ) from exc
+            if not any(resolved == base or base in resolved.parents for base in allowed):
+                raise SunshineCloudError(
+                    f"managed tree symlink escapes its allowed roots: {link} -> {raw_target}"
+                )
             if link.is_dir():
                 directories.remove(name)
 
