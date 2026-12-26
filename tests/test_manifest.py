@@ -118,7 +118,6 @@ class ManifestTest(unittest.TestCase):
         self.assertIn(("libglib2.0-0", "libglib2.0-0t64"), manifest.system_packages)
 
     def test_comfyui_manifest_pins_python_torch_and_data_layout(self):
-        path = MANIFEST_PATH.parent / "comfyui.json"
         manifest = load_manifest("comfyui")
         self.assertEqual(manifest.version, "0.50.0")
         self.assertEqual(manifest.commit, "42fcf290e59d10fc02f0ffeda9a2be8232402b88")
@@ -315,7 +314,7 @@ class ManifestTest(unittest.TestCase):
                     patch("sunshinecloud.manifest.SYSTEM_MANIFEST_DIR", external):
                 self.assertEqual(
                     [item.id for item in list_manifests()],
-                    ["automatic1111", "forge"],
+                    ["automatic1111", "comfyui", "forge"],
                 )
 
 
