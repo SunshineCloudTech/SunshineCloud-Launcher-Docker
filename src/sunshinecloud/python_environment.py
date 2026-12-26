@@ -140,11 +140,18 @@ def install_requirements(
 ) -> None:
     """Install packages with uv into an explicitly owned Micromamba prefix."""
     path = Path(environment).absolute()
-    metadata = _read_owned_metadata(path, application_id, allow_staging=True)
+    metadata = _read_owned_metadata(
+        path, application_id, allow_staging=True, require_staging=True
+    )
     _ensure_uv()
     python = path / "bin" / "python"
     if not python.is_file():
         raise SunshineCloudError(f"Python interpreter missing from environment: {python}")
+    interpreter = inspect_python(python)
+    if interpreter.version != metadata["python_version"]:
+        raise SunshineCloudError(
+            f"staged Python {interpreter.version} does not match runtime metadata {metadata['python_version']}"
+        )
     requirement_file = Path(requirements)
     if not requirement_file.is_file():
         raise SunshineCloudError(f"requirements file does not exist: {requirement_file}")
@@ -161,7 +168,7 @@ def install_requirements(
         for line in run([UV, "pip", "freeze", "--python", str(python)]).stdout.splitlines()
         if line.strip()
     )
-    metadata["python_version"] = inspect_python(python).version
+    metadata["python_version"] = interpreter.version
     metadata["dependency_input"] = (
         dependency_input if dependency_input is not None else metadata.get("dependency_input")
     )
@@ -279,6 +286,7 @@ def _read_owned_metadata(
     application_id: str,
     *,
     allow_staging: bool = False,
+    require_staging: bool = False,
 ) -> dict:
     path = environment.absolute()
     assert_no_symlink_components(path)
@@ -318,6 +326,8 @@ def _read_owned_metadata(
     recorded_path = Path(metadata["environment_path"])
     if recorded_path != Path(os.path.normpath(str(recorded_path))):
         raise SunshineCloudError("runtime metadata contains a non-normalized environment path")
+    if path == recorded_path and require_staging:
+        raise SunshineCloudError("uv package installation is restricted to a staged environment")
     if path != recorded_path:
         staging_prefix = f".{recorded_path.name}.staging-"
         is_expected_staging = (
