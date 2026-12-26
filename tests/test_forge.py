@@ -398,6 +398,55 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             )
             self.assertEqual(verified[1][1], {})
 
+
+    def test_reconfigure_readiness_failure_restores_previous_running_service(self):
+        manifest = load_manifest("forge")
+        adapter = ForgeAdapter(manifest)
+        data = Path("/var/lib/sunshinecloud/forge")
+        record = {
+            "backend": "cpu",
+            "service_state": "running",
+            "python_requirement": "3.10",
+            "pytorch": {"torch": "2.3.1", "torchvision": "0.18.1", "cuda": None},
+        }
+        calls = []
+        def control(_program, action, _application_id):
+            calls.append(action)
+            if action == "status" and calls.count("status") == 1:
+                raise SunshineCloudError("ERROR (no such process)")
+            if action == "status":
+                return "sunshinecloud-forge STOPPED"
+            return "OK"
+        with ExitStack() as stack:
+            stack.enter_context(patch("sunshinecloud.adapters.forge.require_administrator"))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.application_lock", return_value=nullcontext()))
+            stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
+            stack.enter_context(patch.object(adapter, "_data_root", return_value=data))
+            stack.enter_context(patch.object(adapter, "_ensure_data_directories"))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.assert_no_symlink_components"))
+            stack.enter_context(patch("sunshinecloud.adapters.forge._verify_source"))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.secure_tree"))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.secure_runtime_metadata"))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.verify_application_permissions"))
+            stack.enter_context(patch.object(adapter, "_prepare_config_states"))
+            stack.enter_context(patch.object(adapter, "_configure_git_safe_directory"))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.validate_python_environment", return_value=SimpleNamespace(python=Path("/usr/bin/python3"))))
+            stack.enter_context(patch.object(adapter, "_validate_torch"))
+            stack.enter_context(patch.object(adapter, "_require_gpu", return_value=True))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.manager_is_running", return_value=True))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.config_snapshot", return_value={"old": "config"}))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.generate_config"))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.control", side_effect=control))
+            restore = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.restore_config"))
+            wait = stack.enter_context(patch.object(adapter, "wait_for_healthcheck", side_effect=[False, True]))
+            set_state = stack.enter_context(patch.object(adapter, "_set_service_state"))
+            with self.assertRaisesRegex(SunshineCloudError, "previous service state was restored"):
+                adapter.reconfigure_service()
+        self.assertEqual(calls, ["status", "status", "start", "stop", "start"])
+        self.assertEqual(wait.call_count, 2)
+        restore.assert_called_once_with(manifest, {"old": "config"})
+        set_state.assert_called_once_with("running")
+
     def test_source_verification_rejects_symlinked_repository_directory(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
