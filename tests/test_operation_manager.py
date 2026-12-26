@@ -98,10 +98,21 @@ class OperationManagerTests(unittest.TestCase):
         from sunshinecloud import locks
 
         with tempfile.TemporaryDirectory() as directory:
-            with patch.object(locks, "LOCK_DIR", Path(directory)):
+            app_data = Path(directory) / "demo"
+            app_data.mkdir()
+            with patch.object(locks, "APPLICATION_DATA_ROOT", Path(directory)):
                 with locks.application_lock("demo"):
                     with locks.application_lock("demo"):
-                        self.assertTrue((Path(directory) / "sunshinecloud-demo.lock").is_file())
+                        self.assertTrue((app_data / ".sunshinecloud-operation.lock").is_file())
+
+    def test_application_lock_requires_preprovisioned_data_directory(self):
+        from sunshinecloud import locks
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(locks, "APPLICATION_DATA_ROOT", Path(directory)):
+                with self.assertRaisesRegex(RuntimeError, "missing application lock directory"):
+                    with locks.application_lock("demo"):
+                        pass
 
     def test_rejects_invalid_requests_before_locking(self):
         manager = OperationManager()
