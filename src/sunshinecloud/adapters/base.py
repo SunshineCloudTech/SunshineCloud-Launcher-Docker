@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
+from ..errors import SunshineCloudError
 from ..manifest import Manifest
 
 
@@ -89,14 +90,14 @@ class ApplicationAdapter(ABC):
                 "reconfigure": {"not-installed", "installed", "stopped", "running"},
             }.get(operation)
             if expected is not None and state not in expected:
-                raise RuntimeError(
+                raise SunshineCloudError(
                     f"{self.manifest.id} {operation} postcondition failed: "
                     f"expected {sorted(expected)}, got {state!r}"
                 )
             return
 
         if operation in ("start", "restart") and not self.healthcheck():
-            raise RuntimeError(
+            raise SunshineCloudError(
                 f"{self.manifest.id} {operation} postcondition failed: health check is not ready"
             )
         if operation == "stop" and "stop" not in self.status().lower():
