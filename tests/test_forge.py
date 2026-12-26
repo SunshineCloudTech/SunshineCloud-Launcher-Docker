@@ -192,7 +192,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             adapter = ForgeAdapter(manifest)
             data = Path(manifest.data_path)
             data.mkdir()
-            record = {"backend": "cpu", "service_state": "running"}
+            record = {"backend": "cpu", "service_state": "running", "python_requirement": "3.10", "pytorch": {"torch": "2.3.1", "torchvision": "0.18.1", "cuda": None}}
             calls = []
             def control(program, action, app_id):
                 calls.append(action)
