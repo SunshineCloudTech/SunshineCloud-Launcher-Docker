@@ -675,6 +675,9 @@ class ComfyUIAdapter(ApplicationAdapter):
 
     def _assert_uninstall_ownership(self, record: dict, *, purge_data: bool) -> None:
         state_path = self._state_path()
+        assert_no_symlink_components(state_path)
+        if state_path.is_symlink():
+            raise SunshineCloudError(f"refusing to uninstall from a symlink installation record: {state_path}")
         state_stat = state_path.stat()
         expected_group = grp.getgrnam("micromamba").gr_gid
         if (
