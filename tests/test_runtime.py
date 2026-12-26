@@ -529,15 +529,18 @@ class RuntimeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             config = root / ".condarc"
-            config.write_text("channels:\n  - conda-forge\nuse_uv: false\n", encoding="utf-8")
+            config.write_text("channels:\n  - conda-forge\nuse_uv: false\nalways_copy: false\n", encoding="utf-8")
             runtime._configure_micromamba_root(root)
             first = config.read_text(encoding="utf-8")
             self.assertIn("channels:\n  - conda-forge", first)
             self.assertIn("use_uv: true", first)
             self.assertNotIn("use_uv: false", first)
+            self.assertIn("always_copy: true", first)
+            self.assertNotIn("always_copy: false", first)
             runtime._configure_micromamba_root(root)
             second = config.read_text(encoding="utf-8")
             self.assertEqual(second.count("use_uv:"), 1)
+            self.assertEqual(second.count("always_copy:"), 1)
             self.assertEqual(first, second)
 
     @patch("sunshinecloud.runtime.subprocess.run")
