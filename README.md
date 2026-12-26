@@ -63,7 +63,7 @@ sudo sunshinecloud-admin install comfyui --backend cuda-12.6
 sudo sunshinecloud-admin install comfyui --backend cuda-13.0
 ```
 
-The CUDA 13.2 path is restricted to Turing (compute capability 7.5) or newer GPUs with NVIDIA driver 580 or newer. CUDA 12.6 remains available for older supported GPU architectures. See [P2.4 ComfyUI adapter design](docs/P2.4_COMFYUI_ADAPTER.md); do not use these commands with a stable package until the P2.4 release is published.
+The CUDA 13.0 path is restricted to Turing (compute capability 7.5) or newer GPUs with NVIDIA driver 580.65.06 or newer. CUDA 12.6 remains available for older supported GPU architectures. See [P2.4 ComfyUI adapter design](docs/P2.4_COMFYUI_ADAPTER.md); do not use these commands with a stable package until the P2.4 release is published.
 
 AUTOMATIC1111 does not bundle a Stable Diffusion checkpoint. To download the preset MeinaMix V11 model and then start the service:
 
