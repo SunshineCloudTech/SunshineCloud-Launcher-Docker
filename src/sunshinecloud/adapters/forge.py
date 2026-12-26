@@ -363,12 +363,17 @@ class ForgeAdapter(ApplicationAdapter):
                 raise SunshineCloudError(
                     f"Forge config_states root is not owned by {self.manifest.user}: {directory}"
                 )
+        root_stat = directory.stat(follow_symlinks=False)
+        if not adopt and (root_stat.st_mode & 0o002):
+            raise SunshineCloudError(f"Forge config_states directory must not be world-writable: {directory}")
         for current, directories, files in os.walk(directory, followlinks=False):
             for name in tuple(directories) + tuple(files):
                 item = Path(current) / name
                 if item.is_symlink():
                     raise SunshineCloudError(f"Forge config_states contains a symbolic link: {item}")
                 metadata = item.stat(follow_symlinks=False)
+                if not adopt and (metadata.st_mode & 0o002):
+                    raise SunshineCloudError(f"Forge config_states entry must not be world-writable: {item}")
                 if adopt:
                     os.chown(item, account.pw_uid, account.pw_gid)
                     os.chmod(item, 0o750 if item.is_dir() else 0o640)
@@ -509,8 +514,18 @@ class ForgeAdapter(ApplicationAdapter):
             issues.append("Forge installation record backend is invalid")
         if not isinstance(record.get("dependencies"), list) or not isinstance(record.get("conda_packages"), list):
             issues.append("Forge package inventories are invalid")
-        if not isinstance(record.get("repositories"), dict):
-            issues.append("Forge repository inventory is invalid")
+        expected_repositories = {
+            item["name"]: item["commit"] for item in self.manifest.repositories
+        }
+        if record.get("repositories") != expected_repositories:
+            issues.append("Forge repository inventory does not match the manifest pins")
+        if record.get("healthcheck") != {
+            "type": self.manifest.healthcheck_type,
+            "path": self.manifest.healthcheck_path,
+        }:
+            issues.append("Forge healthcheck record does not match the manifest")
+        if record.get("service_state") not in ("installed", "stopped", "running"):
+            issues.append("Forge service state in installation record is invalid")
         if application.is_symlink() or not application.is_dir():
             issues.append(f"Forge source directory is missing or unsafe: {application}")
         else:
@@ -600,7 +615,7 @@ class ForgeAdapter(ApplicationAdapter):
                 ))
             config_snapshot = supervisor.config_snapshot(self.manifest)
             data = self._data_root(create=True)
-            self._validate_data_root()
+            self._data_root()
             self._ensure_data_directories(data)
             try:
                 if was_running:
@@ -791,6 +806,7 @@ class ForgeAdapter(ApplicationAdapter):
         if not isinstance(lines, int) or isinstance(lines, bool) or lines < 1:
             raise SunshineCloudError("log line count must be a positive integer")
         path = Path("/var/log/sunshinecloud/forge.log")
+        assert_no_symlink_components(path)
         if path.is_symlink() or not path.is_file():
             raise SunshineCloudError(f"Forge log file is missing or unsafe: {path}")
         return "\n".join(path.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:])
@@ -799,7 +815,10 @@ class ForgeAdapter(ApplicationAdapter):
         url = f"http://127.0.0.1:{self.manifest.port}{self.manifest.healthcheck_path}"
         try:
             with urllib.request.urlopen(url, timeout=5) as response:
-                return response.status in self.manifest.healthcheck_statuses
+                return (
+                    response.geturl() == url
+                    and response.status in self.manifest.healthcheck_statuses
+                )
         except (OSError, urllib.error.URLError, TimeoutError):
             return False
 
