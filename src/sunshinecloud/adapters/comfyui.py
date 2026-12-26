@@ -741,6 +741,20 @@ class ComfyUIAdapter(ApplicationAdapter):
         if purge_data and Path(self.manifest.data_path).exists():
             self._validate_data_root()
 
+    def validate_operation(self, operation: str, backend: str | None = None) -> None:
+        if operation == "uninstall":
+            record = self._installation_record()
+            if record is None:
+                report = self._installation_report()
+                if report["state"] == "not-installed":
+                    raise NotInstalledError("ComfyUI is not installed")
+                raise SunshineCloudError(
+                    "refusing to uninstall orphaned ComfyUI paths without a trusted installation record"
+                )
+            self._assert_uninstall_ownership(record, purge_data=False)
+            return
+        super().validate_operation(operation, backend)
+
     def uninstall(self, purge_data: bool = False) -> None:
         require_administrator()
         with application_lock(self.manifest.id):
