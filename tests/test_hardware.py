@@ -5,7 +5,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from sunshinecloud.errors import SunshineCloudError
-from sunshinecloud.hardware import (\n    cuda_runtime_status, nvidia_status, validate_backend, validate_cuda_backend_host,\n)
+from sunshinecloud.hardware import (
+    cuda_runtime_status, nvidia_status, validate_backend, validate_cuda_backend_host,
+)
 
 
 class HardwareTest(unittest.TestCase):
