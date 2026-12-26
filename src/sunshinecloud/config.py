@@ -87,10 +87,20 @@ def config_from_dict(document: object) -> PlatformConfig:
     return PlatformConfig(_SCHEMA_VERSION, log_level, applications)
 
 
+def _reject_symlink_components(path: Path) -> None:
+    candidate = Path(path).absolute()
+    current = Path(candidate.anchor)
+    for component in candidate.parts[1:]:
+        current = current / component
+        if current.is_symlink():
+            raise ConfigurationError(
+                f"refusing platform configuration path containing a symbolic link: {current}"
+            )
+
+
 def load_config(path: Path = CONFIG_PATH) -> PlatformConfig:
     path = Path(path)
-    if path.is_symlink():
-        raise ConfigurationError(f"refusing symbolic-link platform configuration: {path}")
+    _reject_symlink_components(path)
     try:
         content = path.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -112,13 +122,7 @@ def write_config(config: PlatformConfig, path: Path = CONFIG_PATH) -> Path:
     normalized = config_from_dict(config.to_dict())
     path = Path(path)
     parent = path.parent
-    if path.is_symlink():
-        raise ConfigurationError(f"refusing to replace symbolic-link platform configuration: {path}")
-    current = Path(parent.anchor)
-    for component in parent.parts[1:]:
-        current = current / component
-        if current.is_symlink():
-            raise ConfigurationError(f"refusing configuration path with symbolic-link component: {current}")
+    _reject_symlink_components(path)
     try:
         parent.mkdir(parents=True, exist_ok=True)
         descriptor, temporary_name = tempfile.mkstemp(
