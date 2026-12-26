@@ -324,23 +324,27 @@ class RuntimeTest(unittest.TestCase):
 
     def test_python_package_build_failure_cleans_constraints_and_preserves_error(self):
         with tempfile.TemporaryDirectory() as directory:
-            python = Path(directory) / "bin" / "python"
-            python.parent.mkdir()
-            python.touch()
+            environment = Path(directory) / "envs" / "forge"
+            (environment / "bin").mkdir(parents=True)
+            (environment / "bin" / "python").touch()
             observed = {}
 
             def fail(command):
+                yaml_text = Path(command[-1]).read_text(encoding="utf-8")
+                specs = [
+                    json.loads(line.split("- ", 1)[1])
+                    for line in yaml_text.splitlines()
+                    if line.startswith("      - ")
+                ]
                 observed["constraints_path"] = Path(
-                    command[command.index("--build-constraints") + 1]
+                    specs[specs.index("--build-constraints") + 1]
                 )
                 raise SunshineCloudError("CLIP backend failed: pkg_resources missing")
 
-            with patch("sunshinecloud.runtime.UV", "uv"), patch(
-                "sunshinecloud.runtime.run", side_effect=fail
-            ):
+            with patch("sunshinecloud.runtime.run", side_effect=fail):
                 with self.assertRaisesRegex(SunshineCloudError, "pkg_resources missing"):
                     runtime.install_python_packages(
-                        Path(directory),
+                        environment,
                         [{
                             "url": "https://example.invalid/clip.zip",
                             "build_constraints": ["setuptools==80.9.0"],
