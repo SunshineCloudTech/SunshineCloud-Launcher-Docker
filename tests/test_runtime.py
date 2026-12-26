@@ -199,12 +199,20 @@ class RuntimeTest(unittest.TestCase):
     def test_pytorch_backend_configuration_comes_from_manifest(self, run_mock):
         manifest = load_manifest("automatic1111")
         spec = manifest.pytorch["cuda-12.8"]
-        runtime.install_pytorch(Path("/tmp/environment"), spec)
-        command = run_mock.call_args.args[0]
-        self.assertIn("torch==2.7.1", command)
-        self.assertIn("torchvision==0.22.1", command)
-        self.assertIn("https://download.pytorch.org/whl/cu128", command)
-        self.assertNotIn("torchaudio==", " ".join(command))
+        observed = {}
+
+        def capture(command, **_kwargs):
+            observed["command"] = command
+            observed["yaml"] = Path(command[-1]).read_text(encoding="utf-8")
+            return subprocess.CompletedProcess(command, 0, "")
+
+        run_mock.side_effect = capture
+        runtime.install_pytorch(Path("/tmp/envs/automatic1111"), spec)
+        self.assertEqual(observed["command"][1:3], ["env", "update"])
+        self.assertIn("torch==2.7.1", observed["yaml"])
+        self.assertIn("torchvision==0.22.1", observed["yaml"])
+        self.assertIn("https://download.pytorch.org/whl/cu128", observed["yaml"])
+        self.assertNotIn("torchaudio==", observed["yaml"])
         self.assertEqual(spec.verification, "unverified")
 
     @patch("sunshinecloud.runtime.ensure_core_tools")
@@ -214,10 +222,9 @@ class RuntimeTest(unittest.TestCase):
     ):
         observed = []
 
-        def observe(command, **kwargs):
-            if "--requirements" in command:
-                path = Path(command[command.index("--requirements") + 1])
-                observed.append((kwargs["cwd"], path.read_text(encoding="utf-8")))
+        def observe(command, **_kwargs):
+            if command[1:3] == ["env", "update"]:
+                observed.append(Path(command[-1]).read_text(encoding="utf-8"))
             return subprocess.CompletedProcess(command, 0, "")
 
         run_mock.side_effect = observe
@@ -226,18 +233,19 @@ class RuntimeTest(unittest.TestCase):
             second = Path(directory) / "requirements.txt"
             first.write_text("torch\nPillow==9.5.0\n", encoding="utf-8")
             second.write_text("torchvision\nfastapi>=0.90\n", encoding="utf-8")
-            (Path(directory) / "bin").mkdir()
-            python = Path(directory) / "bin" / "python"
-            python.touch()
-            with patch("sunshinecloud.runtime.UV", "uv"):
-                runtime.install_python_requirements(
-                    Path(directory), [first, second],
-                    extra_requirements=["joblib==1.4.2", "torch==9.9.9"],
-                )
+            environment = Path(directory) / "envs" / "automatic1111"
+            (environment / "bin").mkdir(parents=True)
+            (environment / "bin" / "python").touch()
+            runtime.install_python_requirements(
+                environment, [first, second],
+                extra_requirements=["joblib==1.4.2", "torch==9.9.9"],
+            )
         self.assertEqual(len(observed), 2)
-        self.assertEqual(observed[0][1].splitlines(), ["Pillow==9.5.0", "joblib==1.4.2"])
-        self.assertEqual(observed[1][1].splitlines(), ["fastapi>=0.90"])
-
+        self.assertIn("Pillow==9.5.0", observed[0])
+        self.assertIn("joblib==1.4.2", observed[0])
+        self.assertNotIn("torch==", observed[0])
+        self.assertIn("fastapi>=0.90", observed[1])
+        self.assertNotIn("joblib==", observed[1])
 
     @patch("sunshinecloud.runtime.ensure_core_tools")
     @patch("sunshinecloud.runtime.run")
@@ -245,11 +253,12 @@ class RuntimeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             requirement = Path(directory) / "requirements.txt"
             requirement.write_text("Pillow==9.5.0\n", encoding="utf-8")
-            (Path(directory) / "bin").mkdir()
-            (Path(directory) / "bin" / "python").touch()
+            environment = Path(directory) / "envs" / "forge"
+            (environment / "bin").mkdir(parents=True)
+            (environment / "bin" / "python").touch()
             with self.assertRaisesRegex(SunshineCloudError, "single-line strings"):
                 runtime.install_python_requirements(
-                    Path(directory),
+                    environment,
                     [requirement],
                     extra_requirements=["joblib==1.4.2\n--index-url=https://example.com"],
                 )
@@ -261,55 +270,56 @@ class RuntimeTest(unittest.TestCase):
         self, subprocess_mock, _ensure_mock
     ):
         subprocess_mock.side_effect = subprocess.CalledProcessError(
-            2, ["uv", "pip", "install"], output="resolver output\nfirst error\nlast line"
+            2, ["micromamba", "env", "update"], output="resolver output\nfirst error\nlast line"
         )
         with tempfile.TemporaryDirectory() as directory:
             requirement = Path(directory) / "requirements.txt"
             requirement.write_text("package==1.0\n", encoding="utf-8")
-            python = Path(directory) / "bin" / "python"
-            python.parent.mkdir()
-            python.touch()
-            with patch("sunshinecloud.runtime.UV", "uv"):
-                with self.assertRaises(SunshineCloudError) as error:
-                    runtime.install_python_requirements(Path(directory), [requirement])
+            environment = Path(directory) / "envs" / "forge"
+            (environment / "bin").mkdir(parents=True)
+            (environment / "bin" / "python").touch()
+            with self.assertRaises(SunshineCloudError) as error:
+                runtime.install_python_requirements(environment, [requirement])
         self.assertIn("resolver output", str(error.exception))
         self.assertIn("last line", str(error.exception))
 
     def test_python_package_build_constraints_use_scoped_uv_option(self):
         with tempfile.TemporaryDirectory() as directory:
-            python = Path(directory) / "bin" / "python"
-            python.parent.mkdir()
-            python.touch()
+            environment = Path(directory) / "envs" / "forge"
+            (environment / "bin").mkdir(parents=True)
+            (environment / "bin" / "python").touch()
             observed = {}
 
             def capture(command):
                 observed["command"] = command
-                constraints_path = Path(
-                    command[command.index("--build-constraints") + 1]
-                )
+                yaml_text = Path(command[-1]).read_text(encoding="utf-8")
+                specs = [
+                    json.loads(line.split("- ", 1)[1])
+                    for line in yaml_text.splitlines()
+                    if line.startswith("      - ")
+                ]
+                observed["specs"] = specs
+                constraints_path = Path(specs[specs.index("--build-constraints") + 1])
                 observed["constraints_path"] = constraints_path
                 observed["constraints"] = constraints_path.read_text(encoding="utf-8")
                 self.assertTrue(constraints_path.exists())
                 return subprocess.CompletedProcess(command, 0, "")
 
-            with patch("sunshinecloud.runtime.UV", "uv"), patch(
-                "sunshinecloud.runtime.run", side_effect=capture
-            ):
+            with patch("sunshinecloud.runtime.run", side_effect=capture):
                 runtime.install_python_packages(
-                    Path(directory),
+                    environment,
                     [{
                         "url": "https://example.invalid/clip.zip",
                         "no_dependencies": True,
                         "build_constraints": ["setuptools==80.9.0"],
                     }],
                 )
-            command = observed["command"]
             self.assertEqual(observed["constraints"], "setuptools==80.9.0\n")
             self.assertLess(
-                command.index("--build-constraints"),
-                command.index("--no-deps"),
+                observed["specs"].index("--build-constraints"),
+                observed["specs"].index("--no-deps"),
             )
-            self.assertEqual(command[-1], "https://example.invalid/clip.zip")
+            self.assertEqual(observed["specs"][-1], "https://example.invalid/clip.zip")
             self.assertFalse(observed["constraints_path"].parent.exists())
 
     def test_python_package_build_failure_cleans_constraints_and_preserves_error(self):
