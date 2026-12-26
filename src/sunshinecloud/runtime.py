@@ -415,8 +415,19 @@ def install_python_requirements(
     python = _python(Path(environment))
     if not python.is_file():
         raise SunshineCloudError(f"Python interpreter missing from environment: {python}")
+    extras = tuple(extra_requirements)
+    for extra in extras:
+        if (
+            not isinstance(extra, str)
+            or not extra
+            or "\\n" in extra
+            or "\\r" in extra
+        ):
+            raise SunshineCloudError(
+                "additional Python requirements must be single-line strings"
+            )
     ensure_core_tools()
-    for requirement in requirements:
+    for index, requirement in enumerate(requirements):
         requirement = Path(requirement)
         if not requirement.is_file():
             continue
@@ -426,13 +437,12 @@ def install_python_requirements(
             if match and match.group(1).lower().replace("_", "-") in exclude:
                 continue
             filtered.append(line)
-        for extra in extra_requirements:
-            if not isinstance(extra, str) or not extra or "\\n" in extra or "\\r" in extra:
-                raise SunshineCloudError("additional Python requirements must be single-line strings")
-            match = _TORCH_REQUIREMENT.match(extra)
-            if match and match.group(1).lower().replace("_", "-") in exclude:
-                continue
-            filtered.append(extra)
+        if index == 0:
+            for extra in extras:
+                match = _TORCH_REQUIREMENT.match(extra)
+                if match and match.group(1).lower().replace("_", "-") in exclude:
+                    continue
+                filtered.append(extra)
         if not any(line.strip() and not line.lstrip().startswith("#") for line in filtered):
             continue
         descriptor, temporary_name = tempfile.mkstemp(
@@ -441,7 +451,7 @@ def install_python_requirements(
         temporary = Path(temporary_name)
         try:
             with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                stream.write("\n".join(filtered) + "\n")
+                stream.write("\\n".join(filtered) + "\\n")
             run([
                 UV, "pip", "install", "--python", str(python),
                 "--requirements", str(temporary),
