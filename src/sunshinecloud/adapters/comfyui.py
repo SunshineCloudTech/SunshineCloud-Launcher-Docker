@@ -199,6 +199,28 @@ class ComfyUIAdapter(ApplicationAdapter):
             raise SunshineCloudError(f"ComfyUI data path is not a directory: {path}")
         return path
 
+    def _ensure_data_directories(self, data_path: Path) -> None:
+        service_uid = pwd.getpwnam(self.manifest.user).pw_uid
+        service_gid = grp.getgrnam(self.manifest.group).gr_gid
+        for name in ("models", "custom_nodes", "input", "output", "user", "temp"):
+            directory = data_path / name
+            assert_no_symlink_components(directory)
+            if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
+                raise SunshineCloudError(
+                    f"ComfyUI persistent data path is not a safe directory: {directory}"
+                )
+            if not directory.exists():
+                directory.mkdir(mode=0o750)
+                os.chown(directory, service_uid, service_gid)
+                os.chmod(directory, 0o750)
+                continue
+            metadata = directory.stat()
+            if metadata.st_uid != service_uid or metadata.st_gid != service_gid:
+                raise SunshineCloudError(
+                    f"refusing to change ownership of existing ComfyUI user data: {directory}"
+                )
+            os.chmod(directory, 0o750)
+
     def _validate_data_root(self) -> None:
         path = self._data_root()
         if not path.is_dir():
@@ -436,6 +458,8 @@ class ComfyUIAdapter(ApplicationAdapter):
 
             install_system_packages(self.manifest.system_packages)
             data_path = self._data_root(create=True)
+            self._validate_data_root()
+            self._ensure_data_directories(data_path)
             spec = self.manifest.pytorch[backend]
             try:
                 with _application_source(self.manifest) as application:
