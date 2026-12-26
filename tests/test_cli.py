@@ -268,5 +268,31 @@ class CliTest(unittest.TestCase):
         self.assertIn("example_app: healthy", output.getvalue())
 
 
+    def test_platform_config_overrides_manifest_backend(self):
+        adapter = SimpleNamespace(
+            manifest=SimpleNamespace(id="automatic1111"),
+            capabilities=AdapterCapabilities(
+                compute_backends=("cpu", "cuda-12.6", "cuda-12.8"),
+                default_compute_backend="cpu",
+            ),
+        )
+        config = SimpleNamespace(applications={
+            "automatic1111": SimpleNamespace(enabled=True, compute_backend="cuda-12.8")
+        })
+        self.assertEqual(cli._resolve_backend(adapter, None, config), "cuda-12.8")
+
+    def test_platform_config_can_disable_application(self):
+        adapter = SimpleNamespace(
+            manifest=SimpleNamespace(id="automatic1111"),
+            capabilities=AdapterCapabilities(
+                compute_backends=("cpu",), default_compute_backend="cpu"
+            ),
+        )
+        config = SimpleNamespace(applications={
+            "automatic1111": SimpleNamespace(enabled=False, compute_backend=None)
+        })
+        with self.assertRaisesRegex(cli.UnsupportedApplicationError, "disabled"):
+            cli._resolve_backend(adapter, None, config)
+
 if __name__ == "__main__":
     unittest.main()
