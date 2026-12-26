@@ -89,7 +89,10 @@ class PythonEnvironmentTest(unittest.TestCase):
             (target / "sunshinecloud-runtime.json").write_text(json.dumps(metadata))
             def fake_run(command, **_kwargs):
                 if command[0] == python_env.MICROMAMBA:
-                    return subprocess.CompletedProcess(command, 0, json.dumps(metadata["conda_packages"]))
+                    return subprocess.CompletedProcess(
+                        command, 0,
+                        json.dumps({"log_history": [], "packages": metadata["conda_packages"]}),
+                    )
                 return subprocess.CompletedProcess(command, 0, "numpy==2.0.0\n")
 
             with patch.object(
