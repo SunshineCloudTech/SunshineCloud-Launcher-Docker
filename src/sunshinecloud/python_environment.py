@@ -15,7 +15,13 @@ from typing import Callable, Iterable, Iterator
 
 from .errors import SunshineCloudError
 from .permissions import assert_no_symlink_components
-from .runtime import UV, create_environment as create_managed_environment, run
+from .runtime import (
+    MICROMAMBA,
+    UV,
+    create_environment as create_managed_environment,
+    ensure_core_tools,
+    run,
+)
 
 
 _METADATA = "sunshinecloud-runtime.json"
@@ -135,6 +141,20 @@ def validate_python_environment(
     packages = tuple(line.strip() for line in freeze.stdout.splitlines() if line.strip())
     if tuple(metadata["packages"]) != packages:
         raise SunshineCloudError("runtime metadata package inventory does not match the environment")
+    ensure_core_tools()
+    conda_result = run([MICROMAMBA, "list", "--json", "-p", str(path)])
+    try:
+        conda_packages = json.loads(conda_result.stdout)
+    except json.JSONDecodeError as exc:
+        raise SunshineCloudError(
+            f"micromamba returned invalid package inventory for {path}: {exc}"
+        ) from exc
+    if not isinstance(conda_packages, list) or any(not isinstance(item, dict) for item in conda_packages):
+        raise SunshineCloudError(f"micromamba returned an invalid package inventory for {path}")
+    if json.dumps(metadata["conda_packages"], sort_keys=True) != json.dumps(
+        conda_packages, sort_keys=True
+    ):
+        raise SunshineCloudError("runtime metadata Micromamba package inventory does not match the environment")
     return PythonEnvironment(
         path, python, interpreter.version, packages, metadata.get("dependency_input")
     )
