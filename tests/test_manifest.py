@@ -315,7 +315,7 @@ class ManifestTest(unittest.TestCase):
                     patch("sunshinecloud.manifest.SYSTEM_MANIFEST_DIR", external):
                 self.assertEqual(
                     [item.id for item in list_manifests()],
-                    ["automatic1111", "comfyui", "forge"],
+                    ["automatic1111", "forge"],
                 )
 
 
