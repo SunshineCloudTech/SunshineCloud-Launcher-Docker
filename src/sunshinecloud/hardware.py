@@ -70,6 +70,7 @@ def validate_cuda_backend_host(backend: str, status: dict) -> None:
     """
     minimum_driver = {
         "cuda-12.1": (525, 60, 13),
+        "cuda-12.6": (560, 35, 5),
         "cuda-13.0": (580, 65, 6),
         "cuda-13.2": (595, 45, 4),
     }.get(backend)
