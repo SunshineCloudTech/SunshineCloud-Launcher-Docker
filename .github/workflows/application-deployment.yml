@@ -642,9 +642,11 @@ jobs:
           pid="$(pgrep -f '[/]app/stable-diffusion-webui-forge/launch.py' | head -n1)"
           test -n "$pid"
           test "$(ps -o user= -p "$pid" | xargs)" = "forge"
-          for name in models extensions outputs config_states; do
+          for name in models extensions outputs; do
             sudo -u forge test -d "/var/lib/sunshinecloud/forge/$name"
           done
+          # config_states intentionally remains source-local, not under the data root.
+          sudo -u forge test -d "$application/config_states"
           sudo sunshinecloud-stop forge
           sudo sunshinecloud-admin reconfigure forge
           sudo -u forge touch /var/lib/sunshinecloud/forge/p2-5-uninstall-preserves-data

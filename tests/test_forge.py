@@ -86,6 +86,8 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         self.assertNotIn("grep -q -- '--skip-prepare-environment' /tmp/forge-help.txt", content)
         self.assertIn('micromamba list --json -p "$environment"', content)
         self.assertIn("import joblib", content)
+        self.assertIn("for name in models extensions outputs; do", content)
+        self.assertIn('sudo -u forge test -d "$application/config_states"', content)
 
     def test_forge_adapter_is_independent_concrete_adapter(self):
         self.assertIs(adapter_class_for("forge"), ForgeAdapter)
