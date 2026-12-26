@@ -208,6 +208,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
                 stack.enter_context(patch.object(adapter, "_data_root", return_value=data))
                 stack.enter_context(patch.object(adapter, "_ensure_data_directories"))
                 stack.enter_context(patch("sunshinecloud.adapters.forge.assert_no_symlink_components"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge._verify_source"))
                 stack.enter_context(patch("sunshinecloud.adapters.forge.secure_tree"))
                 stack.enter_context(patch("sunshinecloud.adapters.forge.secure_runtime_metadata"))
                 stack.enter_context(patch("sunshinecloud.adapters.forge.verify_application_permissions"))
