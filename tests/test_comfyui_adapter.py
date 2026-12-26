@@ -20,6 +20,25 @@ class ComfyUIAdapterTest(unittest.TestCase):
         self.assertIsInstance(adapter, ComfyUIAdapter)
         self.assertEqual(adapter.manifest.id, "comfyui")
 
+    def test_cpu_launch_command_forces_comfyui_cpu_mode(self):
+        with patch.object(self.adapter, "_installation_record", return_value={"backend": "cpu"}):
+            self.assertIn("--cpu", self.adapter.launch_command)
+
+    @patch("sunshinecloud.adapters.comfyui.nvidia_status", return_value={"gpu_present": True})
+    def test_cuda_launch_command_does_not_force_cpu_mode(self, _nvidia_status):
+        with patch.object(
+            self.adapter, "_installation_record", return_value={"backend": "cuda-12.6"}
+        ):
+            self.assertNotIn("--cpu", self.adapter.launch_command)
+
+    @patch("sunshinecloud.adapters.comfyui.nvidia_status", return_value={"gpu_present": False})
+    def test_cuda_launch_command_refuses_to_start_without_visible_gpu(self, _nvidia_status):
+        with patch.object(
+            self.adapter, "_installation_record", return_value={"backend": "cuda-12.6"}
+        ):
+            with self.assertRaisesRegex(SunshineCloudError, "requires a visible NVIDIA GPU"):
+                _ = self.adapter.launch_command
+
     def test_capabilities_are_manifest_driven(self):
         capabilities = self.adapter.capabilities
         self.assertEqual(
