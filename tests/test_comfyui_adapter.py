@@ -1,5 +1,6 @@
 import json
 import tempfile
+from dataclasses import replace
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -64,13 +65,18 @@ class ComfyUIAdapterTest(unittest.TestCase):
     def test_installation_report_detects_clean_not_installed_state(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            manifest = replace(
+                self.manifest,
+                application_path=str(root / "source"),
+                environment_path=str(root / "environment"),
+                data_path=str(root / "data"),
+            )
+            adapter = ComfyUIAdapter(manifest)
             with (
-                patch.object(self.adapter, "_state_path", return_value=root / "comfyui.json"),
-                patch.object(self.adapter.manifest, "application_path", str(root / "source")),
-                patch.object(self.adapter.manifest, "environment_path", str(root / "environment")),
+                patch.object(adapter, "_state_path", return_value=root / "comfyui.json"),
                 patch("sunshinecloud.adapters.comfyui.supervisor.CONFIG_DIR", root / "supervisor"),
             ):
-                report = self.adapter.installation_report()
+                report = adapter.installation_report()
         self.assertEqual(report, {"state": "not-installed", "issues": []})
 
     @patch("sunshinecloud.adapters.comfyui.run")
