@@ -5,6 +5,7 @@ The existing AUTOMATIC1111 environment remains managed by its compatibility path
 import json
 import os
 import re
+import shutil
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
