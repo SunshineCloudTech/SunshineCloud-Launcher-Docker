@@ -100,6 +100,7 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         self.assertIn("FORGE_APP_DIR", forge_smoke)
         self.assertIn('sudo sunshinecloud-restart forge', content)
         self.assertIn('sudo sunshinecloud-status forge', content)
+        self.assertIn('sudo sunshinecloud-status forge >/tmp/forge-status-stopped.txt', content)
         self.assertIn('sudo sunshinecloud-logs forge --lines 20', content)
         self.assertIn("sudo sunshinecloud-admin reconfigure forge", content)
         self.assertIn("sudo sunshinecloud-stop forge", content)
