@@ -394,35 +394,50 @@ jobs:
           }, indent=2))
           PY
 
-      - name: Start ComfyUI and verify real HTTP readiness
+      - name: Start ComfyUI and verify real HTTP readiness when hardware is available
+        env:
+          BACKEND: ${{ matrix.backend }}
         run: |
           set -euo pipefail
-          sudo sunshinecloud-start comfyui
-          for attempt in $(seq 1 90); do
-            if curl --fail --silent http://127.0.0.1:8188/system_stats >/tmp/comfyui-system-stats.json; then
-              break
-            fi
-            sleep 2
-          done
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          payload = json.loads(Path("/tmp/comfyui-system-stats.json").read_text())
-          assert isinstance(payload.get("system"), dict), payload
-          assert isinstance(payload.get("devices"), list), payload
-          print(json.dumps({
-              "system": payload["system"],
-              "device_count": len(payload["devices"]),
-              "http_readiness": "passed",
-          }, indent=2))
-          PY
-          for name in models custom_nodes input output user temp; do
-            test -d "/var/lib/sunshinecloud/comfyui/$name"
-          done
-          pid="$(pgrep -f '[/]app/stable-diffusion-comfyui/main.py' | head -n1)"
-          test -n "$pid"
-          test "$(ps -o user= -p "$pid" | xargs)" = "comfyui"
-          sudo sunshinecloud-stop comfyui
+          if [[ "$BACKEND" == "cpu" ]]; then
+            sudo sunshinecloud-start comfyui
+            for attempt in $(seq 1 90); do
+              if curl --fail --silent http://127.0.0.1:8188/system_stats >/tmp/comfyui-system-stats.json; then
+                break
+              fi
+              sleep 2
+            done
+            python3 - <<'PY'
+            import json
+            from pathlib import Path
+            payload = json.loads(Path("/tmp/comfyui-system-stats.json").read_text())
+            assert isinstance(payload.get("system"), dict), payload
+            assert isinstance(payload.get("devices"), list), payload
+            print(json.dumps({
+                "system": payload["system"],
+                "device_count": len(payload["devices"]),
+                "http_readiness": "passed",
+            }, indent=2))
+            PY
+            for name in models custom_nodes input output user temp; do
+              test -d "/var/lib/sunshinecloud/comfyui/$name"
+            done
+            pid="$(pgrep -f '[/]app/stable-diffusion-comfyui/main.py' | head -n1)"
+            test -n "$pid"
+            test "$(ps -o user= -p "$pid" | xargs)" = "comfyui"
+            sudo sunshinecloud-stop comfyui
+          else
+            # Hosted runners have no physical NVIDIA GPU. The CUDA wheel and
+            # imports are tested, but the service must remain stopped rather
+            # than pretending a CUDA device is available.
+            set +e
+            sudo sunshinecloud-start comfyui >/tmp/comfyui-start-without-gpu.log 2>&1
+            start_rc=$?
+            set -e
+            test "$start_rc" -ne 0
+            grep -q "requires a visible NVIDIA GPU" /tmp/comfyui-start-without-gpu.log
+            echo "CUDA software stack validated; real service startup deferred because this runner has no NVIDIA GPU."
+          fi
           set +e
           status="$(sudo supervisorctl status sunshinecloud-comfyui 2>&1)"
           status_rc=$?
@@ -466,6 +481,7 @@ jobs:
 
           # Default uninstall removes only trusted platform-owned source/runtime
           # paths and must preserve ComfyUI's persistent user data.
+          sudo -u comfyui mkdir -p "$data/user"
           marker="$data/user/p2.4-uninstall-preserves-user-data"
           sudo -u comfyui touch "$marker"
           sudo sunshinecloud-admin uninstall comfyui
