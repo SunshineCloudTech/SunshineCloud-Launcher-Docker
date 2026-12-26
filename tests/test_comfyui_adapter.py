@@ -27,7 +27,7 @@ class ComfyUIAdapterTest(unittest.TestCase):
         with patch.object(self.adapter, "_installation_record", return_value={"backend": "cpu"}):
             self.assertIn("--cpu", self.adapter.launch_command)
 
-    @patch("sunshinecloud.adapters.comfyui.nvidia_status", return_value={"gpu_present": True})
+    @patch("sunshinecloud.adapters.comfyui.nvidia_status", return_value={"gpu_present": True, "driver_version": "560.35.05", "compute_capabilities": ["6.1"]})
     def test_cuda_launch_command_does_not_force_cpu_mode(self, _nvidia_status):
         with patch.object(
             self.adapter, "_installation_record", return_value={"backend": "cuda-12.6"}
