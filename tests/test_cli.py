@@ -147,7 +147,7 @@ class CliTest(unittest.TestCase):
         adapter = SimpleNamespace(
             capabilities=AdapterCapabilities(installation_report=True),
             installation_report=lambda: {"state": "installed", "issues": []},
-            _installation_record=lambda: {"backend": "cuda-12.6"},
+            _installation_record=lambda: {"backend": "cuda-12.1"},
         )
         output = io.StringIO()
         with patch("sunshinecloud.cli.list_manifests", return_value=[manifest]), \
