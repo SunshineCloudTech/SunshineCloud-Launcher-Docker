@@ -6,7 +6,7 @@
 
 1. **User interface:** CLI and administrator entry points. No application-specific deployment logic.
 2. **Platform Core:** application registry, common application identity and lifecycle contracts, operation orchestration, runtime policy, common error model, and capability discovery.
-3. **Shared foundation:** manifests/schemas, filesystem and permission safety, process execution, locks/transactions, logging/redaction, durable operation records, configuration, and service interfaces.
+3. **Shared foundation:** manifests/schemas, filesystem and permission safety, process execution, the OperationManager and application locks, logging/redaction, durable operation records, versioned platform configuration, typed errors, and service interfaces.
 4. **Application adapters:** independently implemented AUTOMATIC1111, Forge, and ComfyUI adapters. Each implements the common Core contract and owns its upstream-specific installation, configuration, runtime requirements, service behavior, readiness, model path mapping, and application-only features.
 5. **System backends:** Micromamba for managed Python environment creation and lifecycle; uv inside the selected environment for fast Python package installation; Supervisor behind the service interface; OS package manager and NVIDIA driver/runtime interfaces.
 
@@ -29,12 +29,20 @@
 - A venv may be used as an implementation detail inside a Micromamba-managed prefix only when the runtime contract explicitly defines and tests that arrangement; it is not a substitute for the required Micromamba platform component.
 - P1 defines the contracts and ownership rules. Runtime backend lifecycle and full Python/PyTorch/CUDA matrix acceptance are delivered in P2.
 
+## Platform configuration and error model
+
+- Platform configuration lives at `/etc/sunshinecloud/platform.json` and requires `schema_version: 1`.
+- Missing configuration uses safe defaults. Unknown schema versions, missing required version fields, invalid types, and unknown fields are rejected rather than silently reinterpreted.
+- Configuration contains non-secret platform policy (log level and per-application enable/backend settings); the file is installed with read access for application service users.
+- Platform errors expose stable machine-readable error codes. CLI output includes the code while retaining a human-readable message.
+- CLI authorization is enforced through a shared command policy: administrator-only operations, application-access operations, read-only operations, and launch's install-or-start decision. Unknown operations fail closed.
+
 ## Operation execution model
 
 Every platform-managed operation follows one shared lifecycle: request validation, precondition checks, per-application lock acquisition, operation record creation, execution with structured progress/logging, postcondition verification, terminal outcome persistence, and lock release.
 
 - Operation records have stable identifiers, application/operation identity, timestamps, terminal state, and redacted error details.
-- Duplicate/conflicting operations must be rejected or serialized through application-scoped locks.
+- Duplicate/conflicting operations must be rejected or serialized through application-scoped locks.\n- Linux lock files live under `/run/lock/sunshinecloud/<application-id>.lock`. Debian postinst and systemd-tmpfiles provision a root:micromamba directory with sticky+setgid mode `3770`; lock files are group-shared mode `0660`. A re-entrant in-process guard composes with cross-process `flock`. Lock lifetime is independent from application user-data directories, including explicit data purge.
 - P1 implements the common execution contract and reliable records. Automatic crash recovery, resumable checkpoints, and generalized rollback orchestration are deferred to a later stage.
 - An interrupted operation must remain distinguishable from a successful operation; recovery must never be inferred from a log transcript alone.
 
