@@ -305,6 +305,8 @@ def _read_owned_metadata(
         raise SunshineCloudError(f"managed runtime metadata is invalid: {metadata_path}") from exc
     if (
         not isinstance(metadata, dict)
+        or not isinstance(metadata.get("schema_version"), int)
+        or isinstance(metadata.get("schema_version"), bool)
         or metadata.get("schema_version") != 1
         or metadata.get("application_id") != application_id
         or metadata.get("environment_manager") != "micromamba"
@@ -319,6 +321,8 @@ def _read_owned_metadata(
     ):
         raise SunshineCloudError(f"managed runtime metadata does not match environment: {metadata_path}")
     recorded_path = Path(metadata["environment_path"])
+    if recorded_path != Path(os.path.normpath(str(recorded_path))):
+        raise SunshineCloudError("runtime metadata contains a non-normalized environment path")
     if path != recorded_path:
         staging_prefix = f".{recorded_path.name}.staging-"
         is_expected_staging = (
