@@ -436,14 +436,17 @@ def create_environment(
         )
         yield transaction
     except BaseException:
-        if created:
+        # A failed create/update can leave a partially populated named prefix
+        # even when the command exits non-zero. The previous environment, if
+        # any, has already been moved out of envs/, so this path is ours to clean.
+        if environment.exists():
             try:
                 run([MICROMAMBA, "env", "remove", "--name", name, "--yes"], check=False)
             except Exception:
-                shutil.rmtree(environment, ignore_errors=True)
-        if backup is not None and backup.exists():
+                pass
             if environment.exists():
                 shutil.rmtree(environment, ignore_errors=True)
+        if backup is not None and backup.exists():
             os.replace(backup, environment)
         raise
     else:
