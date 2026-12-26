@@ -20,6 +20,7 @@ from .runtime import (
     create_environment as create_managed_environment,
     ensure_core_tools,
     run,
+    _install_uv_specs,
 )
 
 
@@ -143,7 +144,7 @@ def validate_python_environment(
     packages = tuple(line.strip() for line in freeze.stdout.splitlines() if line.strip())
     if tuple(metadata["packages"]) != packages:
         raise SunshineCloudError("runtime metadata uv package inventory does not match the environment")
-    conda_result = run([MICROMAMBA, "list", "--json", "-p", str(path)])
+    conda_result = run([MICROMAMBA, "list", "--json", "--name", path.name])
     try:
         inventory = json.loads(conda_result.stdout)
     except json.JSONDecodeError as exc:
@@ -183,11 +184,9 @@ def install_requirements(
     timeout: float | None = None,
     dependency_input: str | None = None,
 ) -> None:
-    """Install packages with uv into an explicitly owned Micromamba prefix."""
+    """Install requirements through Micromamba's native uv-backed pip section."""
     path = Path(environment).absolute()
-    metadata = _read_owned_metadata(
-        path, application_id, allow_staging=True, require_staging=True
-    )
+    metadata = _read_owned_metadata(path, application_id)
     _ensure_uv()
     python = path / "bin" / "python"
     if not python.is_file():
@@ -195,19 +194,20 @@ def install_requirements(
     interpreter = inspect_python(python)
     if interpreter.version != metadata["python_version"]:
         raise SunshineCloudError(
-            f"staged Python {interpreter.version} does not match runtime metadata {metadata['python_version']}"
+            f"managed Python {interpreter.version} does not match runtime metadata {metadata['python_version']}"
         )
-    requirement_file = Path(requirements)
+    requirement_file = Path(requirements).absolute()
     if not requirement_file.is_file():
         raise SunshineCloudError(f"requirements file does not exist: {requirement_file}")
-    command = [UV, "pip", "install", "--python", str(python)]
+    specs: list[str] = []
     if constraints is not None:
-        constraint_file = Path(constraints)
+        constraint_file = Path(constraints).absolute()
         if not constraint_file.is_file():
             raise SunshineCloudError(f"constraints file does not exist: {constraint_file}")
-        command.extend(["--constraint", str(constraint_file)])
-    command.extend(["--requirements", str(requirement_file)])
-    run(command, cwd=Path(cwd) if cwd is not None else requirement_file.parent, timeout=timeout)
+        specs.extend(["--constraint", str(constraint_file)])
+    specs.extend(["-r", str(requirement_file)])
+    working_directory = Path(cwd).absolute() if cwd is not None else requirement_file.parent
+    _install_uv_specs(path, specs, cwd=working_directory, timeout=timeout)
     packages = tuple(
         line.strip()
         for line in run([UV, "pip", "freeze", "--python", str(python)]).stdout.splitlines()
@@ -232,7 +232,7 @@ def create_python_environment(
     validate: Callable[[Path], None] | None = None,
     dependency_input: str | None = None,
 ) -> Iterator[PythonEnvironmentTransaction]:
-    """Create a Micromamba-owned prefix and use uv only inside that prefix.
+    """Create a named Micromamba environment and use its native uv pip integration.
 
     python_version is a manifest-level version (for example 3.10).
     Micromamba creates and owns the prefix; this helper never invokes uv venv.
