@@ -365,7 +365,12 @@ class ComfyUIAdapter(ApplicationAdapter):
             previous_state_bytes = (
                 self._state_path().read_bytes() if self._state_path().is_file() else None
             )
-            was_running = report["state"] == "running"
+            was_running = False
+            if previous_record is not None:
+                prior_status = supervisor.control(
+                    self.manifest.supervisor_program, "status", self.manifest.id
+                )
+                was_running = "RUNNING" in prior_status
             config_snapshot = supervisor.config_snapshot(self.manifest)
             if was_running:
                 supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
@@ -492,7 +497,7 @@ class ComfyUIAdapter(ApplicationAdapter):
 
     def start(self) -> None:
         report = self._installation_report()
-        if report["state"] not in ("installed", "stopped", "running"):
+        if report["state"] not in ("installed", "stopped", "running", "unhealthy"):
             raise NotInstalledError(
                 f"ComfyUI is not ready to start: {report['state']}: "
                 + "; ".join(report["issues"])
@@ -510,7 +515,7 @@ class ComfyUIAdapter(ApplicationAdapter):
 
     def stop(self) -> None:
         report = self._installation_report()
-        if report["state"] not in ("installed", "stopped", "running"):
+        if report["state"] not in ("installed", "stopped", "running", "unhealthy"):
             raise NotInstalledError(f"ComfyUI is not installed: {report['state']}")
         current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
         if "RUNNING" in current:
@@ -519,7 +524,7 @@ class ComfyUIAdapter(ApplicationAdapter):
 
     def restart(self) -> None:
         report = self._installation_report()
-        if report["state"] not in ("installed", "stopped", "running"):
+        if report["state"] not in ("installed", "stopped", "running", "unhealthy"):
             raise NotInstalledError(f"ComfyUI is not installed: {report['state']}")
         current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
         action = "restart" if "RUNNING" in current else "start"
@@ -600,7 +605,10 @@ class ComfyUIAdapter(ApplicationAdapter):
                 environment_user=self.manifest.user,
                 environment_group=self.manifest.user,
             )
-            was_running = report["state"] == "running"
+            current = supervisor.control(
+                self.manifest.supervisor_program, "status", self.manifest.id
+            )
+            was_running = "RUNNING" in current
             supervisor.generate_config(self.manifest, allow_inactive=True)
             if was_running:
                 supervisor.control(self.manifest.supervisor_program, "restart", self.manifest.id)
@@ -626,9 +634,11 @@ class ComfyUIAdapter(ApplicationAdapter):
                 assert_no_symlink_components(path)
                 if path.is_symlink():
                     raise SunshineCloudError(f"refusing to uninstall a symlink path: {path}")
-            current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
-            if "RUNNING" in current:
-                supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
+            config_path = supervisor.CONFIG_DIR / f"{self.manifest.supervisor_program}.conf"
+            if config_path.is_file() and not config_path.is_symlink():
+                current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
+                if "RUNNING" in current:
+                    supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
             supervisor.remove_config(self.manifest)
             for path in (Path(self.manifest.application_path), Path(self.manifest.environment_path)):
                 if path.exists():
