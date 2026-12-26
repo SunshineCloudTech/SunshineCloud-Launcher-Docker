@@ -113,11 +113,11 @@ def _version_matches(actual: str, expected: str | None) -> bool:
 def validate_python_environment(
     environment: str | Path,
     expected_version: str | None = None,
+    *,
+    application_id: str,
 ) -> PythonEnvironment:
     path = Path(environment).absolute()
-    assert_no_symlink_components(path)
-    if path.is_symlink() or not path.is_dir():
-        raise SunshineCloudError(f"Python environment is missing or unsafe: {path}")
+    metadata = _read_owned_metadata(path, application_id)
     python = path / "bin" / "python"
     if not python.is_file():
         raise SunshineCloudError(f"Python interpreter missing from environment: {python}")
@@ -126,46 +126,35 @@ def validate_python_environment(
         raise SunshineCloudError(
             f"Python {interpreter.version} does not match required version {expected_version}"
         )
+    if metadata["python_version"] != interpreter.version:
+        raise SunshineCloudError(
+            f"runtime metadata Python version {metadata['python_version']} does not match {interpreter.version}"
+        )
     freeze = run([UV, "pip", "freeze", "--python", str(python)])
     packages = tuple(line.strip() for line in freeze.stdout.splitlines() if line.strip())
-    dependency_input = None
-    metadata_path = path / _METADATA
-    if metadata_path.exists() or metadata_path.is_symlink():
-        if metadata_path.is_symlink() or not metadata_path.is_file():
-            raise SunshineCloudError(f"Python runtime metadata is not a regular file: {metadata_path}")
-        try:
-            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            raise SunshineCloudError(f"Python runtime metadata is invalid: {metadata_path}") from exc
-        if (
-            not isinstance(metadata, dict)
-            or metadata.get("schema_version") != 1
-            or metadata.get("python_version") != interpreter.version
-            or not isinstance(metadata.get("packages"), list)
-            or any(not isinstance(item, str) for item in metadata.get("packages", []))
-        ):
-            raise SunshineCloudError(f"Python runtime metadata does not match environment: {metadata_path}")
-        dependency_input = metadata.get("dependency_input")
-        if dependency_input is not None and not isinstance(dependency_input, str):
-            raise SunshineCloudError(f"Python runtime dependency input is invalid: {metadata_path}")
-    return PythonEnvironment(path, python, interpreter.version, packages, dependency_input)
+    if tuple(metadata["packages"]) != packages:
+        raise SunshineCloudError("runtime metadata package inventory does not match the environment")
+    return PythonEnvironment(
+        path, python, interpreter.version, packages, metadata.get("dependency_input")
+    )
 
 
 def install_requirements(
     environment: str | Path,
     requirements: str | Path,
     *,
+    application_id: str,
     constraints: str | Path | None = None,
     cwd: str | Path | None = None,
     timeout: float | None = None,
     dependency_input: str | None = None,
 ) -> None:
-    """Install requirements using uv explicitly bound to this environment."""
+    """Install packages with uv into an explicitly owned Micromamba prefix."""
     path = Path(environment).absolute()
-    assert_no_symlink_components(path)
+    metadata = _read_owned_metadata(path, application_id, allow_staging=True)
     python = path / "bin" / "python"
-    if path.is_symlink() or not python.is_file():
-        raise SunshineCloudError(f"Python environment is missing or unsafe: {path}")
+    if not python.is_file():
+        raise SunshineCloudError(f"Python interpreter missing from environment: {python}")
     requirement_file = Path(requirements)
     if not requirement_file.is_file():
         raise SunshineCloudError(f"requirements file does not exist: {requirement_file}")
@@ -182,27 +171,12 @@ def install_requirements(
         for line in run([UV, "pip", "freeze", "--python", str(python)]).stdout.splitlines()
         if line.strip()
     )
-    metadata_path = path / _METADATA
-    previous: dict = {}
-    if metadata_path.exists():
-        try:
-            previous = json.loads(metadata_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            raise SunshineCloudError(f"Python runtime metadata is invalid: {metadata_path}") from exc
-        if not isinstance(previous, dict):
-            raise SunshineCloudError(f"Python runtime metadata must be an object: {metadata_path}")
-    metadata = {
-        "schema_version": 1,
-        "python_version": inspect_python(python).version,
-        "dependency_input": dependency_input if dependency_input is not None else previous.get("dependency_input"),
-        "packages": list(packages),
-    }
-    temporary = path / f".{_METADATA}.{uuid.uuid4().hex}.tmp"
-    try:
-        temporary.write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        os.replace(temporary, metadata_path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    metadata["python_version"] = inspect_python(python).version
+    metadata["dependency_input"] = (
+        dependency_input if dependency_input is not None else metadata.get("dependency_input")
+    )
+    metadata["packages"] = list(packages)
+    _write_metadata(path, metadata)
 
 
 @contextmanager
