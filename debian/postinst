@@ -7,6 +7,7 @@ case "$1" in
     getent group micromamba-admin >/dev/null || addgroup --system micromamba-admin
     getent passwd sdwebui >/dev/null || adduser --system --group --home /var/lib/sunshinecloud/automatic1111 --shell /usr/sbin/nologin sdwebui
     usermod -a -G micromamba sdwebui
+    install -d -m 3770 -o root -g micromamba /run/lock/sunshinecloud
     install -d -m 0755 /opt/sunshinecloud/bin
     install -d -m 0755 /opt/sunshinecloud/runtimes/base
     install -d -m 0755 /opt/sunshinecloud/runtimes/python
