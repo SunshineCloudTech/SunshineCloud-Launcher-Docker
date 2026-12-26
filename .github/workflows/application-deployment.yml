@@ -463,7 +463,18 @@ jobs:
           grep -Eq '^sunshinecloud-comfyui[[:space:]]+STOPPED([[:space:]]|$)' <<<"$status"
           [[ "$status_rc" -eq 0 || "$status_rc" -eq 3 ]]
           sudo sunshinecloud-doctor
-          echo "ComfyUI source, Micromamba environment, root-owned metadata, user data and STOPPED service state were preserved."
+
+          # Default uninstall removes only trusted platform-owned source/runtime
+          # paths and must preserve ComfyUI's persistent user data.
+          marker="$data/user/p2.4-uninstall-preserves-user-data"
+          sudo -u comfyui touch "$marker"
+          sudo sunshinecloud-admin uninstall comfyui
+          test ! -e "$application"
+          test ! -e "$environment"
+          test ! -e /var/lib/sunshinecloud/apps/comfyui.json
+          test -d "$data"
+          test -f "$marker"
+          echo "ComfyUI uninstall removed managed source/runtime while preserving persistent user data."
 
       - name: Collect ComfyUI deployment diagnostics on failure
         if: failure()
