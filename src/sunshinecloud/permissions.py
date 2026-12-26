@@ -7,7 +7,7 @@ import shutil
 import stat
 from pathlib import Path
 
-from .errors import SunshineCloudError
+from .errors import PermissionDeniedError, SunshineCloudError
 
 
 USE_GROUPS = ("micromamba", "micromamba-admin")
@@ -36,7 +36,7 @@ def _in_group(name: str) -> bool:
 def require_application_access() -> None:
     if os.geteuid() == 0 or any(_in_group(group) for group in USE_GROUPS):
         return
-    raise SunshineCloudError(
+    raise PermissionDeniedError(
         "application access requires membership in the micromamba or micromamba-admin group"
     )
 
@@ -44,7 +44,7 @@ def require_application_access() -> None:
 def require_administrator() -> None:
     if os.geteuid() == 0:
         return
-    raise SunshineCloudError(
+    raise PermissionDeniedError(
         "this operation requires root; micromamba-admin members may use "
         "sudo sunshinecloud-admin <operation>"
     )
@@ -442,3 +442,34 @@ def verify_application_permissions(
                     raise SunshineCloudError(f"production file is group/world writable: {entry}")
     if not Path(data).is_dir():
         raise SunshineCloudError(f"persistent data directory is missing: {data}")
+
+
+
+_ADMIN_COMMANDS = frozenset({
+    "download-model", "init-runtime", "install", "upgrade", "reconfigure", "uninstall",
+})
+_APPLICATION_COMMANDS = frozenset({
+    "start", "stop", "restart", "status", "logs", "health",
+})
+_READ_ONLY_COMMANDS = frozenset({"list", "version", "doctor"})
+
+
+def authorize_command(command: str, *, application_installed: bool | None = None) -> None:
+    """Enforce the V1 CLI permission matrix at one shared policy boundary."""
+    if command in _ADMIN_COMMANDS:
+        require_administrator()
+        return
+    if command == "launch":
+        if application_installed is None:
+            raise SunshineCloudError("launch authorization requires installation state")
+        if application_installed:
+            require_application_access()
+        else:
+            require_administrator()
+        return
+    if command in _APPLICATION_COMMANDS:
+        require_application_access()
+        return
+    if command in _READ_ONLY_COMMANDS:
+        return
+    raise SunshineCloudError(f"no permission policy is defined for command: {command}")
