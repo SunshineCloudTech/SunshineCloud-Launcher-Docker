@@ -12,6 +12,7 @@ from typing import Iterator
 
 
 LOCK_DIR = Path("/run/lock")
+APPLICATION_DATA_ROOT = Path("/var/lib/sunshinecloud")
 _APPLICATION_ID = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
 _registry_guard = threading.Lock()
 _locks: dict[str, threading.RLock] = {}
@@ -48,10 +49,16 @@ def application_lock(application_id: str) -> Iterator[None]:
                 depths[application_id] -= 1
             return
 
-        LOCK_DIR.mkdir(parents=True, exist_ok=True)
-        if LOCK_DIR.is_symlink() or not LOCK_DIR.is_dir():
-            raise RuntimeError(f"unsafe application lock directory: {LOCK_DIR}")
-        lock_path = LOCK_DIR / f"sunshinecloud-{application_id}.lock"
+        if application_id == "core":
+            lock_directory = LOCK_DIR
+            lock_directory.mkdir(parents=True, exist_ok=True)
+        else:
+            # Application commands run as their service user, not root. Keep
+            # their lock inside the already provisioned, app-owned data root.
+            lock_directory = APPLICATION_DATA_ROOT / application_id
+        if lock_directory.is_symlink() or not lock_directory.is_dir():
+            raise RuntimeError(f"unsafe or missing application lock directory: {lock_directory}")
+        lock_path = lock_directory / ".sunshinecloud-operation.lock"
         flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
         descriptor = os.open(lock_path, flags, 0o600)
         try:
