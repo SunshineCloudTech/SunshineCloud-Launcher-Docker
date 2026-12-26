@@ -549,7 +549,7 @@ jobs:
           echo "Final prefix immediately after micromamba inventory query:"
           sudo ls -ld "$environment/conda-meta" || true
           sudo cat /tmp/forge-final-prefix-packages.json | head -c 1000 || true
-          test -d "$environment/conda-meta"
+          sudo test -d "$environment/conda-meta"
           sudo test -f "$environment/sunshinecloud-runtime.json"
           test "$(sudo stat -c '%U:%G:%a' "$environment/sunshinecloud-runtime.json")" = "root:root:640"
           sudo -u forge test -x "$python"
