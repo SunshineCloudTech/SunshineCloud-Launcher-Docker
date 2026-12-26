@@ -524,6 +524,36 @@ class RuntimeTest(unittest.TestCase):
 
 
 
+    def test_root_prefix_config_enables_native_uv_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / ".condarc"
+            config.write_text("channels:\n  - conda-forge\nuse_uv: false\n", encoding="utf-8")
+            runtime._configure_micromamba_root(root)
+            first = config.read_text(encoding="utf-8")
+            self.assertIn("channels:\n  - conda-forge", first)
+            self.assertIn("use_uv: true", first)
+            self.assertNotIn("use_uv: false", first)
+            runtime._configure_micromamba_root(root)
+            second = config.read_text(encoding="utf-8")
+            self.assertEqual(second.count("use_uv:"), 1)
+            self.assertEqual(first, second)
+
+    @patch("sunshinecloud.runtime.subprocess.run")
+    def test_micromamba_commands_always_receive_explicit_root_prefix(self, subprocess_mock):
+        subprocess_mock.return_value = subprocess.CompletedProcess(
+            [runtime.MICROMAMBA, "info"], 0, "micromamba info"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch("sunshinecloud.runtime.ROOT_PREFIX", root):
+                runtime.run([runtime.MICROMAMBA, "info"], env={"CUSTOM_FLAG": "preserved"})
+        child_env = subprocess_mock.call_args.kwargs["env"]
+        self.assertEqual(child_env["MAMBA_ROOT_PREFIX"], str(root))
+        self.assertTrue(child_env["PATH"].startswith(str(root / "bin") + ":"))
+        self.assertEqual(child_env["CUSTOM_FLAG"], "preserved")
+
+
 class NativeSystemPackageInstallTest(unittest.TestCase):
     @patch("sunshinecloud.runtime.run")
     def test_native_package_alternatives_are_resolved_without_network_or_gpu(self, run_mock):
