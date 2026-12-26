@@ -20,6 +20,8 @@ from .logging import redact_command, redact_text
 
 MICROMAMBA = "/opt/sunshinecloud/bin/micromamba"
 UV = "/opt/sunshinecloud/bin/uv"
+ROOT_PREFIX = Path("/opt/sunshinecloud")
+BASE_PYTHON_VERSION = "3.13"
 BUNDLED_TOOLS_DIR = Path("/usr/lib/sunshinecloud/runtime-tools")
 _TORCH_REQUIREMENT = re.compile(r"^\s*(?:-e\s+)?([A-Za-z0-9_.-]+)(?:\[.*?\])?(?:\s|[<=>!~;@]|$)")
 
@@ -82,9 +84,9 @@ def initialize_core_tools(base: Path = Path("/opt/sunshinecloud")) -> dict:
     base.mkdir(parents=True, exist_ok=True)
     bin_dir = base / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
-    (base / "runtimes" / "base").mkdir(parents=True, exist_ok=True)
-    (base / "runtimes" / "python").mkdir(parents=True, exist_ok=True)
-    (base / "runtimes" / "environments").mkdir(parents=True, exist_ok=True)
+    # Standard Micromamba root-prefix layout: Base, shared package cache, named envs.
+    (base / "envs").mkdir(parents=True, exist_ok=True)
+    (base / "pkgs").mkdir(parents=True, exist_ok=True)
 
     package_tools: dict[str, dict] = {}
     sources: dict[str, Path] = {}
@@ -215,7 +217,33 @@ def initialize_core_tools(base: Path = Path("/opt/sunshinecloud")) -> dict:
             for backup in backups.values():
                 backup.unlink(missing_ok=True)
 
+    _configure_micromamba_root(base)
+    run([
+        MICROMAMBA, "install", "--name", "base", "--yes",
+        "--channel", "conda-forge", "--strict-channel-priority",
+        f"python={BASE_PYTHON_VERSION}", "pip",
+    ])
     return package_tools
+
+
+def _configure_micromamba_root(base: Path) -> None:
+    """Persist the native Micromamba uv policy at root-prefix scope."""
+    config = Path(base) / ".condarc"
+    if config.is_symlink():
+        raise SunshineCloudError(f"refusing to follow Micromamba config symlink: {config}")
+    existing = config.read_text(encoding="utf-8") if config.exists() else ""
+    matches = list(re.finditer(r"(?m)^\s*use_uv\s*:\s*(?:true|false)\s*$", existing))
+    if len(matches) > 1:
+        raise SunshineCloudError(f"Micromamba config contains duplicate use_uv settings: {config}")
+    if matches:
+        match = matches[0]
+        existing = existing[:match.start()] + "use_uv: true" + existing[match.end():]
+    else:
+        existing = existing.rstrip() + ("\n" if existing.strip() else "") + "use_uv: true\n"
+    temporary = config.with_name(f".{config.name}.tmp-{uuid.uuid4().hex}")
+    temporary.write_text(existing, encoding="utf-8")
+    os.chmod(temporary, 0o644)
+    os.replace(temporary, config)
 
 
 def sha256(path: Path) -> str:
@@ -253,8 +281,12 @@ def run(
     else:
         logger.info("environment variable names: %s", ", ".join(sorted(env)) or "(empty); values redacted")
     try:
+        child_env = dict(os.environ) if env is None else {**os.environ, **env}
+        if command[0] == MICROMAMBA:
+            child_env["MAMBA_ROOT_PREFIX"] = str(ROOT_PREFIX)
+            child_env["PATH"] = f"{ROOT_PREFIX / 'bin'}:{child_env.get('PATH', '')}"
         result = subprocess.run(
-            command, cwd=str(cwd) if cwd else None, env=env, text=True,
+            command, cwd=str(cwd) if cwd else None, env=child_env, text=True,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
             timeout=timeout,
         )
