@@ -156,7 +156,8 @@ def application_lifecycle(argv: list[str]) -> int:
                         print(f"{args.application}: {adapter.status()}")
             else:
                 require_application_access()
-                adapter.start()
+                with _operation_manager().run(args.application, "start", None, ["start", args.application], postcondition=lambda: _verify_operation(adapter, "start")):
+                    adapter.start()
                 print(f"{args.application}: {adapter.status()}")
             return 0
         if args.command == "install":
