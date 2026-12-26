@@ -71,3 +71,35 @@ class ApplicationAdapter(ABC):
 
     @abstractmethod
     def uninstall(self, purge_data: bool = False) -> None: ...
+
+    def verify_operation(self, operation: str) -> None:
+        """Verify the observable postcondition of a completed lifecycle operation."""
+        report_capable = self.capabilities.installation_report
+        if report_capable:
+            report = self.installation_report()
+            state = report.get("state")
+            expected = {
+                "install": {"installed", "stopped", "running"},
+                "upgrade": {"installed", "stopped", "running"},
+                "launch": {"installed", "stopped", "running"},
+                "start": {"running"},
+                "restart": {"running"},
+                "stop": {"installed", "stopped"},
+                "uninstall": {"not-installed"},
+                "reconfigure": {"not-installed", "installed", "stopped", "running"},
+            }.get(operation)
+            if expected is not None and state not in expected:
+                raise RuntimeError(
+                    f"{self.manifest.id} {operation} postcondition failed: "
+                    f"expected {sorted(expected)}, got {state!r}"
+                )
+            return
+
+        if operation in ("start", "restart") and not self.healthcheck():
+            raise RuntimeError(
+                f"{self.manifest.id} {operation} postcondition failed: health check is not ready"
+            )
+        if operation == "stop" and "stop" not in self.status().lower():
+            raise RuntimeError(
+                f"{self.manifest.id} stop postcondition failed: service is not stopped"
+            )
