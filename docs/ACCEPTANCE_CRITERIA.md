@@ -1,92 +1,150 @@
 # SunshineCloud AI Platform — Acceptance Criteria V1.0
 
-**Status:** Required evidence and release gates
+**Status:** Required pass/fail evidence and release gates.  
+**Authority:** This document defines acceptance evidence; stage order is in [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md).
 
-## Global PR gate
+## 1. Global PR gate
 
-- Scope and non-goals are explicit.
-- Code and docs agree; no stale product claims.
+- Goal, scope, non-goals, design, risks, rollback, and acceptance are explicit.
+- Code and documentation agree; no stale product claims.
 - Unit/contract tests cover new logic and failure paths.
 - Integration tests exercise real OS/process/filesystem/runtime behavior where applicable.
-- Latest PR head SHA has fresh required CI results; stale results are insufficient.
+- Required CI results belong to the exact latest PR head SHA. A new commit invalidates earlier results as final-head evidence.
+- Workflow jobs must actually execute. A workflow run with zero jobs, skipped required jobs, or cancelled jobs is not a pass.
 - Debian package build/install and Ubuntu deployment paths pass when packaging/runtime surfaces change.
 - Rollback, data preservation, permissions, and credential redaction are tested.
 - Unavailable physical hardware is reported as unverified, not passed.
+- CI success proves only the checks that ran; it does not independently complete an Issue, stage, or product module.
 
-## Directory and compatibility
+## 2. Product, architecture, and data invariants
 
-- A1111 source, environment, and data paths remain unchanged and usable.
-- New application source roots are exactly `/app/stable-diffusion-webui/` for AUTOMATIC1111, `/app/stable-diffusion-webui-forge/` for Forge, and `/app/stable-diffusion-comfyui/` for ComfyUI. The existing `/apps/automatic1111` installation remains supported at its current path; introducing the new A1111 target must not silently move or remove the existing installation.
-- New app environments reside under `/opt/sunshinecloud/environments/<app>/`.
-- New app data is isolated under `/var/lib/sunshinecloud/<app>/`.
-- Config remains under `/etc/sunshinecloud/`; Supervisor remains backend config under `/etc/supervisor/conf.d/`.
-- Install/upgrade/uninstall never silently relocates or removes existing A1111 data.
+- Product name and V1.0 scope match [PRODUCT_VISION.md](PRODUCT_VISION.md).
+- Each supported application resolves to exactly one validated manifest and independent adapter.
+- Core remains application-agnostic; application-specific behavior remains in its adapter.
+- Micromamba owns platform-managed Python environment prefixes; uv installs packages only inside the managed environment.
+- Supervisor is accessed through the platform service interface, not directly from Core application logic.
+- Existing A1111 source `/apps/automatic1111` and environment `/opt/sunshinecloud/runtimes/environments/automatic1111` remain supported and are never silently moved or removed.
+- New source roots: `/app/stable-diffusion-webui/`, `/app/stable-diffusion-webui-forge/`, `/app/stable-diffusion-comfyui/`.
+- New environments: `/opt/sunshinecloud/environments/<app>/`; user data: `/var/lib/sunshinecloud/<app>/`; config: `/etc/sunshinecloud/`; Supervisor config: `/etc/supervisor/conf.d/`.
+- Ordinary upgrade/uninstall preserves user data. Purge is explicit, scoped, and confirmed.
+- Any migration includes preflight, backup, verification, rollback, and compatibility tests.
 
-## F01/F02
+## 3. Functional module acceptance
 
-- Each supported app resolves to exactly one adapter and validated manifest.
-- Shared lifecycle commands dispatch through the adapter interface.
-- Adapter contract tests include unsupported optional capability behavior.
-- A1111 CLI and lifecycle regression tests pass.
+### F01 — Platform Core
+- Versioned manifests/configuration reject missing or unsupported schema versions.
+- Registry resolves explicitly registered adapters and validates capability declarations.
+- Mutating operations use shared preconditions, per-application locks, durable operation records, postcondition checks, and typed errors.
+- Authorization fails closed; command execution avoids unsafe shell interpolation.
 
-## F03
+### F02 — AI Application Management
+- A1111, Forge, and ComfyUI independently implement the supported adapter contract.
+- Install/configure/start/stop/restart/status/logs/readiness/upgrade/uninstall are tested where declared supported.
+- Unsupported optional capabilities fail clearly, not as fake success/no-op.
+- Each app's upstream source and required auxiliary inputs are pinned and verified.
 
+### F03 — Python and Runtime Management
 - Runtime owner/backend/version/path are explicit and validated.
 - Existing unmanaged environments are not overwritten.
-- Real environment create, interpreter check, dependency install/import, isolation, metadata refresh, and rollback pass.
+- Real Micromamba environment creation, interpreter checks, dependency install/import, isolation, metadata, replacement, and rollback pass.
+- uv operates inside the Micromamba-managed environment only.
 - PyTorch/CUDA package compatibility is validated independently from physical GPU access.
 
-## F04
-
-- Model metadata and paths are validated and contained.
+### F04 — Model Management
+- Provider scope, authentication, supported formats/types, license/terms and trust boundaries are documented.
+- Metadata and paths are validated and contained.
 - Downloads stage before activation and verify integrity where expected.
 - Failure/interruption cannot register partial data as usable.
-- References prevent unsafe deletion; runtime path mappings resolve correctly.
+- References prevent unsafe deletion; adapter path mappings resolve correctly.
 - No downloaded model content is executed.
 
-## F05
+### F05 — Hardware Management
+- Hardware facts and confidence/evidence levels are explicit.
+- Driver/CUDA stack identification is distinguished from physical GPU access.
+- CUDA tensor checks run in the target application environment on a physical GPU.
+- Real inference is reported only after a real model inference has run on suitable hardware.
 
-- Hardware facts and confidence levels are explicit.
-- CUDA tensor checks are run in the target application environment.
-- Real inference is reported only when an actual model inference has run on suitable hardware.
-
-## F06
-
+### F06 — Service Management
 - Application services use the platform interface and Supervisor backend.
 - Start/stop/restart/status/logs/readiness are verified.
 - Invalid config is rejected without losing the previous working config.
+- Service-user identity, permissions, and process ownership are checked.
 
-## F07
-
+### F07 — User Data Management
 - Backup/restore is tested with representative application data.
 - Normal uninstall preserves data; explicit purge is scoped and confirmed.
 - Migration tests include rollback and interruption.
+- Application-owned paths, symlinks, and shared directories are protected.
 
-## F08
-
+### F08 — Logs and Diagnostics
 - Diagnostics identify app/runtime/service versions and failure state.
 - Secrets/tokens are redacted in logs and reports.
 - Failure diagnostics are useful and do not mask original exit status.
+- Operation records distinguish running, succeeded, failed, and interrupted states.
 
-## F09
-
+### F09 — Software Delivery and Updates
 - Debian 12/13 package build and installation pass.
 - Supported Ubuntu install/deployment checks pass.
 - Release assets include package, installer artifacts, source archive, and checksums.
-- Repeated tag/release and stale-main scenarios do not fail or publish incorrect assets.
+- Repeated tag/release and stale-run scenarios do not publish incorrect assets.
 - Upgrade preserves app source, runtime, state, and user data unless the release explicitly migrates them.
 
-## P1 Platform Core exit criteria
+## 4. Stage exit gates
 
+### P0 — Product and architecture baseline
+All authoritative product, feature, architecture, roadmap, acceptance, status, and README references exist and agree. Historical documents are marked superseded where needed.
+
+### P1 — Platform Core
 - Manifest schema version is required and unsupported/missing versions fail closed (PR #19).
-- Registry resolves explicitly registered adapters; capability declarations are validated and app-specific behavior remains adapter-owned (PR #20).
-- Mutating lifecycle operations use shared preconditions, per-application cross-process locks, durable operation records, and postcondition checks (PR #21).
-- Platform configuration requires schema version 1, rejects unknown fields/versions and symlinked paths, writes atomically, and exposes typed error codes (PR #22).
-- CLI authorization matrix is centralized and fail-closed; V1.0 commands, arguments, authorization and error codes are documented (PR #25).
-- AUTOMATIC1111 passes the common adapter method/capability/precondition/postcondition regression contract (PR #26).
-- Debian 12/13 package/unit tests pass; installer validation passes on Debian 12/13 and Ubuntu 24.04/26.04; A1111 software deployment integration passes on Ubuntu 24.04 CPU, CUDA 12.6 and CUDA 12.8 configurations.
-- Physical GPU inference remains a separate acceptance item and is not claimed without an eligible GPU runner.
+- Registry resolves explicitly registered adapters; capability declarations are validated (PR #20).
+- Mutating lifecycle operations use shared preconditions, per-application locks, durable operation records, and postcondition checks (PR #21).
+- Versioned configuration, typed errors, permission policy, CLI contract, and A1111 adapter regression are accepted (PRs #22, #25, #26).
+- Debian 12/13 package tests and relevant Ubuntu installer/deployment matrix passed on the exact final heads.
+- Physical GPU inference remains a separate item and is not claimed without suitable hardware.
 
-## P0.8 exit criteria
+### P2.1 — Architecture and delivery plan
+Approved architecture, explicit dependencies, detailed P2.2–P2.7 plan, and atomic Issue/acceptance map exist.
 
-All seven authoritative documents exist, use consistent names/paths/scope, and are linked from README. Obsolete documents are explicitly superseded. Implementation status is evidence-based. Release workflow duplicate-tag bug has regression coverage and fresh CI. PR review findings are resolved or documented; merge occurs only after required checks pass.
+### P2.2 — Shared lifecycle foundation
+Shared adapter/operation/command/permission/logging contracts and failure-path tests pass; real package/deployment checks pass for changed surfaces.
+
+### P2.3 — Python runtime/dependency primitives
+Real Micromamba + uv installation, ownership metadata, isolation, dependency/import, rollback and supported OS checks pass. CUDA software setup is not GPU inference.
+
+### P2.4 — ComfyUI adapter
+Independent adapter/manifest, pinned inputs, CPU and supported CUDA software setup, service readiness/lifecycle, data safety, package and installer matrix pass on the exact final PR head and merge follow-up.
+
+### P2.5 — Forge adapter
+- Forge is independent of A1111/ComfyUI adapter internals.
+- Micromamba/uv ownership, pinned source/auxiliary repositories, CLIP and dependency inventory are verified.
+- Forge CPU deployment reaches HTTP readiness; service runs as forge; public lifecycle commands and install-record state are checked.
+- Data ownership, source-local config_states, rollback, reconfigure, and default-uninstall retention are verified.
+- CUDA 12.1 software installation/import and no-GPU deferred-start are verified; no physical GPU inference claim.
+- The exact final PR head's deployment workflow creates all expected A1111, ComfyUI, Forge CPU and Forge CUDA jobs and all required jobs pass. Package and installer workflows also pass.
+- All required child Issues and final gate have evidence-backed closure. Zero-job deployment workflows are blockers, not passes.
+
+### P2.6 — Cross-application integration
+Three applications can operate concurrently with independent environments/accounts/ports/data. Locking, operations, upgrades, reconfigure, rollback, uninstall, package and installer lifecycle pass the full matrix. Issues #47–#51 are closed with evidence.
+
+### P2.7 — V1.0 release gate
+All mandatory F01–F09 requirements, including F04 model management and generic F07 backup/restore/data lifecycle, pass. Clean install/upgrade/recovery/uninstall, support matrix, security/data review, docs, versioned artifacts/checksums and release sign-off are complete. Issues #52–#55 and all blockers are closed with evidence.
+
+## 5. Hardware evidence taxonomy
+
+| Level | Evidence | What it does not prove |
+|---|---|---|
+| H1 | CPU/RAM/disk/GPU hardware discovery | Driver usability or application runtime |
+| H2 | NVIDIA driver and CUDA software stack identified; correct wheels installed/imported | Physical CUDA tensor execution |
+| H3 | PyTorch CUDA tensor operation on a physical GPU succeeds | Application/model inference |
+| H4 | Real supported application performs model inference on suitable hardware | General compatibility with every model/GPU |
+
+A CPU-only hosted runner may establish H2 software installation/import evidence. It cannot establish H3 or H4.
+
+## 6. Issue, PR, and CI evidence rules
+
+- Every independently verifiable task has an Issue with goal, scope, non-goals, tests, risks, rollback, and acceptance.
+- Close an Issue only when all its acceptance criteria are met and the final evidence is recorded in the Issue.
+- Parent Issues summarize child work and blockers; they do not substitute for child acceptance.
+- PRs reference the Issues they implement. Required CI must run on the exact final PR head.
+- A workflow run with zero jobs, or with required jobs skipped, does not satisfy deployment acceptance.
+- Implementation status records merged code separately from open PR work and separately from physical-hardware evidence.
