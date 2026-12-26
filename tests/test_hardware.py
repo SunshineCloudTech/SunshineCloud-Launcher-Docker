@@ -24,6 +24,31 @@ class HardwareTest(unittest.TestCase):
         self.assertEqual(validate_backend("cuda-12.1"), {"backend": "cuda-12.1", "gpu": None})
         smi_mock.assert_not_called()
 
+    @patch("sunshinecloud.hardware.nvidia_status", side_effect=AssertionError("software validation must not probe GPU"))
+    def test_cuda_12_6_backend_is_accepted_on_gpu_less_ci(self, smi_mock):
+        self.assertEqual(validate_backend("cuda-12.6"), {"backend": "cuda-12.6", "gpu": None})
+        smi_mock.assert_not_called()
+
+    def test_cuda_12_6_requires_driver_560_35_05(self):
+        with self.assertRaisesRegex(SunshineCloudError, "driver 560.35.05 or newer"):
+            validate_cuda_backend_host("cuda-12.6", {
+                "gpu_present": True,
+                "driver_version": "560.35.04",
+                "compute_capabilities": ["6.1"],
+            })
+
+    def test_cuda_12_6_accepts_minimum_driver_and_pascal_capability(self):
+        validate_cuda_backend_host("cuda-12.6", {
+            "gpu_present": True,
+            "driver_version": "560.35.05",
+            "compute_capabilities": ["6.1"],
+        })
+
+    def test_cuda_12_6_skips_host_driver_check_without_gpu(self):
+        validate_cuda_backend_host("cuda-12.6", {
+            "gpu_present": False, "driver_version": None, "compute_capabilities": [],
+        })
+
     def test_cuda_12_1_requires_driver_525_60_13(self):
         with self.assertRaisesRegex(SunshineCloudError, "driver 525.60.13 or newer"):
             validate_cuda_backend_host("cuda-12.1", {
