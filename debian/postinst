@@ -7,6 +7,9 @@ case "$1" in
     getent group micromamba-admin >/dev/null || addgroup --system micromamba-admin
     getent passwd sdwebui >/dev/null || adduser --system --group --home /var/lib/sunshinecloud/automatic1111 --shell /usr/sbin/nologin sdwebui
     usermod -a -G micromamba sdwebui
+    getent group comfyui >/dev/null || addgroup --system comfyui
+    getent passwd comfyui >/dev/null || adduser --system --group --home /var/lib/sunshinecloud/comfyui --shell /usr/sbin/nologin comfyui
+    usermod -a -G micromamba comfyui
     install -d -m 3770 -o root -g micromamba /run/lock/sunshinecloud
     install -d -m 0755 /opt/sunshinecloud/bin
     install -d -m 0755 /opt/sunshinecloud/runtimes/base
@@ -19,6 +22,7 @@ case "$1" in
     install -d -m 0755 /apps
     install -d -m 0750 -o root -g micromamba /var/lib/sunshinecloud/apps
     install -d -m 0750 -o sdwebui -g sdwebui /var/lib/sunshinecloud/automatic1111
+    install -d -m 0750 -o comfyui -g comfyui /var/lib/sunshinecloud/comfyui
     install -d -m 0750 -o root -g micromamba /var/log/sunshinecloud
     install -d -m 0750 -o root -g micromamba /var/log/sunshinecloud/operations
     if [ -f /etc/sudoers.d/sunshinecloud ]; then
@@ -30,6 +34,13 @@ case "$1" in
     if [ -f /var/lib/sunshinecloud/apps/automatic1111.json ]; then
       if ! sunshinecloud-admin reconfigure automatic1111; then
         echo "SunshineCloud: failed to synchronize AUTOMATIC1111 service configuration" >&2
+        exit 1
+      fi
+    fi
+
+    if [ -f /var/lib/sunshinecloud/apps/comfyui.json ]; then
+      if ! sunshinecloud-admin reconfigure comfyui; then
+        echo "SunshineCloud: failed to synchronize ComfyUI service configuration" >&2
         exit 1
       fi
     fi
