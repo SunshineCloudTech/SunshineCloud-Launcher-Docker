@@ -1,8 +1,7 @@
-"""Real uv integration coverage for isolated Python environments.
+"""Real Micromamba + uv integration coverage for managed Python environments.
 
-Run after installing the SunshineCloud Platform package so its pinned uv binary
-is available at /opt/sunshinecloud/bin/uv. The normal unit-test suite remains
-offline and does not require the platform installation.
+Run after installing the SunshineCloud Platform package so both pinned runtime
+binaries are available. Unit tests remain offline and do not require the package.
 """
 import csv
 import hashlib
@@ -17,6 +16,7 @@ from pathlib import Path
 from sunshinecloud import python_environment as python_env
 
 
+MICROMAMBA = Path("/opt/sunshinecloud/bin/micromamba")
 UV = Path("/opt/sunshinecloud/bin/uv")
 
 
@@ -56,9 +56,13 @@ def _write_probe_wheel(directory: Path) -> Path:
     return wheel
 
 
-@unittest.skipUnless(UV.is_file() and os.access(UV, os.X_OK), "requires installed bundled uv")
-class PythonEnvironmentRealUvIntegrationTest(unittest.TestCase):
-    def test_real_uv_creates_isolated_envs_installs_local_wheel_and_rolls_back(self):
+@unittest.skipUnless(
+    MICROMAMBA.is_file() and os.access(MICROMAMBA, os.X_OK)
+    and UV.is_file() and os.access(UV, os.X_OK),
+    "requires installed bundled Micromamba and uv",
+)
+class PythonEnvironmentRealRuntimeIntegrationTest(unittest.TestCase):
+    def test_real_micromamba_and_uv_create_isolated_envs_install_local_wheel_and_rollback(self):
         with tempfile.TemporaryDirectory(prefix="sunshinecloud-python-env-") as raw:
             root = Path(raw)
             requirements_dir = root / "inputs"
@@ -72,15 +76,16 @@ class PythonEnvironmentRealUvIntegrationTest(unittest.TestCase):
             )
             first = root / "apps" / "first" / "venv"
             second = root / "apps" / "second" / "venv"
-            selected_python = Path(sys.executable)
-            expected = f"{sys.version_info.major}.{sys.version_info.minor}"
+            expected = "3.10"
 
             with python_env.create_python_environment(
                 first,
-                selected_python,
+                expected,
+                application_id="first",
                 expected_version=expected,
                 configure=lambda staging: python_env.install_requirements(
-                    staging, requirements, dependency_input="local-wheel@1.0"
+                    staging, requirements, application_id="first",
+                    dependency_input="local-wheel@1.0"
                 ),
                 dependency_input="local-wheel@1.0",
             ):
@@ -92,11 +97,13 @@ class PythonEnvironmentRealUvIntegrationTest(unittest.TestCase):
                     check=True, text=True, capture_output=True,
                 )
                 self.assertIn("1.0", probe.stdout)
-                validated = python_env.validate_python_environment(first, expected)
+                validated = python_env.validate_python_environment(first, expected, application_id="first")
                 self.assertIn("sunshinecloud-probe==1.0", validated.packages)
                 self.assertEqual(validated.dependency_input, "local-wheel@1.0")
 
-            with python_env.create_python_environment(second, selected_python, expected_version=expected):
+            with python_env.create_python_environment(
+                second, expected, application_id="second", expected_version=expected
+            ):
                 result = subprocess.run(
                     [str(second / "bin/python"), "-c",
                      "import importlib.util; "
@@ -109,7 +116,9 @@ class PythonEnvironmentRealUvIntegrationTest(unittest.TestCase):
             marker = first / "preserve.marker"
             marker.write_text("previous environment")
             with self.assertRaisesRegex(RuntimeError, "integration rollback"):
-                with python_env.create_python_environment(first, selected_python, expected_version=expected):
+                with python_env.create_python_environment(
+                    first, expected, application_id="first", expected_version=expected
+                ):
                     raise RuntimeError("integration rollback")
             self.assertEqual(marker.read_text(), "previous environment")
             self.assertEqual(list(first.parent.glob(".venv.staging-*")), [])
