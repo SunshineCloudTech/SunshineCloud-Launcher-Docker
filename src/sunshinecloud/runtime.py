@@ -479,17 +479,27 @@ def _install_uv_specs(
         "  - pip:",
     ]
     lines.extend(f"      - {json.dumps(item)}" for item in values)
-    with tempfile.TemporaryDirectory(
+    working_directory = Path(cwd).absolute() if cwd is not None else None
+    if working_directory is not None and not working_directory.is_dir():
+        raise SunshineCloudError(f"Python dependency working directory does not exist: {working_directory}")
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
         prefix=".sunshinecloud-mamba-uv-",
-        dir=str(cwd) if cwd is not None else None,
-    ) as temporary:
-        spec_file = Path(temporary) / "environment.yml"
-        spec_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        suffix=".yml",
+        dir=str(working_directory) if working_directory is not None else None,
+        delete=False,
+    ) as handle:
+        spec_file = Path(handle.name)
+        handle.write("\n".join(lines) + "\n")
+    try:
         run(
             [MICROMAMBA, "env", "update", "--name", name, "--file", str(spec_file)],
-            cwd=spec_file.parent,
+            cwd=working_directory or spec_file.parent,
             timeout=timeout,
         )
+    finally:
+        spec_file.unlink(missing_ok=True)
 
 
 def install_python_requirements(
