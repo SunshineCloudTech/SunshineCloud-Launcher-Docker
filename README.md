@@ -68,6 +68,9 @@ The source-based installers are retained for developers, CI, and automated deplo
  
 ## Platform CLI commands
 
+See [docs/CLI_CONTRACT.md](docs/CLI_CONTRACT.md) for the complete V1.0 command, argument, authorization, and error-code contract.
+
+
 ```bash
 sudo sunshinecloud-admin launch automatic1111 --backend cpu
 # or, after installing a preconfigured NVIDIA driver:
