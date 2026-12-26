@@ -73,6 +73,11 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
             / ".github" / "workflows" / "application-deployment.yml"
         )
         content = workflow.read_text(encoding="utf-8")
+        # A duplicated top-level job key or appended truncated shell fragment makes
+        # GitHub Actions reject the entire workflow before any deployment job starts.
+        self.assertEqual(content.count("\n  gpu-runtime:\n"), 1)
+        self.assertEqual(content.count("\n  forge-deployment:\n"), 1)
+        self.assertNotIn("grep -qi '^stopped", content)
         self.assertNotIn("import ldm", content)
         self.assertIn('test -d "$environment/conda-meta"', content)
         self.assertIn('sudo -u forge mkdir -p "$data/models/ControlNetPreprocessor/clip_vision"', content)
