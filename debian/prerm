@@ -21,6 +21,24 @@ case "$1" in
       esac
     fi
     rm -f "$caddy_conf"
+
+    comfyui_program=sunshinecloud-comfyui
+    comfyui_conf=/etc/supervisor/conf.d/sunshinecloud-comfyui.conf
+    if command -v supervisorctl >/dev/null 2>&1 && [ -f "$comfyui_conf" ]; then
+      status=$(supervisorctl status "$comfyui_program" 2>/dev/null || true)
+      case "$status" in
+        *RUNNING*) supervisorctl stop "$comfyui_program" ;;
+      esac
+      rm -f "$comfyui_conf"
+      reread_output=$(supervisorctl reread)
+      case "$reread_output" in
+        *"$comfyui_program: disappeared"*)
+          supervisorctl update "$comfyui_program"
+          ;;
+      esac
+    else
+      rm -f "$comfyui_conf"
+    fi
     ;;
 esac
 
