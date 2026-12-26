@@ -50,8 +50,7 @@ from .base import AdapterCapabilities, ApplicationAdapter
 
 
 STATE_DIR = Path("/var/lib/sunshinecloud/apps")
-_PERSISTENT_DATA_DIRS = ("models", "extensions", "outputs")
-_SOURCE_RUNTIME_DIRS = ("repositories", "config_states")
+_PERSISTENT_DATA_DIRS = ("models", "extensions", "outputs", "config_states")
 
 
 def _service_is_active(status: str) -> bool:
@@ -197,9 +196,11 @@ def _application_source(manifest: Manifest) -> Iterator[Path]:
         _clone_at_commit(manifest.repository, manifest.commit, staging)
         _install_pinned_repositories(staging, manifest)
         old_config_states = application / "config_states"
-        if old_config_states.exists():
-            _assert_no_symlinks(old_config_states)
-            shutil.copytree(old_config_states, staging / "config_states", symlinks=False)
+        persistent_config_states = Path(manifest.data_path) / "config_states"
+        preserved_config_states = old_config_states if old_config_states.exists() else persistent_config_states
+        if preserved_config_states.exists():
+            _assert_no_symlinks(preserved_config_states)
+            shutil.copytree(preserved_config_states, staging / "config_states", symlinks=False)
         (staging / "config_states").mkdir(mode=0o750, exist_ok=True)
         _verify_source(staging, manifest)
 
@@ -864,6 +865,7 @@ class ForgeAdapter(ApplicationAdapter):
             config_states = application / "config_states"
             if config_states.exists():
                 _assert_no_symlinks(config_states)
+                self._prepare_config_states(application)
         environment = Path(self.manifest.environment_path)
         if environment.exists():
             validate_python_environment_ownership(
@@ -911,6 +913,26 @@ class ForgeAdapter(ApplicationAdapter):
                     status = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
                 if "STOPPED" not in status:
                     raise SunshineCloudError(f"refusing to remove Forge files before service stop is confirmed: {status}")
+            if not purge_data:
+                source_config_states = Path(self.manifest.application_path) / "config_states"
+                persistent_config_states = Path(self.manifest.data_path) / "config_states"
+                if source_config_states.exists():
+                    if persistent_config_states.exists() or persistent_config_states.is_symlink():
+                        raise SunshineCloudError(
+                            f"refusing to overwrite preserved Forge config_states data: {persistent_config_states}"
+                        )
+                    _assert_no_symlinks(source_config_states)
+                    shutil.copytree(source_config_states, persistent_config_states, symlinks=False)
+                    account = pwd.getpwnam(self.manifest.user)
+                    for current, directories, files in os.walk(persistent_config_states, followlinks=False):
+                        for name in tuple(directories) + tuple(files):
+                            item = Path(current) / name
+                            if item.is_symlink():
+                                raise SunshineCloudError(f"Forge config_states contains a symbolic link: {item}")
+                            os.chown(item, account.pw_uid, account.pw_gid)
+                            os.chmod(item, 0o750 if item.is_dir() else 0o640)
+                    os.chown(persistent_config_states, account.pw_uid, account.pw_gid)
+                    os.chmod(persistent_config_states, 0o750)
             supervisor.remove_config(self.manifest)
             for path in (Path(self.manifest.application_path), Path(self.manifest.environment_path)):
                 if path.exists():

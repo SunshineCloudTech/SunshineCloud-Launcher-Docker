@@ -580,6 +580,8 @@ jobs:
           sudo -u forge env HOME="$data" PYTHONNOUSERSITE=1 "$python" "$application/launch.py" --help >/tmp/forge-help.txt
           grep -q -- '--skip-prepare-environment' /tmp/forge-help.txt
           grep -q -- '--disable-xformers' /tmp/forge-help.txt
+          grep -q -- '--always-cpu' /tmp/forge-help.txt
+          grep -q -- '--skip-torch-cuda-test' /tmp/forge-help.txt
           grep -q -- '--data-dir' /tmp/forge-help.txt
 
       - name: Verify CPU Forge service readiness and lifecycle
@@ -599,7 +601,7 @@ jobs:
           pid="$(pgrep -f '[/]app/stable-diffusion-webui-forge/launch.py' | head -n1)"
           test -n "$pid"
           test "$(ps -o user= -p "$pid" | xargs)" = "forge"
-          for name in models extensions outputs; do
+          for name in models extensions outputs config_states; do
             sudo -u forge test -d "/var/lib/sunshinecloud/forge/$name"
           done
           sudo sunshinecloud-stop forge
@@ -610,6 +612,7 @@ jobs:
           sudo test ! -e /opt/sunshinecloud/environments/forge
           sudo test ! -e /var/lib/sunshinecloud/apps/forge.json
           sudo -u forge test -f /var/lib/sunshinecloud/forge/p2-5-uninstall-preserves-data
+          sudo -u forge test -d /var/lib/sunshinecloud/forge/config_states
           echo "Forge CPU lifecycle and default uninstall data preservation passed."
 
       - name: Verify CUDA software-only install defers service without physical GPU
