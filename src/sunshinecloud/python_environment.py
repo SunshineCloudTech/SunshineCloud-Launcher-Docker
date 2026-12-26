@@ -94,7 +94,7 @@ def validate_python_environment_ownership(
     require_root_owned_metadata: bool = False,
 ) -> dict:
     """Validate the trusted Micromamba/uv ownership record without package inventory probes."""
-    path = Path(environment)
+    path = Path(environment).absolute()
     metadata = _read_owned_metadata(path, application_id)
     if require_root_owned_metadata:
         metadata_path = path / _METADATA
@@ -111,6 +111,7 @@ def validate_python_environment_ownership(
                 f"runtime metadata must be root-owned and mode 0640: {metadata_path}"
             )
     return metadata
+
 
 def validate_python_environment(
     environment: str | Path,
