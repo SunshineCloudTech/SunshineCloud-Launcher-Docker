@@ -1,0 +1,138 @@
+name: PyTorch 2.11 application dependency compatibility
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/pytorch-application-compatibility.yml"
+      - ".github/workflows/pytorch-family-compatibility.yml"
+      - "src/sunshinecloud/manifests/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  application-compatibility:
+    name: PyTorch 2.11 dependency and import smoke / ${{ matrix.application }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - application: automatic1111
+            repository: AUTOMATIC1111/stable-diffusion-webui
+            commit: 82a973c04367123ae98bd9abdf80d9eda9b910e2
+            python: "3.10"
+            requirements: requirements_versions.txt
+            smoke_module: modules.launch_utils
+          - application: forge
+            repository: lllyasviel/stable-diffusion-webui-forge
+            commit: dfdcbab685e57677014f05a3309b48cc87383167
+            python: "3.10"
+            requirements: requirements_versions.txt
+            smoke_module: modules.launch_utils
+          - application: comfyui
+            repository: Comfy-Org/ComfyUI
+            commit: 42fcf290e59d10fc02f0ffeda9a2be8232402b88
+            python: "3.13"
+            requirements: requirements.txt
+            smoke_module: comfy.model_management
+
+    steps:
+      - name: Set up application Python ABI
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Check out exact pinned upstream application revision
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.commit }}
+          path: upstream
+
+      - name: Install complete PyTorch 2.11 CPU family
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install \
+            --index-url https://download.pytorch.org/whl/cpu \
+            --extra-index-url https://pypi.org/simple \
+            torch==2.11.0 torchvision==0.26.0 torchaudio==2.11.0
+
+      - name: Install upstream application requirements without overriding platform PyTorch
+        env:
+          REQUIREMENTS: ${{ matrix.requirements }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from packaging.requirements import Requirement
+
+          source = Path("upstream") / os.environ["REQUIREMENTS"]
+          target = Path("filtered-requirements.txt")
+          kept = []
+          removed = []
+          for raw in source.read_text(encoding="utf-8").splitlines():
+              line = raw.strip()
+              if not line or line.startswith("#"):
+                  kept.append(raw)
+                  continue
+              requirement_text = line.split(" #", 1)[0].strip()
+              try:
+                  name = Requirement(requirement_text).name.lower().replace("_", "-").replace(".", "-")
+              except Exception:
+                  # Keep non-PEP-508 lines intact; pip will report malformed input.
+                  kept.append(raw)
+                  continue
+              if name in {"torch", "torchvision", "torchaudio"}:
+                  removed.append(line)
+              else:
+                  kept.append(raw)
+          target.write_text("\n".join(kept) + "\n", encoding="utf-8")
+          print("Removed upstream PyTorch-family declarations:", removed)
+          print("Installing remaining pinned application requirements from", source)
+          PY
+          python -m pip install -r filtered-requirements.txt
+          python -m pip check
+
+      - name: Verify complete PyTorch family remained intact
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import importlib.metadata as metadata
+          import torch
+          import torchvision
+          import torchaudio
+
+          expected = {
+              "torch": "2.11.0",
+              "torchvision": "0.26.0",
+              "torchaudio": "2.11.0",
+          }
+          for name, version in expected.items():
+              actual = metadata.version(name)
+              assert actual.split("+", 1)[0] == version, (name, actual, version)
+              print(f"{name}={actual}")
+          assert torch.version.cuda is None, torch.version.cuda
+          print("PyTorch family remained pinned after application dependency resolution.")
+          PY
+
+      - name: Import application runtime module
+        env:
+          SMOKE_MODULE: ${{ matrix.smoke_module }}
+        run: |
+          set -euo pipefail
+          PYTHONPATH=upstream python - <<'PY'
+          import importlib
+          import os
+          module = importlib.import_module(os.environ["SMOKE_MODULE"])
+          print("Imported application module:", module.__name__)
+          PY
+
+      - name: Record hardware evidence boundary
+        run: |
+          echo "This job validates pinned upstream dependency resolution and CPU application imports."
+          echo "It does not validate CUDA tensor execution, application HTTP readiness, or model inference."
