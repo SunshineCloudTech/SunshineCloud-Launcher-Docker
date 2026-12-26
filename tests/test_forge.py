@@ -76,6 +76,7 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         self.assertNotIn("import ldm", content)
         self.assertIn('test -d "$environment/conda-meta"', content)
         self.assertIn('sudo -u forge mkdir -p "$data/models/ControlNetPreprocessor/clip_vision"', content)
+        self.assertIn('PYTHONPATH="$application"', content)
         self.assertIn('micromamba list --json -p "$environment"', content)
         self.assertIn("import joblib", content)
 
