@@ -14,10 +14,9 @@ case "$1" in
     getent passwd forge >/dev/null || adduser --system --group --home /home/forge --shell /usr/sbin/nologin forge
     usermod -a -G micromamba forge
     install -d -m 3770 -o root -g micromamba /run/lock/sunshinecloud
-    install -d -m 0755 /opt/sunshinecloud/bin
+    install -d -m 0755 -o root -g root /opt/sunshinecloud/bin
     install -d -m 0755 -o root -g root /opt/sunshinecloud/envs
     install -d -m 0755 -o root -g root /opt/sunshinecloud/pkgs
-    install -d -m 0755 -o root -g root /opt/sunshinecloud/bin
     if ! sunshinecloud-admin init-runtime; then
       echo "SunshineCloud: failed to install the package-bundled micromamba/uv tools" >&2
       exit 1
