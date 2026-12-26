@@ -1,7 +1,9 @@
+import os
 import tempfile
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from sunshinecloud.operation_manager import OperationManager
@@ -98,18 +100,21 @@ class OperationManagerTests(unittest.TestCase):
         from sunshinecloud import locks
 
         with tempfile.TemporaryDirectory() as directory:
-            app_data = Path(directory) / "demo"
-            app_data.mkdir()
-            with patch.object(locks, "APPLICATION_DATA_ROOT", Path(directory)):
+            lock_dir = Path(directory)
+            lock_dir.chmod(0o3770)
+            with patch.object(locks, "LOCK_DIR", lock_dir), patch(
+                "sunshinecloud.locks.grp.getgrnam",
+                return_value=SimpleNamespace(gr_gid=os.getgid()),
+            ):
                 with locks.application_lock("demo"):
                     with locks.application_lock("demo"):
-                        self.assertTrue((app_data / ".sunshinecloud-operation.lock").is_file())
+                        self.assertTrue((lock_dir / "demo.lock").is_file())
 
     def test_application_lock_requires_preprovisioned_data_directory(self):
         from sunshinecloud import locks
 
         with tempfile.TemporaryDirectory() as directory:
-            with patch.object(locks, "APPLICATION_DATA_ROOT", Path(directory)):
+            with patch.object(locks, "LOCK_DIR", Path(directory) / "missing"):
                 with self.assertRaisesRegex(RuntimeError, "missing application lock directory"):
                     with locks.application_lock("demo"):
                         pass
