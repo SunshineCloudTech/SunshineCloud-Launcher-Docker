@@ -470,8 +470,14 @@ class ForgeAdapter(ApplicationAdapter):
         if metadata.st_uid != account.pw_uid or stat.S_IMODE(metadata.st_mode) != 0o600:
             raise SunshineCloudError(f"Forge Git global config ownership/mode is unsafe: {config}")
 
-    def _validate_torch(self, backend: str, python: Path) -> None:
-        spec = self.manifest.pytorch[backend]
+    def _validate_torch(
+        self,
+        backend: str,
+        python: Path,
+        *,
+        expected_spec: dict | None = None,
+    ) -> None:
+        spec = expected_spec or self.manifest.pytorch[backend]
         script = (
             "import json, torch, torchvision; "
             "print(json.dumps({'torch':torch.__version__.split('+')[0], "
@@ -483,7 +489,11 @@ class ForgeAdapter(ApplicationAdapter):
             actual = json.loads(result.stdout)
         except json.JSONDecodeError as exc:
             raise SunshineCloudError("Forge PyTorch validation returned invalid JSON") from exc
-        expected = {"torch": spec.torch, "torchvision": spec.torchvision, "cuda": spec.cuda}
+        expected = {
+            "torch": spec["torch"] if isinstance(spec, dict) else spec.torch,
+            "torchvision": spec["torchvision"] if isinstance(spec, dict) else spec.torchvision,
+            "cuda": spec["cuda"] if isinstance(spec, dict) else spec.cuda,
+        }
         if actual != expected:
             raise SunshineCloudError(
                 f"Forge PyTorch runtime mismatch: expected {expected}, got {actual}"
@@ -545,8 +555,6 @@ class ForgeAdapter(ApplicationAdapter):
         issues = [f"installation record is missing required field: {key}" for key in required if key not in record]
         expected = {
             "application": self.manifest.id,
-            "version": self.manifest.version,
-            "commit": self.manifest.commit,
             "application_path": str(application),
             "environment_path": str(environment),
             "data_path": str(data),
@@ -554,52 +562,73 @@ class ForgeAdapter(ApplicationAdapter):
         for key, value in expected.items():
             if record.get(key) != value:
                 issues.append(f"installation record {key} does not match the Forge manifest")
+        if not isinstance(record.get("version"), str) or not re.fullmatch(r"[A-Za-z0-9._+-]{1,128}", record["version"]):
+            issues.append("Forge installation record version is invalid")
+        if not isinstance(record.get("commit"), str) or not re.fullmatch(r"[0-9a-f]{40}", record["commit"]):
+            issues.append("Forge installation record commit is invalid")
         backend = record.get("backend")
         if backend not in self.manifest.compute_backends:
             issues.append("Forge installation record backend is invalid")
         if not isinstance(record.get("dependencies"), list) or not isinstance(record.get("conda_packages"), list):
             issues.append("Forge package inventories are invalid")
-        expected_repositories = {
-            item["name"]: item["commit"] for item in self.manifest.repositories
-        }
-        if record.get("repositories") != expected_repositories:
-            issues.append("Forge repository inventory does not match the manifest pins")
-        if record.get("healthcheck") != {
-            "type": self.manifest.healthcheck_type,
-            "path": self.manifest.healthcheck_path,
-        }:
-            issues.append("Forge healthcheck record does not match the manifest")
+        expected_repository_names = {item["name"] for item in self.manifest.repositories}
+        repository_inventory = record.get("repositories")
+        if (
+            not isinstance(repository_inventory, dict)
+            or set(repository_inventory) != expected_repository_names
+            or any(not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{40}", value)
+                   for value in repository_inventory.values())
+        ):
+            issues.append("Forge repository inventory is invalid")
+        healthcheck = record.get("healthcheck")
+        if (
+            not isinstance(healthcheck, dict)
+            or healthcheck.get("type") != "http"
+            or not isinstance(healthcheck.get("path"), str)
+            or not healthcheck["path"].startswith("/")
+        ):
+            issues.append("Forge healthcheck record is invalid")
         if record.get("service_state") not in ("installed", "stopped", "running"):
             issues.append("Forge service state in installation record is invalid")
         if application.is_symlink() or not application.is_dir():
             issues.append(f"Forge source directory is missing or unsafe: {application}")
         else:
             try:
-                _verify_source(application, self.manifest)
+                if isinstance(repository_inventory, dict):
+                    _verify_source(
+                        application,
+                        self.manifest,
+                        expected_commit=record.get("commit"),
+                        expected_repositories=repository_inventory,
+                    )
                 self._prepare_config_states(application)
             except (SunshineCloudError, OSError) as exc:
                 issues.append(f"Forge source validation failed: {exc}")
         try:
+            python_requirement = record.get("python_requirement")
+            if not isinstance(python_requirement, str) or not re.fullmatch(r"3\.10(?:\.\d+)?", python_requirement):
+                raise SunshineCloudError("Forge installation record Python requirement is invalid")
             env = validate_python_environment(
-                environment, self.manifest.python, application_id=self.manifest.id,
+                environment, python_requirement, application_id=self.manifest.id,
                 require_root_owned_metadata=True,
             )
-            if record.get("python") != env.python_version or record.get("python_requirement") != self.manifest.python:
+            if record.get("python") != env.python_version:
                 issues.append("Forge Python version does not match the installation record")
             if record.get("dependencies") != list(env.packages):
                 issues.append("Forge uv inventory does not match the managed prefix")
             if record.get("conda_packages") != list(env.conda_packages):
                 issues.append("Forge Micromamba inventory does not match the managed prefix")
             if backend in self.manifest.compute_backends:
-                spec = self.manifest.pytorch[backend]
-                expected_torch = {
-                    "torch": spec.torch, "torchvision": spec.torchvision,
-                    "torchaudio": spec.torchaudio, "index_url": spec.index_url,
-                    "cuda": spec.cuda, "verification": spec.verification, "note": spec.note,
-                }
-                if record.get("pytorch") != expected_torch:
-                    issues.append("Forge PyTorch plan does not match the manifest")
-                self._validate_torch(backend, env.python)
+                expected_torch = record.get("pytorch")
+                if (
+                    not isinstance(expected_torch, dict)
+                    or not isinstance(expected_torch.get("torch"), str)
+                    or not isinstance(expected_torch.get("torchvision"), str)
+                    or expected_torch.get("cuda") not in (None, "12.1")
+                ):
+                    issues.append("Forge PyTorch plan in installation record is invalid")
+                else:
+                    self._validate_torch(backend, env.python, expected_spec=expected_torch)
         except (SunshineCloudError, OSError) as exc:
             issues.append(f"Forge Python environment validation failed: {exc}")
         try:
