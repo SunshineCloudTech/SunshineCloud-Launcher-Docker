@@ -470,5 +470,21 @@ class PermissionTest(unittest.TestCase):
         with self.assertRaisesRegex(SunshineCloudError, "no permission policy"):
             authorize_command("unexpected-command")
 
+    def test_cli_permission_matrix_covers_application_and_read_only_commands(self):
+        application_commands = ("start", "stop", "restart", "status", "logs", "health")
+        for command in application_commands:
+            with self.subTest(command=command):
+                with patch("sunshinecloud.permissions.require_administrator") as admin, patch("sunshinecloud.permissions.require_application_access") as app_access:
+                    authorize_command(command)
+                    app_access.assert_called_once_with()
+                    admin.assert_not_called()
+
+        for command in ("list", "version", "doctor"):
+            with self.subTest(command=command):
+                with patch("sunshinecloud.permissions.require_administrator") as admin, patch("sunshinecloud.permissions.require_application_access") as app_access:
+                    authorize_command(command)
+                    app_access.assert_not_called()
+                    admin.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()
