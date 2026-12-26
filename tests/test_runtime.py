@@ -239,8 +239,8 @@ class RuntimeTest(unittest.TestCase):
         self.assertNotIn("torch\n", observed[0][1])
         self.assertIn("fastapi>=0.90", observed[1][1])
         self.assertNotIn("torchvision", observed[1][1])
-        self.assertIn("joblib==1.4.2", observed[1][1])
-        self.assertNotIn("torch==9.9.9", observed[1][1])
+        self.assertIn("joblib==1.4.2", observed[0][1])
+        self.assertNotIn("torch==9.9.9", observed[0][1])
 
     @patch("sunshinecloud.runtime.ensure_core_tools")
     @patch("sunshinecloud.runtime.subprocess.run")

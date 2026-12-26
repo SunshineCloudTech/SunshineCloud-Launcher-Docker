@@ -427,7 +427,8 @@ def install_python_requirements(
                 "additional Python requirements must be single-line strings"
             )
     ensure_core_tools()
-    for index, requirement in enumerate(requirements):
+    extras_added = False
+    for requirement in requirements:
         requirement = Path(requirement)
         if not requirement.is_file():
             continue
@@ -437,12 +438,13 @@ def install_python_requirements(
             if match and match.group(1).lower().replace("_", "-") in exclude:
                 continue
             filtered.append(line)
-        if index == 0:
+        if not extras_added:
             for extra in extras:
                 match = _TORCH_REQUIREMENT.match(extra)
                 if match and match.group(1).lower().replace("_", "-") in exclude:
                     continue
                 filtered.append(extra)
+            extras_added = True
         if not any(line.strip() and not line.lstrip().startswith("#") for line in filtered):
             continue
         descriptor, temporary_name = tempfile.mkstemp(
@@ -458,6 +460,10 @@ def install_python_requirements(
             ], cwd=requirement.parent)
         finally:
             temporary.unlink(missing_ok=True)
+    if extras and not extras_added:
+        raise SunshineCloudError(
+            "additional Python requirements cannot be installed without an existing requirements file"
+        )
 
 
 def install_python_packages(environment: Path, packages: Iterable[dict]) -> None:
