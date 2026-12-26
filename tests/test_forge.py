@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import tempfile
 import unittest
 import subprocess
@@ -379,12 +380,18 @@ class ForgeSourceSafetyTest(unittest.TestCase):
         ) as mocked_run:
             adapter._validate_torch("cpu", Path("/opt/sunshinecloud/environments/forge/bin/python"))
         command = mocked_run.call_args_list[1].args[0]
-        smoke_code = command[-1]
-        environment = mocked_run.call_args_list[1].kwargs["env"]
-        self.assertLess(smoke_code.index("modules.paths"), smoke_code.index("backend.memory_management"))
-        self.assertIn("--data-dir", environment["COMMANDLINE_ARGS"])
-        self.assertIn("--always-cpu", environment["COMMANDLINE_ARGS"])
-        self.assertNotIn("import ldm", smoke_code)
+        self.assertEqual(command[:5], [
+            shutil.which("runuser"), "--user", "forge", "--", "env"
+        ])
+        self.assertIn("HOME=/var/lib/sunshinecloud/forge", command)
+        self.assertIn("PYTHONNOUSERSITE=1", command)
+        self.assertIn("PYTHONDONTWRITEBYTECODE=1", command)
+        cli_args = next(item for item in command if item.startswith("COMMANDLINE_ARGS="))
+        self.assertIn("--data-dir /var/lib/sunshinecloud/forge", cli_args)
+        self.assertIn("--always-cpu", cli_args)
+        self.assertIn("--skip-prepare-environment", cli_args)
+        self.assertEqual(command[-3], "/opt/sunshinecloud/environments/forge/bin/python")
+        self.assertNotIn("import ldm", command[-1])
 
     def test_upgrade_source_validation_uses_recorded_previous_commit(self):
         with tempfile.TemporaryDirectory() as directory:

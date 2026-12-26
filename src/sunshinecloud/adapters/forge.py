@@ -501,24 +501,26 @@ class ForgeAdapter(ApplicationAdapter):
             raise SunshineCloudError(
                 f"Forge PyTorch runtime mismatch: expected {expected}, got {actual}"
             )
+        runuser = shutil.which("runuser")
+        if not runuser:
+            raise SunshineCloudError("runuser is required for Forge service-user import validation")
         run(
             [
-                str(python),
-                "-B",
-                "-c",
+                runuser, "--user", self.manifest.user, "--", "env",
+                f"HOME={self.manifest.data_path}",
+                f"PATH={python.parent}:/usr/bin:/bin",
+                "PYTHONNOUSERSITE=1",
+                "PYTHONDONTWRITEBYTECODE=1",
+                (
+                    f"COMMANDLINE_ARGS=--data-dir {self.manifest.data_path} "
+                    f"--skip-prepare-environment --disable-xformers "
+                    f"--server-name 127.0.0.1 --port {self.manifest.port} --always-cpu"
+                ),
+                str(python), "-B", "-c",
                 "import modules.paths; import modules.launch_utils; import modules.shared; "
                 "import backend.memory_management; import clip; import gradio",
             ],
             cwd=Path(self.manifest.application_path),
-            env={
-                **os.environ,
-                "PYTHONDONTWRITEBYTECODE": "1",
-                "COMMANDLINE_ARGS": (
-                    f"--data-dir {self.manifest.data_path} "
-                    f"--skip-prepare-environment --disable-xformers "
-                    f"--server-name 127.0.0.1 --port {self.manifest.port} --always-cpu"
-                ),
-            },
         )
 
     def validate(self, backend: str | None = None) -> None:
