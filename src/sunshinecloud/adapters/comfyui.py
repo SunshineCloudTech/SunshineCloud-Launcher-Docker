@@ -405,7 +405,7 @@ class ComfyUIAdapter(ApplicationAdapter):
         if "RUNNING" in service_status:
             if self.healthcheck():
                 return {"state": "running", "issues": []}
-            return {"state": "unhealthy", "issues": ["ComfyUI process is running but /system_stats is not ready"]}
+            return {"state": "unhealthy", "issues": ["ComfyUI process is running but /api/system_stats is not ready"]}
         if "STOPPED" in service_status:
             state = "installed" if record.get("service_state") == "installed" else "stopped"
             return {"state": state, "issues": []}
@@ -453,15 +453,16 @@ class ComfyUIAdapter(ApplicationAdapter):
                 )
                 was_running = _service_is_active(prior_status)
             config_snapshot = supervisor.config_snapshot(self.manifest)
-            if was_running:
-                supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
-
-            install_system_packages(self.manifest.system_packages)
-            data_path = self._data_root(create=True)
-            self._validate_data_root()
-            self._ensure_data_directories(data_path)
-            spec = self.manifest.pytorch[backend]
             try:
+                if was_running:
+                    supervisor.control(
+                        self.manifest.supervisor_program, "stop", self.manifest.id
+                    )
+                install_system_packages(self.manifest.system_packages)
+                data_path = self._data_root(create=True)
+                self._validate_data_root()
+                self._ensure_data_directories(data_path)
+                spec = self.manifest.pytorch[backend]
                 with _application_source(self.manifest) as application:
                     requirements = [application / name for name in self.manifest.requirements]
 
@@ -556,7 +557,7 @@ class ComfyUIAdapter(ApplicationAdapter):
                             )
                         if not self.wait_for_healthcheck():
                             raise SunshineCloudError(
-                                "ComfyUI did not become ready at /system_stats after installation"
+                                "ComfyUI did not become ready at /api/system_stats after installation"
                             )
                         if not was_running:
                             supervisor.control(
@@ -618,7 +619,7 @@ class ComfyUIAdapter(ApplicationAdapter):
                 supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
             except SunshineCloudError:
                 pass
-            raise SunshineCloudError("ComfyUI failed its /system_stats health check")
+            raise SunshineCloudError("ComfyUI failed its /api/system_stats health check")
         self._set_service_state("running")
 
     def stop(self) -> None:
@@ -646,7 +647,7 @@ class ComfyUIAdapter(ApplicationAdapter):
         elif not _service_is_active(current):
             supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
         if not self.wait_for_healthcheck():
-            raise SunshineCloudError("ComfyUI failed its /system_stats health check after restart")
+            raise SunshineCloudError("ComfyUI failed its /api/system_stats health check after restart")
         self._set_service_state("running")
 
     def status(self) -> str:
@@ -891,17 +892,22 @@ class ComfyUIAdapter(ApplicationAdapter):
                     raise SunshineCloudError(
                         f"refusing to remove a Supervisor configuration not owned by ComfyUI: {config_path}"
                     )
-            if supervisor.manager_is_running():
-                try:
+            if supervisor.manager_is_running() and config_path.is_file():
+                current = supervisor.control(
+                    self.manifest.supervisor_program, "status", self.manifest.id
+                )
+                if _service_is_active(current):
+                    supervisor.control(
+                        self.manifest.supervisor_program, "stop", self.manifest.id
+                    )
                     current = supervisor.control(
                         self.manifest.supervisor_program, "status", self.manifest.id
                     )
-                    if _service_is_active(current):
-                        supervisor.control(
-                            self.manifest.supervisor_program, "stop", self.manifest.id
-                        )
-                except SunshineCloudError:
-                    pass
+                if "STOPPED" not in current:
+                    raise SunshineCloudError(
+                        "refusing to remove ComfyUI files while its Supervisor service "
+                        f"is not confirmed stopped: {current}"
+                    )
             supervisor.remove_config(self.manifest)
             for path in (Path(self.manifest.application_path), Path(self.manifest.environment_path)):
                 if path.exists():
