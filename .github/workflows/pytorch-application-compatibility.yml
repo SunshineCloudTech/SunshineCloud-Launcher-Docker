@@ -1,11 +1,6 @@
 name: PyTorch 2.11 application dependency compatibility
 
 on:
-  pull_request:
-    paths:
-      - ".github/workflows/pytorch-application-compatibility.yml"
-      - ".github/workflows/pytorch-family-compatibility.yml"
-      - "src/sunshinecloud/manifests/**"
   workflow_dispatch:
   workflow_call:
 
@@ -67,6 +62,7 @@ jobs:
           REQUIREMENTS: ${{ matrix.requirements }}
         run: |
           set -euo pipefail
+          python -m pip install packaging
           python - <<'PY'
           import os
           from pathlib import Path
