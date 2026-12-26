@@ -9,7 +9,7 @@
   },
   "paths": {
     "application": "/app/stable-diffusion-comfyui",
-    "environment": "/opt/sunshinecloud/environments/comfyui",
+    "environment": "/opt/sunshinecloud/envs/comfyui",
     "data": "/var/lib/sunshinecloud/comfyui"
   },
   "runtime": {
