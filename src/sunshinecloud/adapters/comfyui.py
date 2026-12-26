@@ -396,7 +396,7 @@ class ComfyUIAdapter(ApplicationAdapter):
                 prior_status = supervisor.control(
                     self.manifest.supervisor_program, "status", self.manifest.id
                 )
-                was_running = "RUNNING" in prior_status
+                was_running = _service_is_active(prior_status)
             config_snapshot = supervisor.config_snapshot(self.manifest)
             if was_running:
                 supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
@@ -641,7 +641,7 @@ class ComfyUIAdapter(ApplicationAdapter):
                     current = supervisor.control(
                         self.manifest.supervisor_program, "status", self.manifest.id
                     )
-                    was_running = "RUNNING" in current
+                    was_running = _service_is_active(current)
                 except SunshineCloudError:
                     was_running = False
             else:
