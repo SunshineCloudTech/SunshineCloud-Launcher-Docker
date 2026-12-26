@@ -508,7 +508,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        backend: [cpu, cuda-12.1]
+        backend: [cpu, cuda-12.1, cuda-12.6]
     steps:
       - name: Check out current SunshineCloud Platform source
         uses: actions/checkout@v4
@@ -617,9 +617,14 @@ jobs:
           expected = {
               "cpu": ("2.3.1", "0.18.1", None),
               "cuda-12.1": ("2.3.1", "0.18.1", "12.1"),
+              "cuda-12.6": ("2.7.1", "0.22.1", "12.6"),
           }[backend]
           actual = (torch.__version__.split("+")[0], torchvision.__version__.split("+")[0], torch.version.cuda)
           assert actual == expected, {"expected": expected, "actual": actual}
+          if backend == "cuda-12.6":
+              arch_flag_reader = getattr(torch._C, "_cuda_getArchFlags", None)
+              compiled_architectures = arch_flag_reader().split() if callable(arch_flag_reader) else []
+              assert "sm_60" in compiled_architectures, compiled_architectures
           print(json.dumps({
               "backend": backend, "torch": torch.__version__,
               "torchvision": torchvision.__version__,
@@ -711,7 +716,9 @@ jobs:
           echo "Forge CPU lifecycle and default uninstall data preservation passed."
 
       - name: Verify CUDA software-only install defers service without physical GPU
-        if: matrix.backend == 'cuda-12.1'
+        if: startsWith(matrix.backend, 'cuda-')
+        env:
+          BACKEND: ${{ matrix.backend }}
         run: |
           set -euo pipefail
           set +e
@@ -725,15 +732,21 @@ jobs:
           grep -Eq '^sunshinecloud-forge[[:space:]]+STOPPED([[:space:]]|$)' <<<"$status"
           sudo python3 - <<'PY'
           import json
+          import os
           from pathlib import Path
+          backend = os.environ["BACKEND"]
+          expected = {
+              "cuda-12.1": ("2.3.1", "0.18.1", "12.1"),
+              "cuda-12.6": ("2.7.1", "0.22.1", "12.6"),
+          }[backend]
           record = json.loads(Path("/var/lib/sunshinecloud/apps/forge.json").read_text())
           assert record["service_state"] == "installed", record
-          assert record["backend"] == "cuda-12.1", record
-          assert record["pytorch"]["torch"] == "2.3.1", record
-          assert record["pytorch"]["torchvision"] == "0.18.1", record
-          assert record["pytorch"]["cuda"] == "12.1", record
+          assert record["backend"] == backend, record
+          assert record["pytorch"]["torch"] == expected[0], record
+          assert record["pytorch"]["torchvision"] == expected[1], record
+          assert record["pytorch"]["cuda"] == expected[2], record
           PY
-          echo "CUDA 12.1 wheels/imports validated; GPU service execution correctly deferred."
+          echo "$BACKEND wheels/imports validated; GPU service execution correctly deferred."
 
       - name: Collect Forge diagnostics on failure
         if: failure()
