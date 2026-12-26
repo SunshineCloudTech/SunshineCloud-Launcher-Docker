@@ -134,14 +134,21 @@ def _verify_repository(path: Path, expected_remote: str, expected_commit: str) -
         raise SunshineCloudError(f"Forge dependency repository contains local changes: {path}")
 
 
-def _verify_source(application: Path, manifest: Manifest) -> None:
+def _verify_source(
+    application: Path,
+    manifest: Manifest,
+    *,
+    expected_commit: str | None = None,
+    expected_repositories: dict[str, str] | None = None,
+) -> None:
     if application.is_symlink() or not application.is_dir() or (application / ".git").is_symlink():
         raise SunshineCloudError(f"Forge source directory is missing or unsafe: {application}")
+    expected_commit = expected_commit or manifest.commit
     remote = run(["git", "remote", "get-url", "origin"], cwd=application).stdout.strip()
     commit = run(["git", "rev-parse", "HEAD"], cwd=application).stdout.strip()
-    if remote != manifest.repository or commit != manifest.commit:
+    if remote != manifest.repository or commit != expected_commit:
         raise SunshineCloudError(
-            f"Forge source revision mismatch: expected {manifest.repository}@{manifest.commit}, "
+            f"Forge source revision mismatch: expected {manifest.repository}@{expected_commit}, "
             f"got {remote}@{commit}"
         )
     # repositories/ and config_states/ are the only application-owned runtime
@@ -168,11 +175,19 @@ def _verify_source(application: Path, manifest: Manifest) -> None:
     repositories_root = application / "repositories"
     if repositories_root.is_symlink() or not repositories_root.is_dir():
         raise SunshineCloudError(f"Forge pinned repositories directory is missing or unsafe: {repositories_root}")
+    repository_pins = expected_repositories or {
+        item["name"]: item["commit"] for item in manifest.repositories
+    }
+    expected_names = {item["name"] for item in manifest.repositories}
+    if set(repository_pins) != expected_names:
+        raise SunshineCloudError(
+            "installed Forge auxiliary repository set differs from the current adapter contract"
+        )
     for repository in manifest.repositories:
         _verify_repository(
             repositories_root / repository["name"],
             repository["url"],
-            repository["commit"],
+            repository_pins[repository["name"]],
         )
     config_states = application / "config_states"
     if config_states.is_symlink() or (config_states.exists() and not config_states.is_dir()):
@@ -182,7 +197,11 @@ def _verify_source(application: Path, manifest: Manifest) -> None:
 
 
 @contextmanager
-def _application_source(manifest: Manifest) -> Iterator[Path]:
+def _application_source(
+    manifest: Manifest,
+    *,
+    previous_record: dict | None = None,
+) -> Iterator[Path]:
     """Stage and verify source plus nested repositories; preserve config_states."""
     application = Path(manifest.application_path)
     assert_no_symlink_components(application.parent)
@@ -194,7 +213,15 @@ def _application_source(manifest: Manifest) -> Iterator[Path]:
             raise SunshineCloudError(
                 f"refusing to replace unmanaged Forge source directory: {application}"
             )
-        _verify_source(application, manifest)
+        if previous_record is None:
+            _verify_source(application, manifest)
+        else:
+            _verify_source(
+                application,
+                manifest,
+                expected_commit=previous_record.get("commit"),
+                expected_repositories=previous_record.get("repositories"),
+            )
 
     staging = application.parent / f".{application.name}.source-{uuid.uuid4().hex}"
     backup: Path | None = None
