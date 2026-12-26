@@ -356,6 +356,16 @@ def _validate_python(environment: Path, python_version: str) -> str:
     return output
 
 
+def _environment_name(environment: Path) -> str:
+    environment = Path(environment)
+    expected_parent = ROOT_PREFIX / "envs"
+    if environment.parent != expected_parent or not re.fullmatch(r"[a-z][a-z0-9_-]{1,63}", environment.name):
+        raise SunshineCloudError(
+            f"managed environments must be named under {expected_parent}: {environment}"
+        )
+    return environment.name
+
+
 @contextmanager
 def create_environment(
     environment: Path,
@@ -365,35 +375,48 @@ def create_environment(
 ) -> Iterator[EnvironmentTransaction]:
     ensure_core_tools()
     environment = Path(environment)
+    name = _environment_name(environment)
     environment.parent.mkdir(parents=True, exist_ok=True)
-    staging = environment.parent / f".{environment.name}.staging-{uuid.uuid4().hex}"
+    backup_root = ROOT_PREFIX / ".environment-backups"
+    backup_root.mkdir(mode=0o700, parents=True, exist_ok=True)
     backup: Path | None = None
     transaction: EnvironmentTransaction | None = None
+    created = False
     try:
+        if environment.is_symlink() or (environment.exists() and not environment.is_dir()):
+            raise SunshineCloudError(f"refusing to replace non-directory environment: {environment}")
+        if environment.exists():
+            backup = backup_root / f"{name}.{uuid.uuid4().hex}"
+            os.replace(environment, backup)
+
+        # Named environments are created directly at their canonical root-prefix
+        # location. Conda prefixes contain absolute paths, so never rename a
+        # populated staging prefix into place.
         run([
-            MICROMAMBA, "create", "-y", "-p", str(staging),
+            MICROMAMBA, "create", "--name", name, "--yes",
             "--channel", "conda-forge", "--strict-channel-priority",
             f"python={python_version}", "pip",
         ])
-        actual_python = _validate_python(staging, python_version)
+        created = True
+        actual_python = _validate_python(environment, python_version)
         if configure is not None:
-            configure(staging)
+            configure(environment)
         if validate is not None:
-            validate(staging)
+            validate(environment)
         packages = tuple(
-            line for line in run([UV, "pip", "freeze", "--python", str(_python(staging))]).stdout.splitlines()
+            line for line in run([UV, "pip", "freeze", "--python", str(_python(environment))]).stdout.splitlines()
             if line.strip()
         )
-        conda_result = run([MICROMAMBA, "list", "--json", "-p", str(staging)])
+        conda_result = run([MICROMAMBA, "list", "--json", "--name", name])
         try:
             inventory = json.loads(conda_result.stdout)
         except json.JSONDecodeError as exc:
             raise SunshineCloudError(
-                f"micromamba returned invalid package inventory for {staging}: {exc}"
+                f"micromamba returned invalid package inventory for {environment}: {exc}"
             ) from exc
         if not isinstance(inventory, dict):
             raise SunshineCloudError(
-                f"micromamba returned an invalid package inventory object for {staging}"
+                f"micromamba returned an invalid package inventory object for {environment}"
             )
         conda_packages = inventory.get("packages")
         if (
@@ -406,35 +429,27 @@ def create_environment(
             )
         ):
             raise SunshineCloudError(
-                f"micromamba returned an invalid package list for {staging}"
+                f"micromamba returned an invalid package list for {environment}"
             )
-        conda_packages = tuple(conda_packages)
-        if environment.is_symlink() or (environment.exists() and not environment.is_dir()):
-            raise SunshineCloudError(f"refusing to replace non-directory environment: {environment}")
-        if environment.exists():
-            backup = environment.parent / f".{environment.name}.backup-{uuid.uuid4().hex}"
-            os.replace(environment, backup)
-        try:
-            os.replace(staging, environment)
-        except OSError:
-            if backup is not None and backup.exists():
-                os.replace(backup, environment)
-                backup = None
-            raise
         transaction = EnvironmentTransaction(
-            environment, packages, actual_python, conda_packages, backup
+            environment, packages, actual_python, tuple(conda_packages), backup
         )
         yield transaction
     except BaseException:
-        if transaction is not None:
-            transaction.rollback()
+        if created:
+            try:
+                run([MICROMAMBA, "env", "remove", "--name", name, "--yes"], check=False)
+            except Exception:
+                shutil.rmtree(environment, ignore_errors=True)
+        if backup is not None and backup.exists():
+            if environment.exists():
+                shutil.rmtree(environment, ignore_errors=True)
+            os.replace(backup, environment)
         raise
     else:
-        if transaction is not None:
-            transaction.finalize()
-    finally:
-        if staging.exists():
-            shutil.rmtree(staging, ignore_errors=True)
+        if transaction is not None and backup is not None:
+            shutil.rmtree(backup, ignore_errors=True)
+            transaction.backup = None
 
 
 def install_python_requirements(
