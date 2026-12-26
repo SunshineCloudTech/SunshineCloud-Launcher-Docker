@@ -233,7 +233,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
         subprocess.run(["git", "init", str(app)], check=True, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Forge Test"], cwd=app, check=True)
         subprocess.run(["git", "config", "user.email", "forge-test@example.invalid"], cwd=app, check=True)
-        (app / ".gitignore").write_text("repositories/\\nconfig_states/\\n*.cache\\n")
+        (app / ".gitignore").write_text("repositories/\nconfig_states/\n*.cache\n")
         (app / "tracked.txt").write_text("pinned source")
         subprocess.run(["git", "add", ".gitignore", "tracked.txt"], cwd=app, check=True)
         subprocess.run(["git", "commit", "-m", "fixture"], cwd=app, check=True, capture_output=True)
