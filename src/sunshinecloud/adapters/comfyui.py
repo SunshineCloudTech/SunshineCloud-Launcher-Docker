@@ -123,6 +123,36 @@ def _service_is_active(status: str) -> bool:
 
 
 class ComfyUIAdapter(ApplicationAdapter):
+    def _backend_gpu_available(
+        self, backend: str, *, allow_missing_gpu: bool = False
+    ) -> bool:
+        if not backend.startswith("cuda-"):
+            return True
+        status = nvidia_status()
+        if not status.get("gpu_present"):
+            if allow_missing_gpu:
+                return False
+            raise SunshineCloudError(
+                f"ComfyUI backend {backend} requires a visible NVIDIA GPU; "
+                "install/enable the NVIDIA driver or select the CPU backend"
+            )
+        validate_cuda_backend_host(backend, status)
+        return True
+
+    @property
+    def launch_command(self) -> tuple[str, ...]:
+        record = self._installation_record()
+        if record is None:
+            raise SunshineCloudError("ComfyUI cannot launch without a trusted installation record")
+        backend = record.get("backend")
+        if not isinstance(backend, str) or backend not in self.manifest.compute_backends:
+            raise SunshineCloudError("ComfyUI installation record has an unsupported backend")
+        self._backend_gpu_available(backend)
+        command = list(self.manifest.launch_command)
+        if backend == "cpu":
+            command.append("--cpu")
+        return tuple(command)
+
     @property
     def capabilities(self) -> AdapterCapabilities:
         return AdapterCapabilities(
@@ -216,8 +246,7 @@ class ComfyUIAdapter(ApplicationAdapter):
                 f"ComfyUI requires one of these compute backends: {', '.join(self.manifest.compute_backends)}"
             )
         validate_backend(backend)
-        if backend in ("cuda-13.0", "cuda-13.2"):
-            validate_cuda_backend_host(backend, nvidia_status())
+        self._backend_gpu_available(backend, allow_missing_gpu=True)
         if shutil.which("git") is None:
             raise SunshineCloudError("git is required to install ComfyUI")
         ensure_core_tools()
