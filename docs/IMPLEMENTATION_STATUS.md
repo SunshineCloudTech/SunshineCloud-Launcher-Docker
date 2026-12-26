@@ -70,7 +70,7 @@ The CUDA jobs validate software wheel installation and application-side imports 
 
 | PR | Final head | Debian package | Deployment integration | Installer validation |
 |---|---|---|---|---|
-| #33 | `86552760ed09f6caab0698262277a49806f8534c` | `51920917087` — success (Debian 12/13) | `51920917045` — success (A1111 CPU/CUDA 12.6/CUDA 12.8; ComfyUI CPU/CUDA 12.6/CUDA 13.0 on Ubuntu 24.04) | `51920917046` — success (Debian 12/13 and Ubuntu 24.04/26.04) |
+| #33 | `59f61aa277db4a179fde4a407d647cc26948dff4` | `51921667700` — success (Debian 12/13) | `51921667639` — success (A1111 CPU/CUDA 12.6/CUDA 12.8; ComfyUI CPU/CUDA 12.6/CUDA 13.0 on Ubuntu 24.04) | `51921667641` — success (Debian 12/13 and Ubuntu 24.04/26.04) |
 
 All required jobs on the exact final PR head completed successfully. ComfyUI CPU deployment verified the real Supervisor service lifecycle and HTTP readiness at `/api/system_stats`; the three ComfyUI backend jobs verified pinned Python/PyTorch/torchvision packages and imports. CUDA service startup was deferred on hosted runners without physical NVIDIA devices. The dedicated physical GPU tensor smoke test was skipped because no eligible GPU runner was available; GPU inference is not claimed.
 
