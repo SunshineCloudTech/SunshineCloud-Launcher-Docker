@@ -16,16 +16,20 @@
     "python": "3.13",
     "environment_manager": "micromamba",
     "package_manager": "uv",
-    "compute_backends": ["cpu", "cuda-12.6", "cuda-13.2"],
+    "compute_backends": [
+      "cpu",
+      "cuda-12.6",
+      "cuda-13.0"
+    ],
     "pytorch": {
       "cpu": {
-        "torch": "2.15.0",
-        "torchvision": "0.29.2",
+        "torch": "2.14.1",
+        "torchvision": "0.29.1",
         "torchaudio": null,
         "index_url": "https://download.pytorch.org/whl/cpu",
         "cuda": null,
         "verification": "unverified",
-        "note": "Pinned CPU wheel pair from the PyTorch 2.15.0 release. ComfyUI upstream requires at least PyTorch 2.7 and recommends newer releases; the exact application integration is verified by the P2.4 CPU deployment workflow."
+        "note": "Pinned PyTorch 2.14.1/torchvision 0.29.1 CPU wheel pair. ComfyUI requires PyTorch 2.7 or newer; exact application integration is verified by the P2.4 CPU deployment workflow."
       },
       "cuda-12.6": {
         "torch": "2.14.1",
@@ -34,24 +38,31 @@
         "index_url": "https://download.pytorch.org/whl/cu126",
         "cuda": "12.6",
         "verification": "unverified",
-        "note": "Legacy CUDA 12.6 wheel pair retained for Pascal-class GPUs that are not supported by CUDA 13.x. PyTorch 2.14.1 is the last release line with published CUDA 12.6 wheels; physical-device inference is not claimed."
+        "note": "Legacy CUDA 12.6 wheel pair retained for Pascal-class NVIDIA GPUs. PyTorch 2.14.1 is the final supported release line with CUDA 12.6 wheels; physical-device inference is not claimed."
       },
-      "cuda-13.2": {
-        "torch": "2.15.0",
-        "torchvision": "0.29.2",
+      "cuda-13.0": {
+        "torch": "2.14.1",
+        "torchvision": "0.29.1",
         "torchaudio": null,
-        "index_url": "https://download.pytorch.org/whl/cu132",
-        "cuda": "13.2",
         "verification": "unverified",
-        "note": "Stable CUDA 13.2 wheel pair from PyTorch 2.15.0. ComfyUI upstream recommends CUDA 13.x for Turing and newer NVIDIA GPUs. CI verifies wheel installation and software imports only; physical GPU inference requires a GPU runner."
+        "index_url": "https://download.pytorch.org/whl/cu130",
+        "cuda": "13.0",
+        "note": "Modern CUDA 13.0 wheel pair for Turing and newer NVIDIA GPUs. Requires NVIDIA driver 580.65.06 or newer and compute capability 7.5 or newer; hosted CI validates software only."
       }
     },
     "dependencies": {
       "system_packages": [
-        ["libgl1"],
-        ["libglib2.0-0", "libglib2.0-0t64"]
+        [
+          "libgl1"
+        ],
+        [
+          "libglib2.0-0",
+          "libglib2.0-0t64"
+        ]
       ],
-      "requirements": ["requirements.txt"],
+      "requirements": [
+        "requirements.txt"
+      ],
       "python_packages": [],
       "repositories": []
     }
@@ -87,6 +98,8 @@
   "healthcheck": {
     "type": "http",
     "path": "/system_stats",
-    "expected_status": [200]
+    "expected_status": [
+      200
+    ]
   }
 }
