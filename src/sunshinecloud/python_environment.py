@@ -140,7 +140,7 @@ def validate_python_environment(
     freeze = run([UV, "pip", "freeze", "--python", str(python)])
     packages = tuple(line.strip() for line in freeze.stdout.splitlines() if line.strip())
     if tuple(metadata["packages"]) != packages:
-        raise SunshineCloudError("runtime metadata package inventory does not match the environment")
+        raise SunshineCloudError("runtime metadata uv package inventory does not match the environment")
     ensure_core_tools()
     conda_result = run([MICROMAMBA, "list", "--json", "-p", str(path)])
     try:
