@@ -342,7 +342,8 @@ class RuntimeTest(unittest.TestCase):
     @patch("sunshinecloud.runtime.run")
     def test_failed_create_keeps_existing_environment(self, run_mock, _ensure_mock):
         with tempfile.TemporaryDirectory() as directory:
-            environment = Path(directory) / "env"
+            environment = Path(directory) / "envs" / "env"
+            environment.parent.mkdir(parents=True)
             environment.mkdir()
             (environment / "old.marker").write_text("preserve", encoding="utf-8")
 
@@ -358,7 +359,7 @@ class RuntimeTest(unittest.TestCase):
                     with runtime.create_environment(environment, "3.10"):
                         self.fail("failed environment must not be yielded")
             self.assertEqual((environment / "old.marker").read_text(), "preserve")
-            self.assertEqual(list(Path(directory).glob(".env.staging-*")), [])
+            self.assertEqual(list((Path(directory) / ".environment-backups").glob("env.*")), [])
 
     @patch("sunshinecloud.runtime.ensure_core_tools")
     @patch("sunshinecloud.runtime.run")
@@ -366,14 +367,16 @@ class RuntimeTest(unittest.TestCase):
         self, run_mock, _ensure_mock
     ):
         with tempfile.TemporaryDirectory() as directory:
-            environment = Path(directory) / "env"
+            environment = Path(directory) / "envs" / "env"
+            environment.parent.mkdir(parents=True)
             environment.mkdir()
             (environment / "old.marker").touch()
 
             def fake_run(command, **_kwargs):
                 if command[0] == "micromamba" and command[1] == "create":
-                    staging = Path(command[command.index("-p") + 1])
-                    python = staging / "bin" / "python"
+                    name = command[command.index("--name") + 1]
+                    target = Path(directory) / "envs" / name
+                    python = target / "bin" / "python"
                     python.parent.mkdir(parents=True)
                     python.touch()
                 if command[0] == "micromamba" and command[1] == "list":
@@ -405,14 +408,14 @@ class RuntimeTest(unittest.TestCase):
                         transaction.conda_packages,
                         ({"name": "python", "version": "3.10.6"},),
                     )
-                    self.assertEqual(len(list(Path(directory).glob(".env.backup-*"))), 1)
+                    self.assertEqual(len(list((Path(directory) / ".environment-backups").glob("env.*"))), 1)
             create_command = next(
                 call.args[0] for call in run_mock.call_args_list
                 if call.args[0][:2] == ["micromamba", "create"]
             )
             self.assertIn("conda-forge", create_command)
             self.assertIn("--strict-channel-priority", create_command)
-            self.assertEqual(list(Path(directory).glob(".env.backup-*")), [])
+            self.assertEqual(list((Path(directory) / ".environment-backups").glob("env.*")), [])
 
     @patch("sunshinecloud.runtime.ensure_core_tools")
     @patch("sunshinecloud.runtime.run")
@@ -420,14 +423,16 @@ class RuntimeTest(unittest.TestCase):
         self, run_mock, _ensure_mock
     ):
         with tempfile.TemporaryDirectory() as directory:
-            environment = Path(directory) / "env"
+            environment = Path(directory) / "envs" / "env"
+            environment.parent.mkdir(parents=True)
             environment.mkdir()
             (environment / "old.marker").write_text("old", encoding="utf-8")
 
             def fake_run(command, **_kwargs):
                 if command[0] == "micromamba" and command[1] == "create":
-                    staging = Path(command[command.index("-p") + 1])
-                    python = staging / "bin" / "python"
+                    name = command[command.index("--name") + 1]
+                    target = Path(directory) / "envs" / name
+                    python = target / "bin" / "python"
                     python.parent.mkdir(parents=True)
                     python.touch()
                 if command[0] == "micromamba" and command[1] == "list":
@@ -446,7 +451,7 @@ class RuntimeTest(unittest.TestCase):
                         self.assertTrue((environment / "bin" / "python").exists())
                         raise RuntimeError("service configuration failed")
             self.assertEqual((environment / "old.marker").read_text(), "old")
-            self.assertEqual(list(Path(directory).glob(".env.backup-*")), [])
+            self.assertEqual(list((Path(directory) / ".environment-backups").glob("env.*")), [])
 
     @patch("sunshinecloud.runtime.ensure_core_tools")
     @patch("sunshinecloud.runtime.run")
@@ -455,15 +460,17 @@ class RuntimeTest(unittest.TestCase):
     ):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            environment = root / "env"
+            environment = root / "envs" / "env"
+            environment.parent.mkdir(parents=True)
             environment.mkdir()
             (environment / "old.marker").write_text("preserve", encoding="utf-8")
             attempts = 0
 
             def fake_run(command, **_kwargs):
                 if command[0] == "micromamba" and command[1] == "create":
-                    staging = Path(command[command.index("-p") + 1])
-                    python = staging / "bin" / "python"
+                    name = command[command.index("--name") + 1]
+                    target = Path(directory) / "envs" / name
+                    python = target / "bin" / "python"
                     python.parent.mkdir(parents=True)
                     python.touch()
                 if command[0] == "micromamba" and command[1] == "list":
@@ -491,15 +498,15 @@ class RuntimeTest(unittest.TestCase):
                     ):
                         self.fail("failed package configuration cannot activate")
                 self.assertEqual((environment / "old.marker").read_text(), "preserve")
-                self.assertEqual(list(root.glob(".env.staging-*")), [])
+                self.assertEqual(list((root / ".environment-backups").glob("env.*")), [])
 
                 with runtime.create_environment(
                     environment, "3.10", configure=configure
                 ) as transaction:
                     self.assertFalse((environment / "old.marker").exists())
                     self.assertEqual(transaction.python_version, "3.10.22")
-                self.assertEqual(list(root.glob(".env.staging-*")), [])
-                self.assertEqual(list(root.glob(".env.backup-*")), [])
+                self.assertEqual(list((root / ".environment-backups").glob("env.*")), [])
+                self.assertEqual(list((root / ".environment-backups").glob("env.*")), [])
 
 
 
