@@ -16,7 +16,7 @@ from .hardware import cuda_runtime_status, nvidia_status
 from .logging import configure_logging, operation_log, read_operation_logs
 from .operation_manager import OperationManager
 from .manifest import list_manifests, load_manifest
-from .permissions import assert_no_symlink_components, require_administrator, require_application_access
+from .permissions import assert_no_symlink_components, authorize_command
 from .runtime import initialize_core_tools, run, sha256
 
 
@@ -105,7 +105,7 @@ def application_lifecycle(argv: list[str]) -> int:
             print(__version__)
             return 0
         if args.command == "init-runtime":
-            require_administrator()
+            authorize_command("init-runtime")
             with _operation_manager().run("core", "init-runtime", None, ["init-runtime"]) as log_path:
                 print(f"Runtime initialization log: {log_path}", file=sys.stderr)
                 record = initialize_core_tools()
@@ -117,7 +117,7 @@ def application_lifecycle(argv: list[str]) -> int:
         adapter = adapter_for(args.application)
         backend = _resolve_backend(adapter, getattr(args, "backend", None), config)
         if args.command == "download-model":
-            require_administrator()
+            authorize_command("download-model")
             manifest = adapter.manifest
             destination = Path(manifest.data_path) / "models" / "Stable-diffusion"
             assert_no_symlink_components(destination)
@@ -143,8 +143,8 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "launch":
             state = Path("/var/lib/sunshinecloud/apps") / f"{args.application}.json"
+            authorize_command("launch", application_installed=state.is_file())
             if not state.is_file():
-                require_administrator()
                 with _operation_manager().run(args.application, "launch", backend, ["launch", args.application] + (["--backend", backend] if backend else []), postcondition=lambda: _verify_operation(adapter, "launch")) as log_path:
                     print(f"Deployment log: {log_path}", file=sys.stderr)
                     adapter.install(backend)
@@ -160,42 +160,41 @@ def application_lifecycle(argv: list[str]) -> int:
                         adapter.start()
                         print(f"{args.application}: {adapter.status()}")
             else:
-                require_application_access()
                 with _operation_manager().run(args.application, "start", None, ["start", args.application], postcondition=lambda: _verify_operation(adapter, "start")):
                     adapter.start()
                 print(f"{args.application}: {adapter.status()}")
             return 0
         if args.command == "install":
-            require_administrator()
+            authorize_command("install")
             with _operation_manager().run(args.application, "install", backend, ["install", args.application] + (["--backend", backend] if backend else []), postcondition=lambda: _verify_operation(adapter, "install")) as log_path:
                 print(f"Deployment log: {log_path}", file=sys.stderr)
                 adapter.install(backend)
             print(f"{args.application}: installed")
             return 0
         if args.command == "start":
-            require_application_access()
+            authorize_command("start")
             with _operation_manager().run(args.application, "start", None, ["start", args.application], postcondition=lambda: _verify_operation(adapter, "start")):
                 adapter.start()
             print(f"{args.application}: started")
             return 0
         if args.command == "stop":
-            require_application_access()
+            authorize_command("stop")
             with _operation_manager().run(args.application, "stop", None, ["stop", args.application], postcondition=lambda: _verify_operation(adapter, "stop")):
                 adapter.stop()
             print(f"{args.application}: stopped")
             return 0
         if args.command == "restart":
-            require_application_access()
+            authorize_command("restart")
             with _operation_manager().run(args.application, "restart", None, ["restart", args.application], postcondition=lambda: _verify_operation(adapter, "restart")):
                 adapter.restart()
             print(f"{args.application}: restarted")
             return 0
         if args.command == "status":
-            require_application_access()
+            authorize_command("status")
             print(adapter.status())
             return 0
         if args.command == "logs":
-            require_application_access()
+            authorize_command("logs")
             if args.operations and args.list_operations:
                 parser.error("--operations and --list-operations cannot be used together")
             if args.operations or args.list_operations:
@@ -204,14 +203,14 @@ def application_lifecycle(argv: list[str]) -> int:
                 print(adapter.logs(args.lines))
             return 0
         if args.command == "upgrade":
-            require_administrator()
+            authorize_command("upgrade")
             with _operation_manager().run(args.application, "upgrade", backend, ["upgrade", args.application] + (["--backend", backend] if backend else []), postcondition=lambda: _verify_operation(adapter, "upgrade")) as log_path:
                 print(f"Upgrade log: {log_path}", file=sys.stderr)
                 adapter.upgrade(backend)
             print(f"{args.application}: upgraded")
             return 0
         if args.command == "reconfigure":
-            require_administrator()
+            authorize_command("reconfigure")
             with _operation_manager().run(args.application, "reconfigure", None, ["reconfigure", args.application], postcondition=lambda: _verify_operation(adapter, "reconfigure")) as log_path:
                 print(f"Reconfiguration log: {log_path}", file=sys.stderr)
                 if not adapter.capabilities.service_reconfiguration:
@@ -225,7 +224,7 @@ def application_lifecycle(argv: list[str]) -> int:
                 print(f"{args.application}: not installed; nothing to reconfigure")
             return 0
         if args.command == "uninstall":
-            require_administrator()
+            authorize_command("uninstall")
             if args.purge_data:
                 confirm = input(
                     f"Delete persistent data for {args.application}? Type {args.application} to confirm: "
@@ -239,7 +238,7 @@ def application_lifecycle(argv: list[str]) -> int:
             print(f"{args.application}: uninstalled")
             return 0
         if args.command == "health":
-            require_application_access()
+            authorize_command("health")
             return 0 if adapter.healthcheck() else 1
         return 2
     except (SunshineCloudError, UnsupportedApplicationError, NotInstalledError, ValueError) as exc:
