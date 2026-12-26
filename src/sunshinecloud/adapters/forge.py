@@ -466,8 +466,10 @@ class ForgeAdapter(ApplicationAdapter):
             if value not in trusted:
                 run([*command, "--add", "safe.directory", value], cwd=data)
                 trusted.add(value)
-        metadata = config.stat()
-        if metadata.st_uid != account.pw_uid or stat.S_IMODE(metadata.st_mode) != 0o600:
+        os.chown(config, account.pw_uid, account.pw_gid)
+        os.chmod(config, 0o600)
+        metadata = config.stat(follow_symlinks=False)
+        if metadata.st_uid != account.pw_uid or metadata.st_gid != account.pw_gid or stat.S_IMODE(metadata.st_mode) != 0o600:
             raise SunshineCloudError(f"Forge Git global config ownership/mode is unsafe: {config}")
 
     def _validate_torch(
