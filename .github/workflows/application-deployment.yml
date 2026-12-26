@@ -362,7 +362,7 @@ jobs:
           sudo stat -c '%U:%G %a %n' "$environment/sunshinecloud-runtime.json"
           test "$(sudo stat -c '%U:%G:%a' "$environment/sunshinecloud-runtime.json")" = "root:root:640"
           test "$(sudo -u comfyui git -c safe.directory="$application" -C "$application" rev-parse HEAD)" = "42fcf290e59d10fc02f0ffeda9a2be8232402b88"
-          sudo -u comfyui env HOME="$data" BACKEND="$BACKEND" "$python" -B - <<'PY'
+          sudo -u comfyui env HOME="$data" BACKEND="$BACKEND" PYTHONPATH="$application" "$python" -B - <<'PY'
           import json
           import os
           import torch
