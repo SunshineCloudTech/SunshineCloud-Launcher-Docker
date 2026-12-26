@@ -44,6 +44,7 @@ class PythonEnvironment:
     python_version: str
     packages: tuple[str, ...]
     dependency_input: str | None = None
+    conda_packages: tuple[dict, ...] = ()
 
 
 @dataclass
@@ -91,6 +92,7 @@ def validate_python_environment(
     expected_version: str | None = None,
     *,
     application_id: str,
+    require_root_owned_metadata: bool = False,
 ) -> PythonEnvironment:
     path = Path(environment).absolute()
     metadata = _read_owned_metadata(path, application_id)
@@ -136,7 +138,8 @@ def validate_python_environment(
     ):
         raise SunshineCloudError("runtime metadata Micromamba package inventory does not match the environment")
     return PythonEnvironment(
-        path, python, interpreter.version, packages, metadata.get("dependency_input")
+        path, python, interpreter.version, packages, metadata.get("dependency_input"),
+        tuple(metadata["conda_packages"]),
     )
 
 
@@ -272,6 +275,7 @@ def create_python_environment(
             managed.python_version,
             tuple(managed.packages),
             dependency_input,
+            tuple(managed.conda_packages),
         )
         yield PythonEnvironmentTransaction(environment_record)
 
@@ -305,6 +309,18 @@ def _read_owned_metadata(
     if path.is_symlink() or not path.is_dir() or not (path / "conda-meta").is_dir():
         raise SunshineCloudError(f"not a Micromamba-managed environment: {path}")
     metadata_path = path / _METADATA
+    if require_root_owned_metadata:
+        if metadata_path.is_symlink() or not metadata_path.is_file():
+            raise SunshineCloudError(f"managed runtime metadata is missing or unsafe: {metadata_path}")
+        metadata_stat = metadata_path.stat()
+        if (
+            metadata_stat.st_uid != 0
+            or (metadata_stat.st_mode & 0o022)
+            or (metadata_stat.st_mode & 0o777) != 0o640
+        ):
+            raise SunshineCloudError(
+                f"runtime metadata must be root-owned and mode 0640: {metadata_path}"
+            )
     if metadata_path.is_symlink() or not metadata_path.is_file():
         raise SunshineCloudError(f"managed runtime metadata is missing or unsafe: {metadata_path}")
     try:
