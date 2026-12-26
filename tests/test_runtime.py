@@ -235,12 +235,25 @@ class RuntimeTest(unittest.TestCase):
                     extra_requirements=["joblib==1.4.2", "torch==9.9.9"],
                 )
         self.assertEqual(len(observed), 2)
-        self.assertIn("Pillow==9.5.0", observed[0][1])
-        self.assertNotIn("torch\n", observed[0][1])
-        self.assertIn("fastapi>=0.90", observed[1][1])
-        self.assertNotIn("torchvision", observed[1][1])
-        self.assertIn("joblib==1.4.2", observed[0][1])
-        self.assertNotIn("torch==9.9.9", observed[0][1])
+        self.assertEqual(observed[0][1].splitlines(), ["Pillow==9.5.0", "joblib==1.4.2"])
+        self.assertEqual(observed[1][1].splitlines(), ["fastapi>=0.90"])
+
+
+    @patch("sunshinecloud.runtime.ensure_core_tools")
+    @patch("sunshinecloud.runtime.run")
+    def test_extra_requirement_rejects_newlines_before_uv(self, run_mock, _ensure_mock):
+        with tempfile.TemporaryDirectory() as directory:
+            requirement = Path(directory) / "requirements.txt"
+            requirement.write_text("Pillow==9.5.0\n", encoding="utf-8")
+            (Path(directory) / "bin").mkdir()
+            (Path(directory) / "bin" / "python").touch()
+            with self.assertRaisesRegex(SunshineCloudError, "single-line strings"):
+                runtime.install_python_requirements(
+                    Path(directory),
+                    [requirement],
+                    extra_requirements=["joblib==1.4.2\n--index-url=https://example.com"],
+                )
+        run_mock.assert_not_called()
 
     @patch("sunshinecloud.runtime.ensure_core_tools")
     @patch("sunshinecloud.runtime.subprocess.run")

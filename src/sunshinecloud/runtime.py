@@ -420,8 +420,8 @@ def install_python_requirements(
         if (
             not isinstance(extra, str)
             or not extra
-            or "\\n" in extra
-            or "\\r" in extra
+            or "\n" in extra
+            or "\r" in extra
         ):
             raise SunshineCloudError(
                 "additional Python requirements must be single-line strings"
@@ -453,7 +453,7 @@ def install_python_requirements(
         temporary = Path(temporary_name)
         try:
             with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                stream.write("\\n".join(filtered) + "\\n")
+                stream.write("\n".join(filtered) + "\n")
             run([
                 UV, "pip", "install", "--python", str(python),
                 "--requirements", str(temporary),
