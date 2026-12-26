@@ -3,14 +3,14 @@
 **Audit baseline:** `84ba1f0ec705052d31ba7cc758c604abfd3dc9d5`  
 **P1.6 implementation merge:** `13095d5ba75bf49340fd8392c5168ae6868c5994`  
 **P1 completion-status documentation merge:** `e0aa219c8b19dd3552ac0ef7ae39c956e88d9bd2`  
-**Status:** P0.1–P0.8, P1.1–P1.6, P2.1–P2.3 complete. P2.4 ComfyUI adapter is under implementation on `feat/p2-4-comfyui-adapter`; it is not merged or released.
+**Status:** P0.1–P0.8, P1.1–P1.6, and P2.1–P2.4 complete after PR #33 merge. P2.5 Forge, P2.6 cross-application integration, and P2.7 V1.0 release gate remain open. Physical GPU inference remains unverified because no eligible GPU runner is available.
 
 ## Repository facts
 
 - P0 baseline audit covered source, tests, Debian packaging, CI workflows, and docs.
 - P0.8 authoritative product/architecture/roadmap/acceptance baseline was merged in PR #16.
 - PR #17 introduced manifest schema versioning; PR #19 made `schema_version` mandatory in accordance with the V1.0 clean-break policy.
-- Main branch currently contains the AUTOMATIC1111 adapter and manifest. P2.4 adds a ComfyUI adapter/manifest on an unmerged feature branch; it is not yet a main-branch or released capability.
+- Main branch contains the AUTOMATIC1111 adapter and manifest; PR #33 adds the independently registered ComfyUI adapter and manifest after merge.
 - Forge remains the P2.5 adapter target.
 - Existing core modules include CLI, manifest validation, adapter base/registry, runtime, hardware, permissions, logging, operations, and Supervisor service/config transaction support.
 
@@ -39,18 +39,18 @@
 | P2.2 Shared lifecycle foundation | Complete | PR #14 merged at `d1126765b604b097d8eaee65b82faa7c684eb532`. Includes explicit adapter registry/capabilities, structured operation outcomes, atomic JSON sidecars, shared argv-based command execution with timeout and separate output streams, administrative operation logging, and credential redaction. Final-head Debian package and Ubuntu deployment checks passed (runs `51825037958` and `51825037902` on PR head `9a3fc2138c7424f3ac1fc04c4c9e43f307809b7e`). |
 | P2.3 Python runtime/dependency primitives | Complete | Corrective PR #32 merged as `6ec29e4f7deafbe29cb0b84d1ed5062084476041` (final head `ae0c99efac0f510ec3574ea74d1b56849878a9b7`). Micromamba owns environment creation and lifecycle; uv installs packages only inside the managed prefix. Manifest requires explicit manager declarations; ownership metadata and package inventories are validated. Debian 12/13 and Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 real Micromamba + uv integration passed. Physical GPU inference was not tested. |
  
-| P2.4 ComfyUI adapter | Validation in progress — unmerged | PR #33 pins ComfyUI 0.50.0 at `42fcf290e59d10fc02f0ffeda9a2be8232402b88`, Python 3.13, Micromamba + uv, isolated `comfyui` service identity, `/api/system_stats` readiness, and persistent `--base-directory`. CPU, CUDA 12.6 and CUDA 13.0 wheel stacks install and import successfully; the previous latest-head deployment run failed only in the CPU job's CI data-directory permission assertion after HTTP readiness passed. The assertion now checks as the `comfyui` service user; the deprecated unprefixed API route was replaced with `/api/system_stats`. Latest-head CI rerun is pending; do not claim P2.4 acceptance until it passes. See `docs/P2.4_COMFYUI_ADAPTER.md`. |
-| P2.5 Forge adapter | Not started | Audit upstream source/runtime and implement an independent adapter after P2.4 passes. |
-| P2.6 Cross-application integration | Not started | Validate isolation, operations, data, failure/rollback, and Debian/Ubuntu support across A1111, ComfyUI and Forge. |
-| P2.7 V1.0 release gate | Not started | Final docs, package/release workflows, support matrix, upgrade/uninstall policy, and acceptance evidence. |
+| P2.4 ComfyUI adapter | Complete | PR #33 final head `86552760ed09f6caab0698262277a49806f8534c` passed all required checks: Debian 12/13 package (`51920917087`), installer validation and install matrix across Debian 12/13 and Ubuntu 24.04/26.04 (`51920917046`), and Ubuntu 24.04 deployment matrix for A1111 CPU/CUDA 12.6/CUDA 12.8 plus ComfyUI CPU/CUDA 12.6/CUDA 13.0 (`51920917045`). ComfyUI CPU completed real Supervisor start/stop and `/api/system_stats` readiness. CUDA jobs verified pinned wheel versions/imports; no physical GPU inference claim. Merge commit and main push validation are recorded below. |
+| P2.5 Forge adapter | Next | Audit Forge upstream source, Python/dependency/Torch/CUDA requirements, launch flags, data layout and update behavior; implement an independent adapter/manifest with no app-specific Core branches. Preserve existing A1111 and ComfyUI paths/data. |
+| P2.6 Cross-application integration | Not started | Validate simultaneous A1111/ComfyUI/Forge operation, independent environments and service identities, locks/operation records, ports, data boundaries, rollback, upgrade/reconfigure/uninstall, and package/installer lifecycle. |
+| P2.7 V1.0 release gate | Not started | Complete user documentation, support matrix, release artifact/versioning, clean-install/upgrade/uninstall acceptance, security review, and evidence-backed final sign-off. |
 
 ## F01-F09 status
 
 | Module | Status | Evidence and gap |
 |---|---|---|
 | F01 Platform Core | Partial | P1 core contracts are complete: CLI, manifest, adapter registry/contracts, OperationManager and durable records, versioned configuration, typed errors, permission policy and logging. Broader platform API/UI and cross-application coverage remain incomplete in later stages. |
-| F02 Application Management | Partial | A1111 is merged and supported. ComfyUI is in the unmerged P2.4 branch pending latest-head acceptance; Forge remains unimplemented. |
-| F03 Runtime Management | Partial | Required Micromamba ownership, uv package installation, managed-prefix metadata, inventory and real integration are validated in P2.3. Per-application PyTorch/CUDA compatibility and full ComfyUI/Forge runtime integration remain in P2.4–P2.6. |
+| F02 Application Management | Partial | A1111 and ComfyUI adapters are merged; Forge remains the P2.5 target. Shared cross-application lifecycle acceptance remains in P2.6. |
+| F03 Runtime Management | Partial | Micromamba-owned environments and uv package installation are established; A1111 and ComfyUI have manifest-driven runtime plans. Forge integration and physical GPU tensor/inference verification remain open. |
 | F04 Model Management | Not implemented | One fixed A1111 model-download command and checkpoint scan only; no shared catalog/provider/task/storage/reference subsystem. |
 | F05 Hardware Management | Partial | NVIDIA and CUDA/PyTorch diagnostics exist; complete CPU/RAM/disk/GPU capability model and evidence taxonomy incomplete. |
 | F06 Service Management | Partial | Supervisor integration and config transaction exist; backend-neutral service contract and multi-app validation incomplete. |
@@ -66,13 +66,15 @@
 
 The CUDA jobs validate software wheel installation and application-side imports on CPU-only hosted runners. They do not establish physical GPU inference.
 
-## P2.4 latest deployment evidence
+## P2.4 exact-head CI evidence
 
-- Previous head `619e1f28a8679a9b580592a44c011818b1d25c92`: Debian package run `51897689918` success; installer run `51897689876` success; deployment run `51897689953` failed only in ComfyUI CPU verification after successful install, imports and HTTP readiness.
-- Failure root cause: the CI runner attempted to traverse service-owned mode-0750 ComfyUI data directories as the unprivileged runner account. The runtime directories are intentionally restricted; the test must inspect them as `comfyui`.
-- Corrective changes: check persistent directories as `comfyui`; use the non-deprecated `/api/system_stats` endpoint consistently in the manifest, adapter tests, deployment workflow and documentation.
-- Current rerun is attached to the latest PR head and remains pending; no merge until all required checks pass.
+| PR | Final head | Debian package | Deployment integration | Installer validation |
+|---|---|---|---|---|
+| #33 | `86552760ed09f6caab0698262277a49806f8534c` | `51920917087` — success (Debian 12/13) | `51920917045` — success (A1111 CPU/CUDA 12.6/CUDA 12.8; ComfyUI CPU/CUDA 12.6/CUDA 13.0 on Ubuntu 24.04) | `51920917046` — success (Debian 12/13 and Ubuntu 24.04/26.04) |
 
+All required jobs on the exact final PR head completed successfully. ComfyUI CPU deployment verified the real Supervisor service lifecycle and HTTP readiness at `/api/system_stats`; the three ComfyUI backend jobs verified pinned Python/PyTorch/torchvision packages and imports. CUDA service startup was deferred on hosted runners without physical NVIDIA devices. The dedicated physical GPU tensor smoke test was skipped because no eligible GPU runner was available; GPU inference is not claimed.
+
+After merge, verify main-branch push workflows and record the merge commit and exact main CI evidence here.
 
 - Application source, runtime environment, configuration, and user data have separate lifecycles.
 - Target source roots: `/app/stable-diffusion-webui/`, `/app/stable-diffusion-webui-forge/`, `/app/stable-diffusion-comfyui/`.
