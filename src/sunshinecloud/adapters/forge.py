@@ -501,7 +501,13 @@ class ForgeAdapter(ApplicationAdapter):
                 f"Forge PyTorch runtime mismatch: expected {expected}, got {actual}"
             )
         run(
-            [str(python), "-B", "-c", "import clip; import gradio; import ldm"],
+            [
+                str(python),
+                "-B",
+                "-c",
+                "import clip; import gradio; import backend.memory_management; "
+                "import modules.paths; import modules.launch_utils; import modules.shared",
+            ],
             cwd=Path(self.manifest.application_path),
         )
 
