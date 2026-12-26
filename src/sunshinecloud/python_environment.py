@@ -48,7 +48,6 @@ class PythonEnvironment:
 @dataclass
 class PythonEnvironmentTransaction:
     environment: PythonEnvironment
-    backup: Path | None
 
 
 
