@@ -705,6 +705,8 @@ class ComfyUIAdapter(ApplicationAdapter):
             environment = Path(self.manifest.environment_path)
             application = Path(self.manifest.application_path)
             data = self._data_root()
+            self._validate_data_root()
+            self._ensure_data_directories(data)
             assert_no_symlink_components(environment)
             assert_no_symlink_components(application)
             secure_tree(environment, group_name=self.manifest.user, owner_name=self.manifest.user)
