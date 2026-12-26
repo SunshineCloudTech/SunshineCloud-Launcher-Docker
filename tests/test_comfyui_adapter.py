@@ -163,6 +163,56 @@ class ComfyUIAdapterTest(unittest.TestCase):
                 with self.assertRaisesRegex(Exception, "without a trusted installation record"):
                     adapter.uninstall()
 
+    def test_uninstall_preserves_managed_files_when_supervisor_stop_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            application = root / "source"
+            environment = root / "environment"
+            data = root / "data"
+            supervisor_dir = root / "supervisor"
+            for path in (application, environment, data, supervisor_dir):
+                path.mkdir()
+            state_path = root / "comfyui.json"
+            state_path.write_text("{}", encoding="utf-8")
+            config_path = supervisor_dir / f"{self.manifest.supervisor_program}.conf"
+            config_path.write_text(
+                f"[program:{self.manifest.supervisor_program}]\\n"
+                f"command=/usr/bin/sunshinecloud-internal-run {self.manifest.id}\\n",
+                encoding="utf-8",
+            )
+            manifest = replace(
+                self.manifest,
+                application_path=str(application),
+                environment_path=str(environment),
+                data_path=str(data),
+            )
+            adapter = ComfyUIAdapter(manifest)
+            with (
+                patch("sunshinecloud.adapters.comfyui.require_administrator"),
+                patch("sunshinecloud.adapters.comfyui.application_lock"),
+                patch.object(adapter, "_state_path", return_value=state_path),
+                patch.object(adapter, "_installation_record", return_value={"application": "comfyui"}),
+                patch.object(adapter, "_assert_uninstall_ownership"),
+                patch("sunshinecloud.adapters.comfyui.supervisor.CONFIG_DIR", supervisor_dir),
+                patch("sunshinecloud.adapters.comfyui.supervisor.manager_is_running", return_value=True),
+                patch(
+                    "sunshinecloud.adapters.comfyui.supervisor.control",
+                    side_effect=[
+                        "sunshinecloud-comfyui RUNNING pid 123",
+                        SunshineCloudError("injected stop failure"),
+                    ],
+                ) as control,
+                patch("sunshinecloud.adapters.comfyui.supervisor.remove_config") as remove_config,
+            ):
+                with self.assertRaisesRegex(SunshineCloudError, "injected stop failure"):
+                    adapter.uninstall()
+            self.assertTrue(application.is_dir())
+            self.assertTrue(environment.is_dir())
+            self.assertTrue(data.is_dir())
+            self.assertTrue(state_path.is_file())
+            remove_config.assert_not_called()
+            self.assertEqual(control.call_count, 2)
+
     def test_uninstall_refuses_environment_without_trusted_ownership_metadata(self):
         from types import SimpleNamespace
         with tempfile.TemporaryDirectory() as directory:
