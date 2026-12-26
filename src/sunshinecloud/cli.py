@@ -103,6 +103,7 @@ def application_lifecycle(argv: list[str]) -> int:
     logger = configure_logging(args.verbose)
     try:
         config = load_config()
+        logger = configure_logging(args.verbose, config.log_level)
         if args.command == "list":
             for manifest in list_manifests():
                 print(f"{manifest.id}\t{manifest.name}\tv{manifest.version}")
@@ -469,7 +470,7 @@ def admin_entry() -> int:
     args = sys.argv[1:]
     if not args or args[0] not in ("install", "upgrade", "reconfigure", "uninstall", "launch", "init-runtime"):
         print(
-            "usage: sunshinecloud-admin {install|upgrade|uninstall|launch|init-runtime} [arguments]",
+            "usage: sunshinecloud-admin {install|upgrade|reconfigure|uninstall|launch|init-runtime} [arguments]",
             file=sys.stderr,
         )
         return 2
