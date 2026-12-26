@@ -152,6 +152,7 @@ def install_requirements(
     """Install packages with uv into an explicitly owned Micromamba prefix."""
     path = Path(environment).absolute()
     metadata = _read_owned_metadata(path, application_id, allow_staging=True)
+    _ensure_uv()
     python = path / "bin" / "python"
     if not python.is_file():
         raise SunshineCloudError(f"Python interpreter missing from environment: {python}")
