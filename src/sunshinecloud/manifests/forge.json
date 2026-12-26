@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "id": "forge",
+  "name": "Stable Diffusion WebUI Forge",
+  "version": "2.0.1v1.10.1",
+  "source": {
+    "repository": "https://github.com/lllyasviel/stable-diffusion-webui-forge",
+    "commit": "dfdcbab685e57677014f05a3309b48cc87383167"
+  },
+  "paths": {
+    "application": "/app/stable-diffusion-webui-forge",
+    "environment": "/opt/sunshinecloud/environments/forge",
+    "data": "/var/lib/sunshinecloud/forge"
+  },
+  "runtime": {
+    "python": "3.10",
+    "environment_manager": "micromamba",
+    "package_manager": "uv",
+    "compute_backends": [
+      "cpu",
+      "cuda-12.1"
+    ],
+    "pytorch": {
+      "cpu": {
+        "torch": "2.3.1",
+        "torchvision": "0.18.1",
+        "torchaudio": null,
+        "index_url": "https://download.pytorch.org/whl/cpu",
+        "cuda": null,
+        "verification": "unverified",
+        "note": "Pinned PyTorch 2.3.1/torchvision 0.18.1 CPU pair selected from Forge upstream compatibility baseline; real deployment validation is required."
+      },
+      "cuda-12.1": {
+        "torch": "2.3.1",
+        "torchvision": "0.18.1",
+        "torchaudio": null,
+        "index_url": "https://download.pytorch.org/whl/cu121",
+        "cuda": "12.1",
+        "verification": "unverified",
+        "note": "Forge upstream recommends PyTorch 2.3.1/torchvision 0.18.1 with CUDA 12.1. Driver floor 525.60.13; hosted CI can validate wheels/imports but not GPU execution."
+      }
+    },
+    "dependencies": {
+      "system_packages": [
+        [
+          "libgl1"
+        ],
+        [
+          "libglib2.0-0",
+          "libglib2.0-0t64"
+        ],
+        [
+          "libsm6"
+        ],
+        [
+          "libxext6"
+        ],
+        [
+          "libxrender1"
+        ]
+      ],
+      "requirements": [
+        "requirements_versions.txt"
+      ],
+      "python_packages": [
+        {
+          "url": "https://github.com/openai/CLIP/archive/d50d76daa670286dd6cacf3bcd80b5e4823fc8e1.zip",
+          "no_dependencies": true,
+          "build_constraints": [
+            "setuptools==69.5.1"
+          ]
+        }
+      ],
+      "repositories": [
+        {
+          "name": "stable-diffusion-webui-assets",
+          "url": "https://github.com/AUTOMATIC1111/stable-diffusion-webui-assets.git",
+          "commit": "6f7db241d2f8ba7457bac5ca9753331f0c266917"
+        },
+        {
+          "name": "huggingface_guess",
+          "url": "https://github.com/lllyasviel/huggingface_guess.git",
+          "commit": "84826248b49bb7ca754c73293299c4d4e23a548d"
+        },
+        {
+          "name": "BLIP",
+          "url": "https://github.com/salesforce/BLIP.git",
+          "commit": "48211a1594f1321b00f14c9f7a5b4813144b2fb9"
+        }
+      ]
+    }
+  },
+  "service": {
+    "supervisor_program": "sunshinecloud-forge",
+    "host": "127.0.0.1",
+    "port": 7861,
+    "user": "forge"
+  },
+  "launch": {
+    "command": [
+      "{environment}/bin/python",
+      "{application}/launch.py",
+      "--skip-prepare-environment",
+      "--disable-xformers",
+      "--no-download-sd-model",
+      "--data-dir",
+      "{data}",
+      "--server-name",
+      "127.0.0.1",
+      "--port",
+      "7861"
+    ],
+    "environment": {
+      "PYTHONNOUSERSITE": "1",
+      "PYTHONDONTWRITEBYTECODE": "1",
+      "PIP_DISABLE_PIP_VERSION_CHECK": "1",
+      "HF_HUB_DISABLE_TELEMETRY": "1",
+      "DO_NOT_TRACK": "1",
+      "SSL_CERT_FILE": "/etc/ssl/certs/ca-certificates.crt",
+      "SSL_CERT_DIR": "/etc/ssl/certs"
+    }
+  },
+  "healthcheck": {
+    "type": "http",
+    "path": "/",
+    "expected_status": [
+      200
+    ]
+  }
+}
