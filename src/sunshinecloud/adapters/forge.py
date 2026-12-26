@@ -254,7 +254,9 @@ class ForgeAdapter(ApplicationAdapter):
         self._require_gpu(backend)
         command = list(self.manifest.launch_command)
         if backend == "cpu":
-            command.extend(["--always-cpu", "--skip-torch-cuda-test"])
+            # Forge's parser provides --use-cpu, not A1111's --always-cpu.
+            # xformers is opt-in upstream, so never pass --xformers.
+            command.extend(["--use-cpu", "all", "--skip-torch-cuda-test"])
         return tuple(command)
 
     def _state_path(self) -> Path:
@@ -346,6 +348,12 @@ class ForgeAdapter(ApplicationAdapter):
         if adopt or not existed:
             os.chown(directory, account.pw_uid, account.pw_gid)
             os.chmod(directory, 0o750)
+        else:
+            root_metadata = directory.stat(follow_symlinks=False)
+            if root_metadata.st_uid != account.pw_uid or root_metadata.st_gid != account.pw_gid:
+                raise SunshineCloudError(
+                    f"Forge config_states root is not owned by {self.manifest.user}: {directory}"
+                )
         for current, directories, files in os.walk(directory, followlinks=False):
             for name in tuple(directories) + tuple(files):
                 item = Path(current) / name
@@ -359,6 +367,49 @@ class ForgeAdapter(ApplicationAdapter):
                     raise SunshineCloudError(
                         f"Forge config_states entry is not owned by {self.manifest.user}: {item}"
                     )
+
+    def _configure_git_safe_directory(self, application: Path, data: Path) -> None:
+        """Trust only the verified Forge checkout and its three pinned repos."""
+        account = pwd.getpwnam(self.manifest.user)
+        if data.is_symlink() or not data.is_dir() or data.stat().st_uid != account.pw_uid:
+            raise SunshineCloudError(f"Forge service HOME is missing or unsafe: {data}")
+        config = data / ".gitconfig"
+        if config.is_symlink() or (config.exists() and not config.is_file()):
+            raise SunshineCloudError(f"Forge Git global config is unsafe: {config}")
+        if config.exists():
+            owner = config.stat().st_uid
+            if owner == 0:
+                os.chown(config, account.pw_uid, account.pw_gid)
+            elif owner != account.pw_uid:
+                raise SunshineCloudError(f"Forge Git global config has unexpected owner: {config}")
+            os.chmod(config, 0o600)
+        runuser = shutil.which("runuser")
+        if not runuser:
+            raise SunshineCloudError("runuser is required to configure Forge Git safe.directory")
+        command = [
+            runuser, "--user", self.manifest.user, "--", "env", f"HOME={data}",
+            "git", "config", "--file", str(config), "--no-includes",
+        ]
+        result = run([*command, "--get-all", "safe.directory"], cwd=data, check=False)
+        if result.returncode not in (0, 1):
+            raise SunshineCloudError(
+                f"could not read Forge Git safe.directory settings: {result.stdout.strip()}"
+            )
+        trusted = {line.strip() for line in result.stdout.splitlines() if line.strip()}
+        paths = [
+            application,
+            *(application / "repositories" / item["name"] for item in self.manifest.repositories),
+        ]
+        for path in paths:
+            if path.is_symlink() or not path.is_dir():
+                raise SunshineCloudError(f"cannot trust missing or unsafe Forge Git checkout: {path}")
+            value = str(path)
+            if value not in trusted:
+                run([*command, "--add", "safe.directory", value], cwd=data)
+                trusted.add(value)
+        metadata = config.stat()
+        if metadata.st_uid != account.pw_uid or stat.S_IMODE(metadata.st_mode) != 0o600:
+            raise SunshineCloudError(f"Forge Git global config ownership/mode is unsafe: {config}")
 
     def _validate_torch(self, backend: str, python: Path) -> None:
         spec = self.manifest.pytorch[backend]
@@ -378,7 +429,10 @@ class ForgeAdapter(ApplicationAdapter):
             raise SunshineCloudError(
                 f"Forge PyTorch runtime mismatch: expected {expected}, got {actual}"
             )
-        run([str(python), "-B", "-c", "import clip; import gradio; import ldm"], cwd=Path(self.manifest.application_path))
+        run(
+            [str(python), "-B", "-c", "import clip; import gradio; import ldm"],
+            cwd=Path(self.manifest.application_path),
+        )
 
     def validate(self, backend: str | None = None) -> None:
         if backend is None or backend not in self.manifest.compute_backends:
@@ -570,6 +624,7 @@ class ForgeAdapter(ApplicationAdapter):
                         secure_runtime_metadata(environment)
                         secure_tree(application)
                         self._prepare_config_states(application, adopt=True)
+                        self._configure_git_safe_directory(application, data)
                         verify_application_permissions(
                             application, environment, data,
                             environment_user=self.manifest.user,

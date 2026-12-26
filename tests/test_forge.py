@@ -52,9 +52,10 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         with patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}), patch.object(adapter, "_require_gpu", return_value=True):
             command = adapter.launch_command
         self.assertIn("--skip-prepare-environment", command)
-        self.assertIn("--disable-xformers", command)
-        self.assertIn("--always-cpu", command)
+        self.assertIn("--use-cpu", command)
+        self.assertIn("all", command)
         self.assertIn("--skip-torch-cuda-test", command)
+        self.assertNotIn("--xformers", command)
         self.assertIn("--data-dir", command)
         self.assertIn("/var/lib/sunshinecloud/forge", command)
         self.assertNotIn("pip", " ".join(command))
