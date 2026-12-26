@@ -586,15 +586,11 @@ class ComfyUIAdapter(ApplicationAdapter):
             record = self._installation_record()
             if record is None:
                 return False
-            report = self._installation_report()
-            if report["state"] in ("not-installed", "incomplete"):
-                raise SunshineCloudError(
-                    f"cannot reconfigure incomplete ComfyUI installation: {report['state']}: "
-                    + "; ".join(report["issues"])
-                )
             environment = Path(self.manifest.environment_path)
             application = Path(self.manifest.application_path)
             data = self._data_root()
+            assert_no_symlink_components(environment)
+            assert_no_symlink_components(application)
             secure_tree(environment, group_name=self.manifest.user, owner_name=self.manifest.user)
             secure_runtime_metadata(environment)
             secure_tree(application)
@@ -605,6 +601,12 @@ class ComfyUIAdapter(ApplicationAdapter):
                 environment_user=self.manifest.user,
                 environment_group=self.manifest.user,
             )
+            report = self._installation_report()
+            if report["state"] in ("not-installed", "incomplete"):
+                raise SunshineCloudError(
+                    f"cannot reconfigure incomplete ComfyUI installation: {report['state']}: "
+                    + "; ".join(report["issues"])
+                )
             current = supervisor.control(
                 self.manifest.supervisor_program, "status", self.manifest.id
             )
