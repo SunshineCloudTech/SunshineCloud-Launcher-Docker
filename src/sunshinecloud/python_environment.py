@@ -95,22 +95,6 @@ def validate_python_environment_ownership(
 ) -> dict:
     """Validate the trusted Micromamba/uv ownership record without package inventory probes."""
     path = Path(environment)
-    metadata = validate_python_environment_ownership(
-        path,
-        application_id=application_id,
-        require_root_owned_metadata=require_root_owned_metadata,
-    )
-    return metadata
-
-
-def validate_python_environment(
-    environment: str | Path,
-    expected_version: str | None = None,
-    *,
-    application_id: str,
-    require_root_owned_metadata: bool = False,
-) -> PythonEnvironment:
-    path = Path(environment).absolute()
     metadata = _read_owned_metadata(path, application_id)
     if require_root_owned_metadata:
         metadata_path = path / _METADATA
@@ -126,6 +110,21 @@ def validate_python_environment(
             raise SunshineCloudError(
                 f"runtime metadata must be root-owned and mode 0640: {metadata_path}"
             )
+    return metadata
+
+def validate_python_environment(
+    environment: str | Path,
+    expected_version: str | None = None,
+    *,
+    application_id: str,
+    require_root_owned_metadata: bool = False,
+) -> PythonEnvironment:
+    path = Path(environment).absolute()
+    metadata = validate_python_environment_ownership(
+        path,
+        application_id=application_id,
+        require_root_owned_metadata=require_root_owned_metadata,
+    )
     python = path / "bin" / "python"
     if not python.is_file():
         raise SunshineCloudError(f"Python interpreter missing from environment: {python}")
