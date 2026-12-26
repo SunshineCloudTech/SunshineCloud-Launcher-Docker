@@ -101,6 +101,6 @@ class ApplicationAdapter(ABC):
                 f"{self.manifest.id} {operation} postcondition failed: health check is not ready"
             )
         if operation == "stop" and "stop" not in self.status().lower():
-            raise RuntimeError(
+            raise SunshineCloudError(
                 f"{self.manifest.id} stop postcondition failed: service is not stopped"
             )
