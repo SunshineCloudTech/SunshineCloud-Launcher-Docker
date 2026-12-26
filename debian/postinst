@@ -27,8 +27,11 @@ case "$1" in
     for account in sdwebui comfyui forge; do
       home="/home/$account"
       install -d -m 0750 -o "$account" -g "$account" "$home"
+      usermod -d "$home" "$account"
       runuser -u "$account" -- env HOME="$home" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
         /opt/sunshinecloud/bin/micromamba shell init -s bash -r /opt/sunshinecloud
+      runuser -u "$account" -- env HOME="$home" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
+        /opt/sunshinecloud/bin/micromamba config set use_uv true
     done
 
     install -d -m 0755 /apps
