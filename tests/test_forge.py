@@ -29,7 +29,7 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         self.assertEqual(manifest.environment_manager, "micromamba")
         self.assertEqual(manifest.package_manager, "uv")
         self.assertEqual(manifest.application_path, "/app/stable-diffusion-webui-forge")
-        self.assertEqual(manifest.environment_path, "/opt/sunshinecloud/environments/forge")
+        self.assertEqual(manifest.environment_path, "/opt/sunshinecloud/envs/forge")
         self.assertEqual(manifest.data_path, "/var/lib/sunshinecloud/forge")
         self.assertEqual(manifest.user, "forge")
         self.assertEqual(manifest.supervisor_program, "sunshinecloud-forge")
@@ -458,7 +458,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             "sunshinecloud.adapters.forge.run",
             side_effect=[SimpleNamespace(stdout=torch_info), SimpleNamespace(stdout="")],
         ) as mocked_run:
-            adapter._validate_torch("cpu", Path("/opt/sunshinecloud/environments/forge/bin/python"))
+            adapter._validate_torch("cpu", Path("/opt/sunshinecloud/envs/forge/bin/python"))
         command = mocked_run.call_args_list[1].args[0]
         self.assertEqual(command[:5], [
             shutil.which("runuser"), "--user", "forge", "--", "env"
@@ -470,7 +470,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
         self.assertIn("--data-dir /var/lib/sunshinecloud/forge", cli_args)
         self.assertIn("--always-cpu", cli_args)
         self.assertIn("--skip-prepare-environment", cli_args)
-        self.assertEqual(command[10], "/opt/sunshinecloud/environments/forge/bin/python")
+        self.assertEqual(command[10], "/opt/sunshinecloud/envs/forge/bin/python")
         self.assertNotIn("import ldm", command[-1])
 
     def test_upgrade_source_validation_uses_recorded_previous_commit(self):
