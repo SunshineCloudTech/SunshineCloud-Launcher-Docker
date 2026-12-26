@@ -74,5 +74,18 @@ class PlatformConfigTests(unittest.TestCase):
             self.assertEqual(load_config(path), original)
 
 
+    def test_parent_symlink_is_rejected_for_read_and_write(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            real = root / "real"
+            real.mkdir()
+            alias = root / "alias"
+            alias.symlink_to(real, target_is_directory=True)
+            path = alias / "platform.json"
+            with self.assertRaisesRegex(ConfigurationError, "symbolic link"):
+                load_config(path)
+            with self.assertRaisesRegex(ConfigurationError, "symbolic link"):
+                write_config(PlatformConfig(), path)
+
 if __name__ == "__main__":
     unittest.main()
