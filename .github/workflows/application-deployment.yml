@@ -362,7 +362,7 @@ jobs:
           sudo stat -c '%U:%G %a %n' "$environment/sunshinecloud-runtime.json"
           test "$(sudo stat -c '%U:%G:%a' "$environment/sunshinecloud-runtime.json")" = "root:root:640"
           test "$(sudo -u comfyui git -c safe.directory="$application" -C "$application" rev-parse HEAD)" = "42fcf290e59d10fc02f0ffeda9a2be8232402b88"
-          sudo env BACKEND="$BACKEND" "$python" -B - <<'PY'
+          sudo -u comfyui env HOME="$data" BACKEND="$BACKEND" "$python" -B - <<'PY'
           import json
           import os
           import torch
@@ -416,7 +416,7 @@ jobs:
               "http_readiness": "passed",
           }, indent=2))
           PY
-          for name in models custom_nodes input output user; do
+          for name in models custom_nodes input output user temp; do
             test -d "/var/lib/sunshinecloud/comfyui/$name"
           done
           pid="$(pgrep -f '[/]app/stable-diffusion-comfyui/main.py' | head -n1)"
