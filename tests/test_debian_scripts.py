@@ -123,7 +123,7 @@ class DebianMaintainerScriptTest(unittest.TestCase):
         tmpfiles = (REPOSITORY / "debian/sunshinecloud.conf").read_text(encoding="utf-8")
         postinst = (REPOSITORY / "debian/postinst").read_text(encoding="utf-8")
         self.assertIn("debian/sunshinecloud.conf usr/lib/tmpfiles.d/", install_manifest)
-        self.assertEqual(tmpfiles, "d /run/lock/sunshinecloud 3770 root micromamba -\\n")
+        self.assertEqual(tmpfiles, "d /run/lock/sunshinecloud 3770 root micromamba -\n")
         self.assertIn("install -d -m 3770 -o root -g micromamba /run/lock/sunshinecloud", postinst)
 
 if __name__ == "__main__":
