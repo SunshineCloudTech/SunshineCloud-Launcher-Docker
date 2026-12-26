@@ -749,52 +749,63 @@ class ForgeAdapter(ApplicationAdapter):
                 raise
 
     def start(self) -> None:
-        report = self._installation_report()
-        if report["state"] not in ("installed", "stopped", "running", "unhealthy"):
-            raise NotInstalledError(f"Forge is not ready to start: {report['state']}: " + "; ".join(report["issues"]))
-        record = self._installation_record()
-        if record is None:
-            raise NotInstalledError("Forge installation record is missing")
-        self._require_gpu(record.get("backend"))
-        supervisor.generate_config(self.manifest, autostart=True)
-        current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
-        if not _service_is_active(current):
-            supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
-        if not self.wait_for_healthcheck():
-            try:
-                supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
-            except SunshineCloudError:
-                logging.getLogger("sunshinecloud.forge").exception("failed to stop Forge after readiness timeout")
-            raise SunshineCloudError("Forge failed its HTTP readiness check")
-        self._set_service_state("running")
+        with application_lock(self.manifest.id):
+            report = self._installation_report()
+            if report["state"] not in ("installed", "stopped", "running", "unhealthy"):
+                raise NotInstalledError(
+                    f"Forge is not ready to start: {report['state']}: " + "; ".join(report["issues"])
+                )
+            record = self._installation_record()
+            if record is None:
+                raise NotInstalledError("Forge installation record is missing")
+            self._require_gpu(record.get("backend"))
+            supervisor.generate_config(self.manifest, autostart=True)
+            current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
+            if not _service_is_active(current):
+                supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
+            if not self.wait_for_healthcheck():
+                try:
+                    supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
+                except SunshineCloudError:
+                    logging.getLogger("sunshinecloud.forge").exception(
+                        "failed to stop Forge after readiness timeout"
+                    )
+                raise SunshineCloudError("Forge failed its HTTP readiness check")
+            self._set_service_state("running")
 
     def stop(self) -> None:
-        report = self._installation_report()
-        if report["state"] not in ("installed", "stopped", "running", "unhealthy"):
-            raise NotInstalledError(f"Forge is not installed: {report['state']}")
-        supervisor.generate_config(self.manifest, autostart=False)
-        current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
-        if _service_is_active(current):
-            supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
-        self._set_service_state("stopped")
+        with application_lock(self.manifest.id):
+            report = self._installation_report()
+            if report["state"] not in ("installed", "stopped", "running", "unhealthy"):
+                raise NotInstalledError(f"Forge is not installed: {report['state']}")
+            supervisor.generate_config(self.manifest, autostart=False)
+            current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
+            if _service_is_active(current):
+                supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
+            self._set_service_state("stopped")
 
     def restart(self) -> None:
-        report = self._installation_report()
-        if report["state"] not in ("installed", "stopped", "running", "unhealthy"):
-            raise NotInstalledError(f"Forge is not installed: {report['state']}")
-        record = self._installation_record()
-        if record is None:
-            raise NotInstalledError("Forge installation record is missing")
-        self._require_gpu(record.get("backend"))
-        supervisor.generate_config(self.manifest, autostart=True)
-        current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
-        if "RUNNING" in current:
-            supervisor.control(self.manifest.supervisor_program, "restart", self.manifest.id)
-        elif not _service_is_active(current):
-            supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
-        if not self.wait_for_healthcheck():
-            raise SunshineCloudError("Forge failed HTTP readiness after restart")
-        self._set_service_state("running")
+        with application_lock(self.manifest.id):
+            report = self._installation_report()
+            if report["state"] not in ("installed", "stopped", "running", "unhealthy"):
+                raise NotInstalledError(f"Forge is not installed: {report['state']}")
+            record = self._installation_record()
+            if record is None:
+                raise NotInstalledError("Forge installation record is missing")
+            self._require_gpu(record.get("backend"))
+            supervisor.generate_config(self.manifest, autostart=True)
+            current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
+            if "RUNNING" in current:
+                supervisor.control(self.manifest.supervisor_program, "restart", self.manifest.id)
+            elif not _service_is_active(current):
+                supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
+            if not self.wait_for_healthcheck():
+                try:
+                    supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
+                finally:
+                    self._set_service_state("stopped")
+                raise SunshineCloudError("Forge failed HTTP readiness after restart")
+            self._set_service_state("running")
 
     def status(self) -> str:
         report = self._installation_report()
