@@ -361,7 +361,7 @@ jobs:
           sudo -u comfyui test -x "$python"
           sudo stat -c '%U:%G %a %n' "$environment/sunshinecloud-runtime.json"
           test "$(sudo stat -c '%U:%G:%a' "$environment/sunshinecloud-runtime.json")" = "root:root:640"
-          test "$(sudo -u comfyui git -C "$application" rev-parse HEAD)" = "42fcf290e59d10fc02f0ffeda9a2be8232402b88"
+          test "$(sudo -u comfyui git -c safe.directory="$application" -C "$application" rev-parse HEAD)" = "42fcf290e59d10fc02f0ffeda9a2be8232402b88"
           sudo env BACKEND="$BACKEND" "$python" -B - <<'PY'
           import json
           import os
@@ -421,7 +421,7 @@ jobs:
           for name in models custom_nodes input output user; do
             test -d "/var/lib/sunshinecloud/comfyui/$name"
           done
-          pid="$(pgrep -f '/opt/sunshinecloud/environments/comfyui/bin/python.*main.py' | head -n1)"
+          pid="$(pgrep -f '[/]app/stable-diffusion-comfyui/main.py' | head -n1)"
           test -n "$pid"
           test "$(ps -o user= -p "$pid" | xargs)" = "comfyui"
           sudo sunshinecloud-stop comfyui
@@ -443,7 +443,7 @@ jobs:
           env_inode="$(sudo stat -c %i "$environment")"
           data_inode="$(sudo stat -c %i "$data")"
           state_sha="$(sudo sha256sum /var/lib/sunshinecloud/apps/comfyui.json | cut -d' ' -f1)"
-          source_commit="$(sudo git -C "$application" rev-parse HEAD)"
+          source_commit="$(sudo git -c safe.directory="$application" -C "$application" rev-parse HEAD)"
 
           # Simulate older package ownership drift. postinst must repair only
           # the managed runtime/source trees and must not rewrite user data.
@@ -455,7 +455,7 @@ jobs:
           test "$(sudo stat -c %i "$environment")" = "$env_inode"
           test "$(sudo stat -c %i "$data")" = "$data_inode"
           test "$(sudo sha256sum /var/lib/sunshinecloud/apps/comfyui.json | cut -d' ' -f1)" = "$state_sha"
-          test "$(sudo git -C "$application" rev-parse HEAD)" = "$source_commit"
+          test "$(sudo git -c safe.directory="$application" -C "$application" rev-parse HEAD)" = "$source_commit"
           test "$(sudo stat -c '%U:%G:%a' "$environment/sunshinecloud-runtime.json")" = "root:root:640"
           set +e
           status="$(sudo supervisorctl status sunshinecloud-comfyui 2>&1)"
