@@ -80,6 +80,8 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         self.assertIn("assert args.skip_prepare_environment is True", content)
         self.assertIn("assert args.disable_xformers is True", content)
         self.assertIn("assert args.always_cpu is True", content)
+        self.assertIn("assert args.skip_torch_cuda_test is True", content)
+        self.assertIn('sys.argv = ["forge-smoke", *shlex.split(os.environ["COMMANDLINE_ARGS"])]', content)
         self.assertIn("args.data_dir", content)
         self.assertNotIn("grep -q -- '--skip-prepare-environment' /tmp/forge-help.txt", content)
         self.assertIn('micromamba list --json -p "$environment"', content)

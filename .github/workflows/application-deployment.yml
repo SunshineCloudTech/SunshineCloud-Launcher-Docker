@@ -373,6 +373,7 @@ jobs:
           assert args.skip_prepare_environment is True, args
           assert args.disable_xformers is True, args
           assert args.always_cpu is True, args
+          assert args.skip_torch_cuda_test is True, args
           assert str(Path(args.data_dir).resolve()) == str(Path(os.environ["FORGE_DATA_DIR"]).resolve()), args
           assert hasattr(args, "skip_torch_cuda_test"), args
 
@@ -580,13 +581,20 @@ jobs:
           echo "Running Forge module import smoke as forge"
           sudo -u forge env BACKEND="$BACKEND" HOME="$data" FORGE_DATA_DIR="$data" PYTHONNOUSERSITE=1 \
             PYTHONPATH="$application" \
-            COMMANDLINE_ARGS="--data-dir $data --always-cpu --skip-prepare-environment --disable-xformers --server-name 127.0.0.1 --port 7861" \
+            COMMANDLINE_ARGS="--data-dir $data --always-cpu --skip-prepare-environment --disable-xformers --skip-torch-cuda-test --server-name 127.0.0.1 --port 7861" \
             "$python" - <<'PY'
           import json
           import os
+          import shlex
+          import sys
           import torch
           import torchvision
           from pathlib import Path
+
+          # Forge parses CLI options from sys.argv during module initialization.
+          # Python's stdin mode does not receive COMMANDLINE_ARGS automatically.
+          sys.argv = ["forge-smoke", *shlex.split(os.environ["COMMANDLINE_ARGS"])]
+
           import modules.paths
           import modules.launch_utils as launch_utils
           import modules.shared
