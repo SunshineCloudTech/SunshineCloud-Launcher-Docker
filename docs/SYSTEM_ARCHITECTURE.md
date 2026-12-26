@@ -42,7 +42,8 @@
 Every platform-managed operation follows one shared lifecycle: request validation, precondition checks, per-application lock acquisition, operation record creation, execution with structured progress/logging, postcondition verification, terminal outcome persistence, and lock release.
 
 - Operation records have stable identifiers, application/operation identity, timestamps, terminal state, and redacted error details.
-- Duplicate/conflicting operations must be rejected or serialized through application-scoped locks.\n- Linux lock files live under `/run/lock/sunshinecloud/<application-id>.lock`. Debian postinst and systemd-tmpfiles provision a root:micromamba directory with sticky+setgid mode `3770`; lock files are group-shared mode `0660`. A re-entrant in-process guard composes with cross-process `flock`. Lock lifetime is independent from application user-data directories, including explicit data purge.
+- Duplicate/conflicting operations must be rejected or serialized through application-scoped locks.
+- Linux lock files live under `/run/lock/sunshinecloud/<application-id>.lock`. Debian postinst and systemd-tmpfiles provision a root:micromamba directory with sticky+setgid mode `3770`; lock files are group-shared mode `0660`. A re-entrant in-process guard composes with cross-process `flock`. Lock lifetime is independent from application user-data directories, including explicit data purge.
 - P1 implements the common execution contract and reliable records. Automatic crash recovery, resumable checkpoints, and generalized rollback orchestration are deferred to a later stage.
 - An interrupted operation must remain distinguishable from a successful operation; recovery must never be inferred from a log transcript alone.
 
