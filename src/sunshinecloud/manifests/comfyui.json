@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "id": "comfyui",
+  "name": "ComfyUI",
+  "version": "0.50.0",
+  "source": {
+    "repository": "https://github.com/Comfy-Org/ComfyUI",
+    "commit": "42fcf290e59d10fc02f0ffeda9a2be8232402b88"
+  },
+  "paths": {
+    "application": "/app/stable-diffusion-comfyui",
+    "environment": "/opt/sunshinecloud/environments/comfyui",
+    "data": "/var/lib/sunshinecloud/comfyui"
+  },
+  "runtime": {
+    "python": "3.13",
+    "environment_manager": "micromamba",
+    "package_manager": "uv",
+    "compute_backends": ["cpu", "cuda-12.6", "cuda-13.2"],
+    "pytorch": {
+      "cpu": {
+        "torch": "2.15.0",
+        "torchvision": "0.29.2",
+        "torchaudio": null,
+        "index_url": "https://download.pytorch.org/whl/cpu",
+        "cuda": null,
+        "verification": "unverified",
+        "note": "Pinned CPU wheel pair from the PyTorch 2.15.0 release. ComfyUI upstream requires at least PyTorch 2.7 and recommends newer releases; the exact application integration is verified by the P2.4 CPU deployment workflow."
+      },
+      "cuda-12.6": {
+        "torch": "2.14.1",
+        "torchvision": "0.29.1",
+        "torchaudio": null,
+        "index_url": "https://download.pytorch.org/whl/cu126",
+        "cuda": "12.6",
+        "verification": "unverified",
+        "note": "Legacy CUDA 12.6 wheel pair retained for Maxwell/Pascal/Volta-class GPUs that are not supported by CUDA 13.x. PyTorch 2.14.1 is the last release line with published CUDA 12.6 wheels; physical-device inference is not claimed."
+      },
+      "cuda-13.2": {
+        "torch": "2.15.0",
+        "torchvision": "0.29.2",
+        "torchaudio": null,
+        "index_url": "https://download.pytorch.org/whl/cu132",
+        "cuda": "13.2",
+        "verification": "unverified",
+        "note": "Stable CUDA 13.2 wheel pair from PyTorch 2.15.0. ComfyUI upstream recommends CUDA 13.x for Turing and newer NVIDIA GPUs. CI verifies wheel installation and software imports only; physical GPU inference requires a GPU runner."
+      }
+    },
+    "dependencies": {
+      "system_packages": [
+        ["libgl1"],
+        ["libglib2.0-0", "libglib2.0-0t64"]
+      ],
+      "requirements": ["requirements.txt"],
+      "python_packages": [],
+      "repositories": []
+    }
+  },
+  "service": {
+    "supervisor_program": "sunshinecloud-comfyui",
+    "host": "127.0.0.1",
+    "port": 8188,
+    "user": "comfyui"
+  },
+  "launch": {
+    "command": [
+      "{environment}/bin/python",
+      "{application}/main.py",
+      "--listen",
+      "127.0.0.1",
+      "--port",
+      "8188",
+      "--base-directory",
+      "{data}",
+      "--disable-auto-launch"
+    ],
+    "environment": {
+      "PYTHONNOUSERSITE": "1",
+      "PIP_DISABLE_PIP_VERSION_CHECK": "1",
+      "HF_HUB_DISABLE_TELEMETRY": "1",
+      "DO_NOT_TRACK": "1",
+      "SSL_CERT_FILE": "/etc/ssl/certs/ca-certificates.crt",
+      "SSL_CERT_DIR": "/etc/ssl/certs"
+    }
+  },
+  "healthcheck": {
+    "type": "http",
+    "path": "/system_stats",
+    "expected_status": [200]
+  }
+}
