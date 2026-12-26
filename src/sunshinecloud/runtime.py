@@ -358,10 +358,10 @@ def _validate_python(environment: Path, python_version: str) -> str:
 
 def _environment_name(environment: Path) -> str:
     environment = Path(environment)
-    expected_parent = ROOT_PREFIX / "envs"
-    if environment.parent != expected_parent or not re.fullmatch(r"[a-z][a-z0-9_-]{1,63}", environment.name):
+    expected_parent_name = "envs"
+    if environment.parent.name != expected_parent_name or not re.fullmatch(r"[a-z][a-z0-9_-]{1,63}", environment.name):
         raise SunshineCloudError(
-            f"managed environments must be named under {expected_parent}: {environment}"
+            f"managed environments must use the named envs/<app> layout: {environment}"
         )
     return environment.name
 
@@ -377,7 +377,7 @@ def create_environment(
     environment = Path(environment)
     name = _environment_name(environment)
     environment.parent.mkdir(parents=True, exist_ok=True)
-    backup_root = ROOT_PREFIX / ".environment-backups"
+    backup_root = environment.parent.parent / ".environment-backups"
     backup_root.mkdir(mode=0o700, parents=True, exist_ok=True)
     backup: Path | None = None
     transaction: EnvironmentTransaction | None = None
