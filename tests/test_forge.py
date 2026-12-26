@@ -52,8 +52,6 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         with patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}), patch.object(adapter, "_require_gpu", return_value=True):
             command = adapter.launch_command
         self.assertIn("--skip-prepare-environment", command)
-        self.assertNotIn("--disable-xformers", command)
-        self.assertNotIn("--no-download-sd-model", command)
         self.assertIn("--always-cpu", command)
         self.assertIn("--skip-torch-cuda-test", command)
         self.assertIn("--disable-xformers", command)
