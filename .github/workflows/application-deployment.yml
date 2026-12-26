@@ -408,16 +408,16 @@ jobs:
               sleep 2
             done
             python3 - <<'PY'
-            import json
-            from pathlib import Path
-            payload = json.loads(Path("/tmp/comfyui-system-stats.json").read_text())
-            assert isinstance(payload.get("system"), dict), payload
-            assert isinstance(payload.get("devices"), list), payload
-            print(json.dumps({
-                "system": payload["system"],
-                "device_count": len(payload["devices"]),
-                "http_readiness": "passed",
-            }, indent=2))
+          import json
+          from pathlib import Path
+          payload = json.loads(Path("/tmp/comfyui-system-stats.json").read_text())
+          assert isinstance(payload.get("system"), dict), payload
+          assert isinstance(payload.get("devices"), list), payload
+          print(json.dumps({
+              "system": payload["system"],
+              "device_count": len(payload["devices"]),
+              "http_readiness": "passed",
+          }, indent=2))
           PY
             for name in models custom_nodes input output user temp; do
               test -d "/var/lib/sunshinecloud/comfyui/$name"
