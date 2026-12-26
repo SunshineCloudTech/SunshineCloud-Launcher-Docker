@@ -531,7 +531,7 @@ jobs:
         env:
           BACKEND: ${{ matrix.backend }}
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           application=/app/stable-diffusion-webui-forge
           environment=/opt/sunshinecloud/environments/forge
           data=/var/lib/sunshinecloud/forge
@@ -543,9 +543,14 @@ jobs:
           test -f "$environment/sunshinecloud-runtime.json"
           test "$(sudo stat -c '%U:%G:%a' "$environment/sunshinecloud-runtime.json")" = "root:root:640"
           sudo -u forge test -x "$python"
+          echo "Forge data ownership and permissions before nested directory creation:"
+          sudo stat -c '%U:%G:%a %n' "$data" "$data/models" "$data/extensions" "$data/outputs" "$application/config_states"
           sudo -u forge test -w "$application/config_states"
+          echo "Checking forge write access to models root"
           sudo -u forge test -w "$data/models"
+          echo "Creating nested ControlNetPreprocessor directory as forge"
           sudo -u forge mkdir -p "$data/models/ControlNetPreprocessor/clip_vision"
+          sudo stat -c '%U:%G:%a %n' "$data/models/ControlNetPreprocessor" "$data/models/ControlNetPreprocessor/clip_vision"
           sudo -u forge test -w "$data/models/ControlNetPreprocessor/clip_vision"
           for spec in \
             "stable-diffusion-webui-assets 6f7db241d2f8ba7457bac5ca9753331f0c266917" \
@@ -555,6 +560,7 @@ jobs:
             actual="$(sudo -u forge env HOME="$data" git -C "$application/repositories/$name" rev-parse HEAD)"
             test "$actual" = "$commit"
           done
+          echo "Running Forge module import smoke as forge"
           sudo -u forge env BACKEND="$BACKEND" HOME="$data" PYTHONNOUSERSITE=1 \
             COMMANDLINE_ARGS="--data-dir $data --always-cpu --skip-prepare-environment --disable-xformers --server-name 127.0.0.1 --port 7861" \
             "$python" - <<'PY'
@@ -586,7 +592,9 @@ jobs:
               "physical_gpu_inference": "not tested on hosted runner",
           }, indent=2))
           PY
+          echo "Forge module imports passed"
           sudo -u forge env HOME="$data" PYTHONNOUSERSITE=1 "$python" "$application/launch.py" --help >/tmp/forge-help.txt
+          echo "Forge launch.py --help exited successfully"
           grep -q -- '--skip-prepare-environment' /tmp/forge-help.txt
           grep -q -- '--disable-xformers' /tmp/forge-help.txt
           grep -q -- '--always-cpu' /tmp/forge-help.txt
