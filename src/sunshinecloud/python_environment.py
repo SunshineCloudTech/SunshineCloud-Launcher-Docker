@@ -246,7 +246,7 @@ def create_python_environment(
     if not isinstance(requested_version, str) or not requested_version.startswith("3."):
         raise SunshineCloudError(f"invalid requested Python version: {requested_version!r}")
 
-    def configure_staging(staging: Path) -> None:
+    def configure_named_environment(staging: Path) -> None:
         assert_no_symlink_components(staging)
         if not (staging / "conda-meta").is_dir():
             raise SunshineCloudError(
@@ -281,7 +281,7 @@ def create_python_environment(
     with create_managed_environment(
         target,
         requested_version,
-        configure=configure_staging,
+        configure=configure_named_environment,
         validate=validate_staging,
     ) as managed:
         metadata = {
@@ -327,10 +327,7 @@ def _write_metadata(environment: Path, metadata: dict) -> None:
 def _read_owned_metadata(
     environment: Path,
     application_id: str,
-    *,
-    allow_staging: bool = False,
-    require_staging: bool = False,
-) -> dict:
+ ) -> dict:
     path = environment.absolute()
     assert_no_symlink_components(path)
     if path.is_symlink() or not path.is_dir() or not (path / "conda-meta").is_dir():
@@ -369,17 +366,8 @@ def _read_owned_metadata(
     recorded_path = Path(metadata["environment_path"])
     if recorded_path != Path(os.path.normpath(str(recorded_path))):
         raise SunshineCloudError("runtime metadata contains a non-normalized environment path")
-    if path == recorded_path and require_staging:
-        raise SunshineCloudError("uv package installation is restricted to a staged environment")
     if path != recorded_path:
-        staging_prefix = f".{recorded_path.name}.staging-"
-        is_expected_staging = (
-            allow_staging
-            and path.parent == recorded_path.parent
-            and path.name.startswith(staging_prefix)
+        raise SunshineCloudError(
+            f"runtime metadata path {recorded_path} does not match {path}"
         )
-        if not is_expected_staging:
-            raise SunshineCloudError(
-                f"runtime metadata path {recorded_path} does not match {path}"
-            )
     return metadata
