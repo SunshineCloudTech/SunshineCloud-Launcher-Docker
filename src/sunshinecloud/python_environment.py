@@ -103,6 +103,7 @@ def validate_python_environment(
         metadata_stat = metadata_path.stat()
         if (
             metadata_stat.st_uid != 0
+            or metadata_stat.st_gid != 0
             or (metadata_stat.st_mode & 0o022)
             or (metadata_stat.st_mode & 0o777) != 0o640
         ):
