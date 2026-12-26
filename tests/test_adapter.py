@@ -1163,7 +1163,7 @@ class AdapterRegistryAndCapabilityTest(unittest.TestCase):
     def test_builtin_registry_resolves_only_explicitly_registered_adapters(self):
         self.assertIs(adapter_class_for("automatic1111"), Automatic1111Adapter)
         self.assertIs(adapter_class_for("comfyui"), ComfyUIAdapter)
-        self.assertIsNone(adapter_class_for("forge"))
+        self.assertIs(adapter_class_for("forge"), ForgeAdapter)
 
     def test_registry_creates_adapter_from_validated_manifest(self):
         adapter = create_adapter(load_manifest("automatic1111"))

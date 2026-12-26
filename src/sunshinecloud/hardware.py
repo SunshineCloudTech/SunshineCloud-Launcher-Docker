@@ -93,6 +93,8 @@ def validate_cuda_backend_host(backend: str, status: dict) -> None:
         raise SunshineCloudError(
             f"{backend} requires NVIDIA driver {minimum_driver_text} or newer; detected {driver_text}"
         )
+    if backend not in ("cuda-13.0", "cuda-13.2"):
+        return
     capabilities = status.get("compute_capabilities") or (
         [status.get("compute_capability")] if status.get("compute_capability") else []
     )
