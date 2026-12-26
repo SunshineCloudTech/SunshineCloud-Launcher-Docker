@@ -106,6 +106,42 @@ class PythonEnvironmentTest(unittest.TestCase):
                 )
             self.assertEqual(result.dependency_input, "requirements.lock@deadbeef")
             self.assertEqual(result.packages, ("numpy==2.0.0",))
+            self.assertEqual(result.conda_packages, ({"name": "python", "version": "3.10.14"},))
+
+    def test_validation_can_require_root_owned_runtime_metadata(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "environment"
+            (target / "bin").mkdir(parents=True)
+            (target / "bin" / "python").touch()
+            (target / "conda-meta").mkdir()
+            metadata_path = target / "sunshinecloud-runtime.json"
+            metadata_path.write_text(json.dumps({
+                "schema_version": 1,
+                "application_id": "example",
+                "environment_manager": "micromamba",
+                "package_manager": "uv",
+                "environment_path": str(target),
+                "python_version": "3.10.14",
+                "packages": [],
+                "conda_packages": [],
+            }))
+            original_stat = Path.stat
+
+            def fake_stat(path, *args, **kwargs):
+                if path == metadata_path:
+                    return SimpleNamespace(
+                        st_uid=1000, st_gid=1000, st_mode=0o100640
+                    )
+                return original_stat(path, *args, **kwargs)
+
+            with patch.object(Path, "stat", autospec=True, side_effect=fake_stat):
+                with self.assertRaisesRegex(SunshineCloudError, "root-owned"):
+                    python_env.validate_python_environment(
+                        target,
+                        application_id="example",
+                        require_root_owned_metadata=True,
+                    )
 
     def test_validate_environment_rejects_wrong_application_owner(self):
         with tempfile.TemporaryDirectory() as directory:
