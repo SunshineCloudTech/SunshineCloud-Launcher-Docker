@@ -13,7 +13,7 @@ case "$1" in
     fi
     rm -f "$supervisor_conf"
     if command -v supervisorctl >/dev/null 2>&1; then
-      reread_output=$(supervisorctl reread)
+      reread_output=$(supervisorctl reread 2>/dev/null || true)
       case "$reread_output" in
         *"sunshinecloud-automatic1111: disappeared"*)
           supervisorctl update sunshinecloud-automatic1111
@@ -33,7 +33,7 @@ case "$1" in
       reread_output=$(supervisorctl reread)
       case "$reread_output" in
         *"$comfyui_program: disappeared"*)
-          supervisorctl update "$comfyui_program"
+          supervisorctl update "$comfyui_program" || true
           ;;
       esac
     else
