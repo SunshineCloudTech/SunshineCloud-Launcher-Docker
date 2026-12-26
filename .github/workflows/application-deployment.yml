@@ -68,6 +68,19 @@ jobs:
           set -euo pipefail
           test -x /opt/sunshinecloud/bin/micromamba
           test -x /opt/sunshinecloud/bin/uv
+          export MAMBA_ROOT_PREFIX=/opt/sunshinecloud
+          sudo env MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/automatic1111'
+          sudo env MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n automatic1111 python --version
+          sudo -u sdwebui env HOME=/home/sdwebui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/automatic1111'
+          sudo -u sdwebui env HOME=/home/sdwebui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n automatic1111 python --version
+          sudo -u sdwebui env HOME=/home/sdwebui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python --version
+          grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
+          grep -Eq '^use_uv:[[:space:]]*true$' /home/sdwebui/.condarc
+          grep -q 'MAMBA_ROOT_PREFIX' /home/sdwebui/.bashrc
+          test "$(sudo stat -c '%U:%G' /opt/sunshinecloud/envs/automatic1111)" = "sdwebui:sdwebui"
+          test -d /opt/sunshinecloud/conda-meta
+          test -d /opt/sunshinecloud/pkgs
+          test -d /opt/sunshinecloud/envs
           PYTHONPATH=src python3 tests/test_python_environment_integration.py
 
       - name: Verify sdwebui can install Python extension dependencies
@@ -357,6 +370,13 @@ jobs:
           python="$environment/bin/python"
           id comfyui
           id -Gn comfyui | grep -qw micromamba
+          sudo env MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/comfyui'
+          sudo env MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n comfyui python --version
+          sudo -u comfyui env HOME=/home/comfyui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/comfyui'
+          sudo -u comfyui env HOME=/home/comfyui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n comfyui python --version
+          test "$(sudo stat -c '%U:%G' "$environment")" = "comfyui:comfyui"
+          grep -Eq '^use_uv:[[:space:]]*true$' /home/comfyui/.condarc
+          grep -q 'MAMBA_ROOT_PREFIX' /home/comfyui/.bashrc
           sudo -u comfyui test -r "$application/main.py"
           sudo -u comfyui test -x "$python"
           sudo stat -c '%U:%G %a %n' "$environment/sunshinecloud-runtime.json"
@@ -538,6 +558,13 @@ jobs:
           python="$environment/bin/python"
           id forge
           id -Gn forge | grep -qw micromamba
+          sudo env MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/forge'
+          sudo env MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n forge python --version
+          sudo -u forge env HOME=/home/forge MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/forge'
+          sudo -u forge env HOME=/home/forge MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n forge python --version
+          test "$(sudo stat -c '%U:%G' "$environment")" = "forge:forge"
+          grep -Eq '^use_uv:[[:space:]]*true$' /home/forge/.condarc
+          grep -q 'MAMBA_ROOT_PREFIX' /home/forge/.bashrc
           test "$(sudo -u forge env HOME="$data" git -C "$application" rev-parse HEAD)" = "dfdcbab685e57677014f05a3309b48cc87383167"
           echo "Final Forge Micromamba prefix diagnostics:"
           sudo ls -la "$environment"
@@ -545,7 +572,7 @@ jobs:
           sudo readlink -f "$environment"
           echo "Check conda-meta before micromamba inventory query"
           sudo test -d "$environment/conda-meta"
-          sudo /opt/sunshinecloud/bin/micromamba list --json -p "$environment" >/tmp/forge-final-prefix-packages.json || true
+          sudo env MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba list --json --name forge >/tmp/forge-final-prefix-packages.json || true
           echo "Final prefix immediately after micromamba inventory query:"
           sudo ls -ld "$environment/conda-meta" || true
           sudo cat /tmp/forge-final-prefix-packages.json | head -c 1000 || true
