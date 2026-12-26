@@ -263,6 +263,81 @@ class ForgeSourceSafetyTest(unittest.TestCase):
                 with self.assertRaisesRegex(SunshineCloudError, "unexpected local or ignored files"):
                     _verify_source(app, manifest)
 
+
+    def _prepare_uninstall_fixture(self, root):
+        manifest = replace(
+            load_manifest("forge"),
+            application_path=str(root / "app"),
+            environment_path=str(root / "env"),
+            data_path=str(root / "data"),
+        )
+        app = Path(manifest.application_path)
+        environment = Path(manifest.environment_path)
+        data = Path(manifest.data_path)
+        config_dir = root / "supervisor"
+        state_dir = root / "state"
+        app.mkdir()
+        environment.mkdir()
+        data.mkdir()
+        config_dir.mkdir()
+        state_dir.mkdir()
+        (app / "config_states").mkdir()
+        (app / "config_states" / "saved.json").write_text('{"saved":true}')
+        (data / "models").mkdir()
+        (data / "models" / "keep.safetensors").write_text("user model")
+        config = config_dir / "sunshinecloud-forge.conf"
+        config.write_text(
+            "[program:sunshinecloud-forge]\\n"
+            "command=/usr/bin/sunshinecloud-internal-run forge\\n"
+        )
+        state = state_dir / "forge.json"
+        state.write_text('{"application":"forge"}')
+        return manifest, app, environment, data, config_dir, state_dir, config, state
+
+    def test_default_uninstall_preserves_models_and_config_states(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest, app, environment, data, config_dir, state_dir, config, state = self._prepare_uninstall_fixture(root)
+            adapter = ForgeAdapter(manifest)
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.forge.require_administrator"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.application_lock", return_value=nullcontext()))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.STATE_DIR", state_dir))
+                stack.enter_context(patch.object(adapter, "_installation_record", return_value={"application": "forge"}))
+                stack.enter_context(patch.object(adapter, "_assert_uninstall_ownership"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.CONFIG_DIR", config_dir))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.manager_is_running", return_value=False))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.config_snapshot", return_value=None))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.remove_config", side_effect=lambda _manifest: config.unlink(missing_ok=True)))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.pwd.getpwnam", return_value=SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())))
+                adapter.uninstall()
+            self.assertFalse(app.exists())
+            self.assertFalse(environment.exists())
+            self.assertFalse(state.exists())
+            self.assertTrue((data / "models" / "keep.safetensors").is_file())
+            self.assertEqual((data / "config_states" / "saved.json").read_text(), '{"saved":true}')
+
+    def test_explicit_purge_uninstall_removes_persistent_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest, app, environment, data, config_dir, state_dir, config, state = self._prepare_uninstall_fixture(root)
+            adapter = ForgeAdapter(manifest)
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.forge.require_administrator"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.application_lock", return_value=nullcontext()))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.STATE_DIR", state_dir))
+                stack.enter_context(patch.object(adapter, "_installation_record", return_value={"application": "forge"}))
+                stack.enter_context(patch.object(adapter, "_assert_uninstall_ownership"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.CONFIG_DIR", config_dir))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.manager_is_running", return_value=False))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.config_snapshot", return_value=None))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.remove_config", side_effect=lambda _manifest: config.unlink(missing_ok=True)))
+                adapter.uninstall(purge_data=True)
+            self.assertFalse(app.exists())
+            self.assertFalse(environment.exists())
+            self.assertFalse(state.exists())
+            self.assertFalse(data.exists())
+
     def test_source_verification_rejects_symlinked_repository_directory(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
