@@ -1,17 +1,15 @@
-"""Reusable, isolated Python virtual-environment primitives.
+"""Micromamba-owned Python environment primitives for application adapters.
 
-These helpers are intended for new Python application adapters. The existing
-AUTOMATIC1111 environment remains managed by its compatibility path.
+The existing AUTOMATIC1111 environment remains managed by its compatibility path.
 """
 import json
 import os
 import re
-import shutil
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Iterable, Iterator
+from typing import Callable, Iterator
 
 from .errors import SunshineCloudError
 from .permissions import assert_no_symlink_components
@@ -52,18 +50,6 @@ class PythonEnvironmentTransaction:
     environment: PythonEnvironment
     backup: Path | None
 
-    def rollback(self) -> None:
-        path = self.environment.path
-        if path.exists():
-            shutil.rmtree(path)
-        if self.backup is not None and self.backup.exists():
-            os.replace(self.backup, path)
-        self.backup = None
-
-    def finalize(self) -> None:
-        if self.backup is not None:
-            shutil.rmtree(self.backup)
-            self.backup = None
 
 
 def inspect_python(executable: str | Path) -> PythonInterpreter:
@@ -87,23 +73,6 @@ def inspect_python(executable: str | Path) -> PythonInterpreter:
     if not isinstance(version, str) or not version:
         raise SunshineCloudError(f"Python interpreter returned an invalid version: {candidate}")
     return PythonInterpreter(candidate.absolute(), version)
-
-
-def discover_python(candidates: Iterable[str | Path]) -> PythonInterpreter:
-    """Return the first usable interpreter from an adapter-defined preference list."""
-    candidates = tuple(candidates)
-    failures = []
-    for candidate in candidates:
-        try:
-            return inspect_python(candidate)
-        except SunshineCloudError as exc:
-            failures.append(str(exc))
-    choices = ", ".join(str(item) for item in candidates)
-    detail = "; ".join(failures)
-    raise SunshineCloudError(
-        f"no usable Python interpreter found among [{choices}]"
-        + (f": {detail}" if detail else "")
-    )
 
 
 def _ensure_uv() -> None:
@@ -286,7 +255,7 @@ def create_python_environment(
             tuple(managed.packages),
             dependency_input,
         )
-        yield PythonEnvironmentTransaction(environment_record, managed.backup)
+        yield PythonEnvironmentTransaction(environment_record)
 
 
 def _write_metadata(environment: Path, metadata: dict) -> None:
