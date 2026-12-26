@@ -517,8 +517,13 @@ def install_python_requirements(
             match = _TORCH_REQUIREMENT.match(line)
             if match and match.group(1).lower().replace("_", "-") in exclude:
                 continue
-            if line.strip() and not line.lstrip().startswith("#"):
-                filtered.append(line.strip())
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            normalized = line.strip()
+            if normalized.startswith(("--", "-e ", "-r ", "-c ", "-f ")):
+                filtered.extend(shlex.split(normalized))
+            else:
+                filtered.append(normalized)
         if not extras_added:
             filtered.extend(extras)
             extras_added = True
