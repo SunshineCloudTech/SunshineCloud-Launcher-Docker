@@ -629,6 +629,7 @@ jobs:
         if: matrix.backend == 'cpu'
         run: |
           set -euo pipefail
+          application=/app/stable-diffusion-webui-forge
           sudo sunshinecloud-start forge
           ready=0
           for attempt in $(seq 1 90); do
