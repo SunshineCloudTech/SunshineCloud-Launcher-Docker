@@ -9,7 +9,7 @@
 | Application source | `/apps/automatic1111` | `/app/stable-diffusion-webui/` |
 | Forge source | Not present | `/app/stable-diffusion-webui-forge/` |
 | ComfyUI source | Not present | `/app/stable-diffusion-comfyui/` |
-| A1111 Python environment | `/opt/sunshinecloud/runtimes/environments/automatic1111` | Preserve exactly; no forced move |
+| A1111 Python environment | `/opt/sunshinecloud/envs/automatic1111` | Preserve exactly; no forced move |
 | New app environments | Not present | `/opt/sunshinecloud/environments/<app>/` |
 | A1111 user data | `/var/lib/sunshinecloud/automatic1111` | Preserve exactly |
 | New app user data | Not present | `/var/lib/sunshinecloud/<app>/` |
@@ -36,7 +36,7 @@ Canonical application IDs are `automatic1111`, `forge`, and `comfyui`. Directory
 
 ## Compatibility invariants
 
-1. Do not rename, move, or delete `/apps/automatic1111`, `/opt/sunshinecloud/runtimes/environments/automatic1111`, or `/var/lib/sunshinecloud/automatic1111` as part of routine V1.0 work.
+1. Do not rename, move, or delete `/apps/automatic1111`, `/opt/sunshinecloud/envs/automatic1111`, or `/var/lib/sunshinecloud/automatic1111` as part of routine V1.0 work.
 2. Preserve existing manifest/config locations and CLI behavior unless an additive compatibility layer is tested.
 3. New Forge and ComfyUI deployments must use their V1.0 source and environment paths from first install.
 4. New app data is isolated in its own `/var/lib/sunshinecloud/<app>/` directory; shared model storage is a separately designed F04 concern.
