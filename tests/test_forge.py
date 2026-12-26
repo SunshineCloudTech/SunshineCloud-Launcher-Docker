@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+import subprocess
 from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
@@ -223,6 +224,43 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             generate.assert_called_once_with(manifest, allow_inactive=True, autostart=True)
             self.assertIn("start", calls)
             set_state.assert_called_once_with("running")
+
+
+    def _make_minimal_git_source(self, root):
+        app = root / "forge"
+        app.mkdir()
+        subprocess.run(["git", "init", str(app)], check=True, capture_output=True)
+        subprocess.run(["git", "config", "user.name", "Forge Test"], cwd=app, check=True)
+        subprocess.run(["git", "config", "user.email", "forge-test@example.invalid"], cwd=app, check=True)
+        (app / ".gitignore").write_text("repositories/\\nconfig_states/\\n*.cache\\n")
+        (app / "tracked.txt").write_text("pinned source")
+        subprocess.run(["git", "add", ".gitignore", "tracked.txt"], cwd=app, check=True)
+        subprocess.run(["git", "commit", "-m", "fixture"], cwd=app, check=True, capture_output=True)
+        subprocess.run(["git", "remote", "add", "origin", "https://github.com/lllyasviel/stable-diffusion-webui-forge"], cwd=app, check=True)
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=app, check=True, capture_output=True, text=True).stdout.strip()
+        (app / "repositories").mkdir()
+        (app / "repositories" / "assets-placeholder").write_text("runtime checkout")
+        (app / "config_states").mkdir()
+        (app / "config_states" / "state.json").write_text("{}")
+        return app, commit
+
+    def test_source_integrity_allows_only_the_two_ignored_runtime_directories(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app, commit = self._make_minimal_git_source(root)
+            manifest = replace(load_manifest("forge"), commit=commit)
+            with patch("sunshinecloud.adapters.forge._verify_repository"):
+                _verify_source(app, manifest)
+
+    def test_source_integrity_rejects_unexpected_ignored_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app, commit = self._make_minimal_git_source(root)
+            (app / "unexpected.cache").write_text("must not be ignored")
+            manifest = replace(load_manifest("forge"), commit=commit)
+            with patch("sunshinecloud.adapters.forge._verify_repository"):
+                with self.assertRaisesRegex(SunshineCloudError, "unexpected local or ignored files"):
+                    _verify_source(app, manifest)
 
     def test_source_verification_rejects_symlinked_repository_directory(self):
         with tempfile.TemporaryDirectory() as directory:
