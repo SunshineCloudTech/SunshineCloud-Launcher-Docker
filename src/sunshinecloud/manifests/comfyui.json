@@ -97,7 +97,7 @@
   },
   "healthcheck": {
     "type": "http",
-    "path": "/system_stats",
+    "path": "/api/system_stats",
     "expected_status": [
       200
     ]
