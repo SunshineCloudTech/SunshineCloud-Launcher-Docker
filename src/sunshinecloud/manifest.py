@@ -90,10 +90,27 @@ class Manifest:
         application_path = _absolute_path(paths.get("application"), "paths.application")
         environment_path = _absolute_path(paths.get("environment"), "paths.environment")
         data_path = _absolute_path(paths.get("data"), "paths.data")
-        if application_path != f"/apps/{app_id}":
-            raise ValueError(f"application path must be /apps/{app_id}")
-        if environment_path != f"/opt/sunshinecloud/runtimes/environments/{app_id}":
-            raise ValueError(f"environment path must be under the registered environment directory")
+        expected_application_paths = {
+            "automatic1111": "/apps/automatic1111",
+            "forge": "/app/stable-diffusion-webui-forge",
+            "comfyui": "/app/stable-diffusion-comfyui",
+        }
+        expected_application_path = expected_application_paths.get(
+            app_id, f"/apps/{app_id}"
+        )
+        if application_path != expected_application_path:
+            raise ValueError(
+                f"application path for {app_id} must be {expected_application_path}"
+            )
+        expected_environment_path = (
+            "/opt/sunshinecloud/runtimes/environments/automatic1111"
+            if app_id == "automatic1111"
+            else f"/opt/sunshinecloud/environments/{app_id}"
+        )
+        if environment_path != expected_environment_path:
+            raise ValueError(
+                f"environment path for {app_id} must be {expected_environment_path}"
+            )
         if data_path != f"/var/lib/sunshinecloud/{app_id}":
             raise ValueError(f"data path must be /var/lib/sunshinecloud/{app_id}")
 
