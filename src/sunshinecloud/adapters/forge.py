@@ -728,6 +728,7 @@ class ForgeAdapter(ApplicationAdapter):
                         install_python_requirements(
                             staging, requirements,
                             exclude=frozenset({"torch", "torchvision", "torchaudio"}),
+                            extra_requirements=self.manifest.python_requirements,
                         )
                         install_python_packages(staging, self.manifest.python_packages)
 

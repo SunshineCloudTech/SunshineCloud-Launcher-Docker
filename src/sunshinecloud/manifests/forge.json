@@ -87,6 +87,9 @@
           "url": "https://github.com/salesforce/BLIP.git",
           "commit": "48211a1594f1321b00f14c9f7a5b4813144b2fb9"
         }
+      ],
+      "python_requirements": [
+        "joblib==1.4.2"
       ]
     }
   },

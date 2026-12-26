@@ -42,6 +42,7 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         self.assertTrue(manifest.python_packages[0]["no_dependencies"])
         self.assertEqual(manifest.python_packages[0]["build_constraints"], ["setuptools==69.5.1"])
         self.assertEqual(manifest.healthcheck_path, "/")
+        self.assertEqual(manifest.python_requirements, ("joblib==1.4.2",))
 
     def test_forge_adapter_is_independent_concrete_adapter(self):
         self.assertIs(adapter_class_for("forge"), ForgeAdapter)
@@ -390,7 +391,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
         self.assertIn("--data-dir /var/lib/sunshinecloud/forge", cli_args)
         self.assertIn("--always-cpu", cli_args)
         self.assertIn("--skip-prepare-environment", cli_args)
-        self.assertEqual(command[-3], "/opt/sunshinecloud/environments/forge/bin/python")
+        self.assertEqual(command[10], "/opt/sunshinecloud/environments/forge/bin/python")
         self.assertNotIn("import ldm", command[-1])
 
     def test_upgrade_source_validation_uses_recorded_previous_commit(self):

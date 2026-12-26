@@ -21,6 +21,23 @@ class ManifestTest(unittest.TestCase):
     def setUp(self):
         self.document = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
 
+
+    def test_manifest_accepts_exact_additional_python_pins_and_rejects_torch_overrides(self):
+        forge_path = (
+            Path(__file__).resolve().parents[1]
+            / "src" / "sunshinecloud" / "manifests" / "forge.json"
+        )
+        document = json.loads(forge_path.read_text(encoding="utf-8"))
+        manifest = Manifest.from_dict(document)
+        self.assertEqual(manifest.python_requirements, ("joblib==1.4.2",))
+
+        for invalid in ("joblib>=1.4", "torch==2.3.1", "joblib==1.4.2\\n--index-url=https://example.com"):
+            with self.subTest(requirement=invalid):
+                changed = copy.deepcopy(document)
+                changed["runtime"]["dependencies"]["python_requirements"] = [invalid]
+                with self.assertRaisesRegex(ValueError, "exact non-PyTorch package pins"):
+                    Manifest.from_dict(changed)
+
     def test_manifest_schema_version_is_required(self):
         document = copy.deepcopy(self.document)
         document.pop("schema_version")

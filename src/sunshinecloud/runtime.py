@@ -410,6 +410,7 @@ def install_python_requirements(
     requirements: Iterable[Path],
     *,
     exclude: frozenset[str] = frozenset({"torch", "torchvision", "torchaudio"}),
+    extra_requirements: Iterable[str] = (),
 ) -> None:
     python = _python(Path(environment))
     if not python.is_file():
@@ -425,6 +426,13 @@ def install_python_requirements(
             if match and match.group(1).lower().replace("_", "-") in exclude:
                 continue
             filtered.append(line)
+        for extra in extra_requirements:
+            if not isinstance(extra, str) or not extra or "\\n" in extra or "\\r" in extra:
+                raise SunshineCloudError("additional Python requirements must be single-line strings")
+            match = _TORCH_REQUIREMENT.match(extra)
+            if match and match.group(1).lower().replace("_", "-") in exclude:
+                continue
+            filtered.append(extra)
         if not any(line.strip() and not line.lstrip().startswith("#") for line in filtered):
             continue
         descriptor, temporary_name = tempfile.mkstemp(
