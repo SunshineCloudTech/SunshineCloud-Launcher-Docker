@@ -63,9 +63,10 @@ jobs:
           set -euo pipefail
           ./scripts/install-ubuntu.sh --backend "$BACKEND"
 
-      - name: Exercise real bundled uv Python environment management
+      - name: Exercise real bundled Micromamba and uv Python environment management
         run: |
           set -euo pipefail
+          test -x /opt/sunshinecloud/bin/micromamba
           test -x /opt/sunshinecloud/bin/uv
           PYTHONPATH=src python3 tests/test_python_environment_integration.py
 

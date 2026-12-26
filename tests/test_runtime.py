@@ -363,7 +363,10 @@ class RuntimeTest(unittest.TestCase):
                 if command[0] == "micromamba" and command[1] == "list":
                     return subprocess.CompletedProcess(
                         command, 0,
-                        json.dumps([{"name": "python", "version": "3.10.6"}]),
+                        json.dumps({
+                            "log_history": [],
+                            "packages": [{"name": "python", "version": "3.10.6"}],
+                        }),
                     )
                 if command[0] == "uv" and "freeze" in command:
                     return subprocess.CompletedProcess(
@@ -412,7 +415,7 @@ class RuntimeTest(unittest.TestCase):
                     python.parent.mkdir(parents=True)
                     python.touch()
                 if command[0] == "micromamba" and command[1] == "list":
-                    return subprocess.CompletedProcess(command, 0, "[]")
+                    return subprocess.CompletedProcess(command, 0, json.dumps({"log_history": [], "packages": []}))
                 if command[0].endswith("/python"):
                     return subprocess.CompletedProcess(command, 0, "3.10.6\n")
                 if command[0] == "uv" and "freeze" in command:
@@ -448,7 +451,7 @@ class RuntimeTest(unittest.TestCase):
                     python.parent.mkdir(parents=True)
                     python.touch()
                 if command[0] == "micromamba" and command[1] == "list":
-                    return subprocess.CompletedProcess(command, 0, "[]")
+                    return subprocess.CompletedProcess(command, 0, json.dumps({"log_history": [], "packages": []}))
                 if command[0].endswith("/python"):
                     return subprocess.CompletedProcess(command, 0, "3.10.22\n")
                 if command[0] == "uv" and "freeze" in command:

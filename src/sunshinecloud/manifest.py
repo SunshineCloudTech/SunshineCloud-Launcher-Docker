@@ -39,6 +39,8 @@ class Manifest:
     environment_path: str
     data_path: str
     python: str
+    environment_manager: str
+    package_manager: str
     compute_backends: tuple[str, ...]
     pytorch: dict[str, TorchSpec]
     system_packages: tuple[tuple[str, ...], ...]
@@ -88,10 +90,27 @@ class Manifest:
         application_path = _absolute_path(paths.get("application"), "paths.application")
         environment_path = _absolute_path(paths.get("environment"), "paths.environment")
         data_path = _absolute_path(paths.get("data"), "paths.data")
-        if application_path != f"/apps/{app_id}":
-            raise ValueError(f"application path must be /apps/{app_id}")
-        if environment_path != f"/opt/sunshinecloud/runtimes/environments/{app_id}":
-            raise ValueError(f"environment path must be under the registered environment directory")
+        expected_application_paths = {
+            "automatic1111": "/apps/automatic1111",
+            "forge": "/app/stable-diffusion-webui-forge",
+            "comfyui": "/app/stable-diffusion-comfyui",
+        }
+        expected_application_path = expected_application_paths.get(
+            app_id, f"/apps/{app_id}"
+        )
+        if application_path != expected_application_path:
+            raise ValueError(
+                f"application path for {app_id} must be {expected_application_path}"
+            )
+        expected_environment_path = (
+            "/opt/sunshinecloud/runtimes/environments/automatic1111"
+            if app_id == "automatic1111"
+            else f"/opt/sunshinecloud/environments/{app_id}"
+        )
+        if environment_path != expected_environment_path:
+            raise ValueError(
+                f"environment path for {app_id} must be {expected_environment_path}"
+            )
         if data_path != f"/var/lib/sunshinecloud/{app_id}":
             raise ValueError(f"data path must be /var/lib/sunshinecloud/{app_id}")
 
@@ -99,6 +118,12 @@ class Manifest:
         python = runtime.get("python")
         if not isinstance(python, str) or not re.fullmatch(r"3\.\d+", python):
             raise ValueError("runtime.python must specify a Python minor version, such as 3.10")
+        environment_manager = runtime.get("environment_manager")
+        package_manager = runtime.get("package_manager")
+        if environment_manager != "micromamba":
+            raise ValueError("runtime.environment_manager must be micromamba")
+        if package_manager != "uv":
+            raise ValueError("runtime.package_manager must be uv")
         backends = runtime.get("compute_backends")
         pytorch_raw = _mapping(runtime.get("pytorch"), "runtime.pytorch")
         if (not isinstance(backends, list) or not backends
@@ -224,6 +249,8 @@ class Manifest:
             environment_path=environment_path,
             data_path=data_path,
             python=python,
+            environment_manager=environment_manager,
+            package_manager=package_manager,
             compute_backends=tuple(backends),
             pytorch=pytorch,
             system_packages=tuple(tuple(group) for group in system_packages),

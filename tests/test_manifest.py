@@ -39,6 +39,28 @@ class ManifestTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "unsupported manifest schema_version"):
                     Manifest.from_dict(invalid)
 
+    def test_manifest_requires_supported_runtime_managers(self):
+        manifest = Manifest.from_dict(self.document)
+        self.assertEqual(manifest.environment_manager, "micromamba")
+        self.assertEqual(manifest.package_manager, "uv")
+
+        for field, invalid in (
+            ("environment_manager", "uv"),
+            ("package_manager", "pip"),
+        ):
+            with self.subTest(field=field):
+                document = copy.deepcopy(self.document)
+                document["runtime"][field] = invalid
+                with self.assertRaisesRegex(ValueError, "runtime\\."):
+                    Manifest.from_dict(document)
+
+        for field in ("environment_manager", "package_manager"):
+            with self.subTest(missing=field):
+                document = copy.deepcopy(self.document)
+                document["runtime"].pop(field)
+                with self.assertRaisesRegex(ValueError, "runtime\\."):
+                    Manifest.from_dict(document)
+
     def test_automatic1111_manifest_is_registered_with_fixed_commit(self):
         manifest = Manifest.from_dict(self.document)
         self.assertEqual(manifest.version, "1.10.1")
@@ -139,6 +161,24 @@ class ManifestTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exactly the declared"):
             Manifest.from_dict(document)
 
+    def test_new_application_paths_follow_v1_directory_policy(self):
+        for app_id, source_path in (
+            ("forge", "/app/stable-diffusion-webui-forge"),
+            ("comfyui", "/app/stable-diffusion-comfyui"),
+        ):
+            with self.subTest(application=app_id):
+                document = copy.deepcopy(self.document)
+                document["id"] = app_id
+                document["paths"]["application"] = source_path
+                document["paths"]["environment"] = f"/opt/sunshinecloud/environments/{app_id}"
+                document["paths"]["data"] = f"/var/lib/sunshinecloud/{app_id}"
+                manifest = Manifest.from_dict(document)
+                self.assertEqual(manifest.application_path, source_path)
+                self.assertEqual(
+                    manifest.environment_path,
+                    f"/opt/sunshinecloud/environments/{app_id}",
+                )
+
     def test_manifest_rejects_unsafe_data_path(self):
         document = copy.deepcopy(self.document)
         document["paths"]["data"] = "/var/lib/sunshinecloud/automatic1111/../other"
@@ -222,17 +262,17 @@ class ManifestTest(unittest.TestCase):
                 json.dumps(self.document), encoding="utf-8"
             )
             other = copy.deepcopy(self.document)
-            other["id"] = "example_app"
-            other["paths"]["application"] = "/apps/example_app"
-            other["paths"]["environment"] = "/opt/sunshinecloud/runtimes/environments/example_app"
-            other["paths"]["data"] = "/var/lib/sunshinecloud/example_app"
-            other["name"] = "Example app"
-            (external / "example_app.json").write_text(json.dumps(other), encoding="utf-8")
+            other["id"] = "forge"
+            other["paths"]["application"] = "/app/stable-diffusion-webui-forge"
+            other["paths"]["environment"] = "/opt/sunshinecloud/environments/forge"
+            other["paths"]["data"] = "/var/lib/sunshinecloud/forge"
+            other["name"] = "Stable Diffusion WebUI Forge"
+            (external / "forge.json").write_text(json.dumps(other), encoding="utf-8")
             with patch("sunshinecloud.manifest.PACKAGE_MANIFEST_DIR", packaged), \
                     patch("sunshinecloud.manifest.SYSTEM_MANIFEST_DIR", external):
                 self.assertEqual(
                     [item.id for item in list_manifests()],
-                    ["automatic1111", "example_app"],
+                    ["automatic1111", "forge"],
                 )
 
 

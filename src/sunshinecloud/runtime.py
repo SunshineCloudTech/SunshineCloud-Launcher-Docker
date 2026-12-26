@@ -354,11 +354,29 @@ def create_environment(
         )
         conda_result = run([MICROMAMBA, "list", "--json", "-p", str(staging)])
         try:
-            conda_packages = tuple(json.loads(conda_result.stdout))
+            inventory = json.loads(conda_result.stdout)
         except json.JSONDecodeError as exc:
             raise SunshineCloudError(
                 f"micromamba returned invalid package inventory for {staging}: {exc}"
             ) from exc
+        if not isinstance(inventory, dict):
+            raise SunshineCloudError(
+                f"micromamba returned an invalid package inventory object for {staging}"
+            )
+        conda_packages = inventory.get("packages")
+        if (
+            not isinstance(conda_packages, list)
+            or any(
+                not isinstance(package, dict)
+                or not isinstance(package.get("name"), str)
+                or not isinstance(package.get("version"), str)
+                for package in conda_packages
+            )
+        ):
+            raise SunshineCloudError(
+                f"micromamba returned an invalid package list for {staging}"
+            )
+        conda_packages = tuple(conda_packages)
         if environment.is_symlink() or (environment.exists() and not environment.is_dir()):
             raise SunshineCloudError(f"refusing to replace non-directory environment: {environment}")
         if environment.exists():
