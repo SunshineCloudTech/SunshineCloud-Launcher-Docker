@@ -327,7 +327,7 @@ def _write_metadata(environment: Path, metadata: dict) -> None:
 def _read_owned_metadata(
     environment: Path,
     application_id: str,
- ) -> dict:
+) -> dict:
     path = environment.absolute()
     assert_no_symlink_components(path)
     if path.is_symlink() or not path.is_dir() or not (path / "conda-meta").is_dir():
