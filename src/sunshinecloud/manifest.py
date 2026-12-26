@@ -39,6 +39,8 @@ class Manifest:
     environment_path: str
     data_path: str
     python: str
+    environment_manager: str
+    package_manager: str
     compute_backends: tuple[str, ...]
     pytorch: dict[str, TorchSpec]
     system_packages: tuple[tuple[str, ...], ...]
@@ -99,6 +101,12 @@ class Manifest:
         python = runtime.get("python")
         if not isinstance(python, str) or not re.fullmatch(r"3\.\d+", python):
             raise ValueError("runtime.python must specify a Python minor version, such as 3.10")
+        environment_manager = runtime.get("environment_manager")
+        package_manager = runtime.get("package_manager")
+        if environment_manager != "micromamba":
+            raise ValueError("runtime.environment_manager must be micromamba")
+        if package_manager != "uv":
+            raise ValueError("runtime.package_manager must be uv")
         backends = runtime.get("compute_backends")
         pytorch_raw = _mapping(runtime.get("pytorch"), "runtime.pytorch")
         if (not isinstance(backends, list) or not backends
@@ -224,6 +232,8 @@ class Manifest:
             environment_path=environment_path,
             data_path=data_path,
             python=python,
+            environment_manager=environment_manager,
+            package_manager=package_manager,
             compute_backends=tuple(backends),
             pytorch=pytorch,
             system_packages=tuple(tuple(group) for group in system_packages),
