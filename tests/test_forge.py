@@ -34,9 +34,12 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         self.assertEqual(manifest.user, "forge")
         self.assertEqual(manifest.supervisor_program, "sunshinecloud-forge")
         self.assertEqual(manifest.port, 7861)
-        self.assertEqual(manifest.compute_backends, ("cpu", "cuda-12.1"))
+        self.assertEqual(manifest.compute_backends, ("cpu", "cuda-12.1", "cuda-12.6"))
         self.assertEqual((manifest.pytorch["cpu"].torch, manifest.pytorch["cpu"].torchvision), ("2.3.1", "0.18.1"))
         self.assertEqual(manifest.pytorch["cuda-12.1"].index_url, "https://download.pytorch.org/whl/cu121")
+        self.assertEqual((manifest.pytorch["cuda-12.6"].torch, manifest.pytorch["cuda-12.6"].torchvision), ("2.7.1", "0.22.1"))
+        self.assertEqual(manifest.pytorch["cuda-12.6"].index_url, "https://download.pytorch.org/whl/cu126")
+        self.assertEqual(manifest.pytorch["cuda-12.6"].cuda, "12.6")
         expected_repositories = {
             "stable-diffusion-webui-assets": (
                 "https://github.com/AUTOMATIC1111/stable-diffusion-webui-assets.git",
