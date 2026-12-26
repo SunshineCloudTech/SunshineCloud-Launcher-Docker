@@ -10,6 +10,9 @@ case "$1" in
     getent group comfyui >/dev/null || addgroup --system comfyui
     getent passwd comfyui >/dev/null || adduser --system --group --home /var/lib/sunshinecloud/comfyui --shell /usr/sbin/nologin comfyui
     usermod -a -G micromamba comfyui
+    getent group forge >/dev/null || addgroup --system forge
+    getent passwd forge >/dev/null || adduser --system --group --home /var/lib/sunshinecloud/forge --shell /usr/sbin/nologin forge
+    usermod -a -G micromamba forge
     install -d -m 3770 -o root -g micromamba /run/lock/sunshinecloud
     install -d -m 0755 /opt/sunshinecloud/bin
     install -d -m 0755 /opt/sunshinecloud/runtimes/base
@@ -23,6 +26,7 @@ case "$1" in
     install -d -m 0750 -o root -g micromamba /var/lib/sunshinecloud/apps
     install -d -m 0750 -o sdwebui -g sdwebui /var/lib/sunshinecloud/automatic1111
     install -d -m 0750 -o comfyui -g comfyui /var/lib/sunshinecloud/comfyui
+    install -d -m 0750 -o forge -g forge /var/lib/sunshinecloud/forge
     install -d -m 0750 -o root -g micromamba /var/log/sunshinecloud
     install -d -m 0750 -o root -g micromamba /var/log/sunshinecloud/operations
     if [ -f /etc/sudoers.d/sunshinecloud ]; then
@@ -41,6 +45,13 @@ case "$1" in
     if [ -f /var/lib/sunshinecloud/apps/comfyui.json ]; then
       if ! sunshinecloud-admin reconfigure comfyui; then
         echo "SunshineCloud: failed to synchronize ComfyUI service configuration" >&2
+        exit 1
+      fi
+    fi
+
+    if [ -f /var/lib/sunshinecloud/apps/forge.json ]; then
+      if ! sunshinecloud-admin reconfigure forge; then
+        echo "SunshineCloud: failed to synchronize Forge service configuration" >&2
         exit 1
       fi
     fi
