@@ -9,7 +9,7 @@
 2. **Platform Core:** application registry, common application identity and lifecycle contracts, operation orchestration, runtime policy, common error model, and capability discovery.
 3. **Shared foundation:** manifests/schemas, filesystem and permission safety, process execution, OperationManager and application locks, logging/redaction, durable operation records, versioned platform configuration, typed errors, and service interfaces.
 4. **Application adapters:** independently implemented AUTOMATIC1111, Forge, and ComfyUI adapters. Each implements the common Core contract and owns upstream-specific installation, configuration, runtime requirements, service behavior, readiness, model path mapping, and application-only features.
-5. **System backends:** Micromamba for managed Python environment creation/lifecycle; uv inside the selected environment for Python package installation; Supervisor behind the service interface; OS package manager and NVIDIA driver/runtime interfaces.
+5. **System backends:** Micromamba for Base and named Python environment lifecycle, with its native `use_uv: true` pip-section integration; Supervisor behind the service interface; OS package manager and NVIDIA driver/runtime interfaces.
 
 ## 2. Platform Core and adapter boundary
 
@@ -48,10 +48,10 @@
 
 - Existing A1111 source `/apps/automatic1111` and existing environment `/opt/sunshinecloud/runtimes/environments/automatic1111` are compatibility boundaries. No silent move, replacement, or deletion.
 - New application source roots: `/app/stable-diffusion-webui/`, `/app/stable-diffusion-webui-forge/`, and `/app/stable-diffusion-comfyui/`.
-- New app environments: `/opt/sunshinecloud/environments/<app>/`.
+- New named app environments: `/opt/sunshinecloud/envs/<app>/`.
 - New app data: `/var/lib/sunshinecloud/<app>/`.
 - Platform config: `/etc/sunshinecloud/`; manifests: `/etc/sunshinecloud/apps/`; platform code: `/usr/lib/sunshinecloud/`; Supervisor configuration: `/etc/supervisor/conf.d/`.
-- Source, environment, config, service identity, and user data have separate lifecycles.
+- Each application has a dedicated service identity and home under `/home/<account>`; service accounts remain non-login by default. Interactive shell initialization is for controlled administrator sessions only.\n- Source, environment, config, service identity, and user data have separate lifecycles.
 - Ordinary upgrade/uninstall preserves user data. Purge is explicit, narrowly scoped, and confirmed.
 - Every migration requires preflight, backup, verification, rollback, and compatibility tests.
 - V1.0 clean-break schema policy does not authorize destructive user-data changes.
