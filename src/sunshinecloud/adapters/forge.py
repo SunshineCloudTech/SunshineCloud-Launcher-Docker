@@ -334,27 +334,31 @@ class ForgeAdapter(ApplicationAdapter):
             if metadata.st_mode & 0o002:
                 raise SunshineCloudError(f"Forge user data must not be world-writable: {directory}")
 
-    def _prepare_config_states(self, application: Path) -> None:
+    def _prepare_config_states(self, application: Path, *, adopt: bool = False) -> None:
         directory = application / "config_states"
         assert_no_symlink_components(directory)
         if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
             raise SunshineCloudError(f"Forge config_states path is unsafe: {directory}")
         _assert_no_symlinks(directory)
+        existed = directory.exists()
         directory.mkdir(mode=0o750, exist_ok=True)
         account = pwd.getpwnam(self.manifest.user)
-        os.chown(directory, account.pw_uid, account.pw_gid)
-        os.chmod(directory, 0o750)
+        if adopt or not existed:
+            os.chown(directory, account.pw_uid, account.pw_gid)
+            os.chmod(directory, 0o750)
         for current, directories, files in os.walk(directory, followlinks=False):
             for name in tuple(directories) + tuple(files):
                 item = Path(current) / name
                 if item.is_symlink():
                     raise SunshineCloudError(f"Forge config_states contains a symbolic link: {item}")
-                if item.is_dir():
+                metadata = item.stat(follow_symlinks=False)
+                if adopt:
                     os.chown(item, account.pw_uid, account.pw_gid)
-                    os.chmod(item, 0o750)
-                else:
-                    os.chown(item, account.pw_uid, account.pw_gid)
-                    os.chmod(item, 0o640)
+                    os.chmod(item, 0o750 if item.is_dir() else 0o640)
+                elif metadata.st_uid != account.pw_uid or metadata.st_gid != account.pw_gid:
+                    raise SunshineCloudError(
+                        f"Forge config_states entry is not owned by {self.manifest.user}: {item}"
+                    )
 
     def _validate_torch(self, backend: str, python: Path) -> None:
         spec = self.manifest.pytorch[backend]
@@ -536,6 +540,8 @@ class ForgeAdapter(ApplicationAdapter):
             self._validate_data_root()
             self._ensure_data_directories(data)
             try:
+                if was_running:
+                    supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
                 install_system_packages(self.manifest.system_packages)
                 with _application_source(self.manifest) as application:
                     self._prepare_config_states(application)
@@ -563,7 +569,7 @@ class ForgeAdapter(ApplicationAdapter):
                         secure_tree(environment, group_name=self.manifest.user, owner_name=self.manifest.user)
                         secure_runtime_metadata(environment)
                         secure_tree(application)
-                        self._prepare_config_states(application)
+                        self._prepare_config_states(application, adopt=True)
                         verify_application_permissions(
                             application, environment, data,
                             environment_user=self.manifest.user,
