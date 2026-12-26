@@ -63,7 +63,7 @@ class HardwareTest(unittest.TestCase):
         run_mock.return_value = subprocess.CompletedProcess(
             args=["nvidia-smi"],
             returncode=0,
-            stdout="Test GPU, 580.95.05, 24576 MiB, 8.6\\n",
+            stdout="Test GPU, 580.95.05, 24576 MiB, 8.6\n",
             stderr="",
         )
         status = nvidia_status()
