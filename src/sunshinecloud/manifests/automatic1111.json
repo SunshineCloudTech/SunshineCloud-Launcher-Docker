@@ -9,7 +9,7 @@
   },
   "paths": {
     "application": "/apps/automatic1111",
-    "environment": "/opt/sunshinecloud/runtimes/environments/automatic1111",
+    "environment": "/opt/sunshinecloud/envs/automatic1111",
     "data": "/var/lib/sunshinecloud/automatic1111"
   },
   "runtime": {
