@@ -39,6 +39,28 @@ class ManifestTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "unsupported manifest schema_version"):
                     Manifest.from_dict(invalid)
 
+    def test_manifest_requires_supported_runtime_managers(self):
+        manifest = Manifest.from_dict(self.document)
+        self.assertEqual(manifest.environment_manager, "micromamba")
+        self.assertEqual(manifest.package_manager, "uv")
+
+        for field, invalid in (
+            ("environment_manager", "uv"),
+            ("package_manager", "pip"),
+        ):
+            with self.subTest(field=field):
+                document = copy.deepcopy(self.document)
+                document["runtime"][field] = invalid
+                with self.assertRaisesRegex(ValueError, "runtime\\."):
+                    Manifest.from_dict(document)
+
+        for field in ("environment_manager", "package_manager"):
+            with self.subTest(missing=field):
+                document = copy.deepcopy(self.document)
+                document["runtime"].pop(field)
+                with self.assertRaisesRegex(ValueError, "runtime\\."):
+                    Manifest.from_dict(document)
+
     def test_automatic1111_manifest_is_registered_with_fixed_commit(self):
         manifest = Manifest.from_dict(self.document)
         self.assertEqual(manifest.version, "1.10.1")
