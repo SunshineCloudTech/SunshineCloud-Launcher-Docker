@@ -341,6 +341,25 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             self.assertFalse(data.exists())
 
 
+
+    def test_torch_smoke_import_uses_forge_cli_args_and_cpu_mode(self):
+        adapter = ForgeAdapter(load_manifest("forge"))
+        torch_info = json.dumps(
+            {"torch": "2.3.1", "torchvision": "0.18.1", "cuda": None}
+        )
+        with patch(
+            "sunshinecloud.adapters.forge.run",
+            side_effect=[SimpleNamespace(stdout=torch_info), SimpleNamespace(stdout="")],
+        ) as mocked_run:
+            adapter._validate_torch("cpu", Path("/opt/sunshinecloud/environments/forge/bin/python"))
+        command = mocked_run.call_args_list[1].args[0]
+        smoke_code = command[-1]
+        environment = mocked_run.call_args_list[1].kwargs["env"]
+        self.assertLess(smoke_code.index("modules.paths"), smoke_code.index("backend.memory_management"))
+        self.assertIn("--data-dir", environment["COMMANDLINE_ARGS"])
+        self.assertIn("--always-cpu", environment["COMMANDLINE_ARGS"])
+        self.assertNotIn("import ldm", smoke_code)
+
     def test_upgrade_source_validation_uses_recorded_previous_commit(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
