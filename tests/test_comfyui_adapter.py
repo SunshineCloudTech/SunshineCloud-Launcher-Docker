@@ -104,7 +104,7 @@ class ComfyUIAdapterTest(unittest.TestCase):
             return_value=response,
         ) as urlopen:
             self.assertTrue(self.adapter.healthcheck())
-        urlopen.assert_called_once_with("http://127.0.0.1:8188/system_stats", timeout=4)
+        urlopen.assert_called_once_with("http://127.0.0.1:8188/api/system_stats", timeout=4)
 
     def test_healthcheck_rejects_non_comfyui_json(self):
         response = MagicMock()
