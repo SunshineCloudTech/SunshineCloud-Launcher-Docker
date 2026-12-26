@@ -110,13 +110,19 @@ HELP
   fi
 
   if ((install_application)); then
-    PYTHONPATH="$repo_root/src" python3 - "$application" "$backend" <<'PY'
+    PYTHONPATH="$repo_root/src" python3 - "$application" "$backend" "$repo_root/src/sunshinecloud" <<'PY'
+import json
+import re
 import sys
-from sunshinecloud.manifest import load_manifest
+from pathlib import Path
+from sunshinecloud.manifest import Manifest
 application, backend = sys.argv[1:]
+if not re.fullmatch(r"[a-z][a-z0-9_-]{1,63}", application):
+    raise SystemExit(f"ERROR: invalid application ID: {application!r}")
+manifest_path = Path(sys.argv[3]) / "manifests" / f"{application}.json"
 try:
-    manifest = load_manifest(application)
-except (OSError, ValueError) as exc:
+    manifest = Manifest.from_dict(json.loads(manifest_path.read_text(encoding="utf-8")))
+except (OSError, ValueError, json.JSONDecodeError) as exc:
     raise SystemExit(f"ERROR: unsupported application {application!r}: {exc}")
 if backend not in manifest.compute_backends:
     raise SystemExit(
