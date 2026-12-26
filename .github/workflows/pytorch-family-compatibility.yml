@@ -1,0 +1,89 @@
+name: PyTorch complete-family ABI compatibility
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/pytorch-family-compatibility.yml"
+      - "src/sunshinecloud/manifests/**"
+      - "tests/test_manifest.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pytorch-family:
+    name: PyTorch 2.11 family ${{ matrix.backend }} / Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        python: ["3.10", "3.13"]
+        backend:
+          - cpu
+          - cuda-12.6
+          - cuda-12.8
+          - cuda-13.0
+    steps:
+      - name: Set up Python ABI
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+
+      - name: Install complete official PyTorch family
+        env:
+          BACKEND: ${{ matrix.backend }}
+        run: |
+          set -euo pipefail
+          case "$BACKEND" in
+            cpu) INDEX_URL="https://download.pytorch.org/whl/cpu"; EXPECTED_CUDA="none" ;;
+            cuda-12.6) INDEX_URL="https://download.pytorch.org/whl/cu126"; EXPECTED_CUDA="12.6" ;;
+            cuda-12.8) INDEX_URL="https://download.pytorch.org/whl/cu128"; EXPECTED_CUDA="12.8" ;;
+            cuda-13.0) INDEX_URL="https://download.pytorch.org/whl/cu130"; EXPECTED_CUDA="13.0" ;;
+            *) echo "Unsupported backend: $BACKEND" >&2; exit 2 ;;
+          esac
+          python -m pip install --upgrade pip
+          python -m pip install \
+            --index-url "$INDEX_URL" \
+            --extra-index-url https://pypi.org/simple \
+            torch==2.11.0 torchvision==0.26.0 torchaudio==2.11.0
+          EXPECTED_CUDA="$EXPECTED_CUDA" python - <<'PY'
+          import importlib.metadata as metadata
+          import os
+          import platform
+          import sys
+
+          import torch
+          import torchaudio
+          import torchvision
+
+          expected = {
+              "torch": "2.11.0",
+              "torchvision": "0.26.0",
+              "torchaudio": "2.11.0",
+          }
+          for package, version in expected.items():
+              actual = metadata.version(package)
+              assert actual.split("+", 1)[0] == version, (package, actual, version)
+              print(f"{package}={actual}")
+
+          expected_cuda = os.environ["EXPECTED_CUDA"]
+          actual_cuda = torch.version.cuda or "none"
+          assert actual_cuda == expected_cuda, (actual_cuda, expected_cuda)
+          assert sys.version_info[:2] in ((3, 10), (3, 13)), sys.version
+          print("Python:", platform.python_version())
+          print("Platform:", platform.platform())
+          print("torch.version.cuda:", actual_cuda)
+          print("torch.cuda.is_available():", torch.cuda.is_available())
+          print("torchvision:", torchvision.__version__)
+          print("torchaudio:", torchaudio.__version__)
+          print("Complete PyTorch family import and metadata validation passed.")
+          PY
+
+      - name: Record hardware evidence boundary
+        run: |
+          echo "This hosted runner validates wheel installation, Python ABI, imports and CUDA build metadata only."
+          echo "No physical GPU tensor execution or model inference is claimed."
