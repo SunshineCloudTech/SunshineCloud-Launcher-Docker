@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import pwd
+import re
 import shutil
 import stat
 import time

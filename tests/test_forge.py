@@ -51,6 +51,31 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         self.assertFalse(issubclass(ForgeAdapter, ComfyUIAdapter))
         self.assertFalse(issubclass(ForgeAdapter, Automatic1111Adapter))
 
+
+    def test_installation_report_returns_incomplete_for_invalid_record(self):
+        adapter = ForgeAdapter(load_manifest("forge"))
+        record = {
+            "version": "invalid version",
+            "commit": "not-a-git-sha",
+            "backend": "invalid-backend",
+            "python_requirement": "not-python",
+            "dependencies": [],
+            "conda_packages": [],
+            "repositories": {},
+            "healthcheck": {},
+            "service_state": "unknown",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = Path(directory) / "forge.json"
+            state_path.write_text("{}", encoding="utf-8")
+            with patch.object(adapter, "_state_path", return_value=state_path), patch.object(
+                adapter, "_installation_record", return_value=record
+            ):
+                report = adapter.installation_report()
+        self.assertEqual(report["state"], "incomplete")
+        self.assertTrue(any("version is invalid" in issue for issue in report["issues"]))
+        self.assertTrue(any("commit is invalid" in issue for issue in report["issues"]))
+
     def test_forge_launch_contract_never_runs_upstream_bootstrap(self):
         adapter = ForgeAdapter(load_manifest("forge"))
         with patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}), patch.object(adapter, "_require_gpu", return_value=True):
