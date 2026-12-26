@@ -1,8 +1,8 @@
 # SunshineCloud AI Platform — Implementation Status V1.0
 
 **Audit baseline:** `84ba1f0ec705052d31ba7cc758c604abfd3dc9d5`  
-**Current main after P1.1:** `23b524a1fdb82e56dbf7534400b5107483732349`  
-**Status:** P0.1–P0.8 and P1.1 complete. P1.2 implementation is submitted in PR #20; final acceptance is pending the documentation update and fresh CI on the updated PR head.
+**Current main after P1.2:** `18ace30e7ccba9789c84c7cf1116417c293351bd`  
+**Status:** P0.1–P0.8, P1.1, and P1.2 complete. P1.3 operation orchestration is under implementation in the dedicated branch `p1/operation-orchestration`.
 
 ## Repository facts
 
@@ -24,8 +24,8 @@
 | Item | Status | Evidence and remaining work |
 |---|---|---|
 | P1.1 Manifest schema versioning | Complete | PR #19 merged at `23b524a1fdb82e56dbf7534400b5107483732349`. Missing and unsupported schema versions are rejected; the packaged A1111 manifest declares schema version 1. |
-| P1.2 Registry and adapter contract | In review | PR #20 introduces an explicit `AdapterRegistry`, concrete adapter registration checks, validated Manifest construction, immutable/type-checked capability declarations, and tests for independent adapter registration. Latest PR-head Debian and Ubuntu deployment workflows passed before the required status-document update; fresh CI on the updated head is still required. |
-| P1.3 Operation orchestration | Partial | Structured operation outcome/log records and A1111 installation lock exist. Need a shared orchestration contract covering preconditions, locks, execution, postconditions, and consistent terminal records. |
+| P1.2 Registry and adapter contract | Complete | PR #20 merged at `18ace30e7ccba9789c84c7cf1116417c293351bd`. Explicit registry, concrete adapter registration checks, validated Manifest construction, immutable/type-checked capability declarations, and independent adapter registration tests are merged. Main push Debian package and Ubuntu deployment workflows passed (runs `51882923081` and `51882923065`). |
+| P1.3 Operation orchestration | In progress | Added a shared `OperationManager` contract for request validation, application lock, optional precondition, durable operation log, execution, optional postcondition, and terminal outcome. CLI mutating lifecycle commands now route through it; A1111 internal install/reconfigure lock reuses the same re-entrant cross-process lock. Dedicated lifecycle ordering, nested-lock, and postcondition-failure tests are being added. Awaiting latest-head CI and review. Crash recovery/resume remains deferred. |
 | P1.4 Configuration and errors | Partial | Manifest validation and platform exceptions exist; versioned configuration and consistent error mapping need completion. |
 | P1.5 Permissions and CLI contract | Partial | Permission helpers and CLI exist; common boundaries and V1.0 CLI contract need validation. |
 | P1.6 A1111 contract regression | Partial | Real CPU/CUDA software deployment and PyTorch import integration passed in PR #17; physical GPU inference was skipped due to no GPU runner. |
@@ -61,7 +61,7 @@
 - Deployment run `51829774707`: Ubuntu CPU, CUDA 12.6, and CUDA 12.8 software deployment integrations passed, including real uv environment/dependency integration and PyTorch/A1111 checks.
 - CUDA 12.8 physical GPU tensor job was skipped because no eligible self-hosted GPU runner was available. This is not GPU inference evidence.
 
-### PR #20 / P1.2 — pre-documentation-update head
+### PR #20 / P1.2
 
 - Head: `5c8f0c9a58375ef95d35dec7226038213e6cb867`.
 - Debian package run `51831644720`: completed successfully.
