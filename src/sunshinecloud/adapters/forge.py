@@ -273,10 +273,22 @@ class ForgeAdapter(ApplicationAdapter):
 
     def _installation_record(self) -> dict | None:
         path = self._state_path()
+        assert_no_symlink_components(path)
         if path.is_symlink():
             raise SunshineCloudError(f"Forge installation record must not be a symlink: {path}")
         if not path.is_file():
             return None
+        metadata = path.stat(follow_symlinks=False)
+        expected_group = grp.getgrnam("micromamba").gr_gid
+        if (
+            metadata.st_uid != 0
+            or metadata.st_gid != expected_group
+            or stat.S_IMODE(metadata.st_mode) != 0o640
+            or metadata.st_mode & 0o022
+        ):
+            raise SunshineCloudError(
+                f"Forge installation record has unsafe ownership or permissions: {path}"
+            )
         try:
             value = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
