@@ -709,11 +709,23 @@ class ForgeAdapter(ApplicationAdapter):
                         os.replace(temporary, self._state_path())
                 except Exception as rollback_error:
                     rollback_errors.append(f"installation record: {rollback_error}")
-                if was_running and not rollback_errors:
+                if not rollback_errors:
                     try:
-                        supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
-                        if not self.wait_for_healthcheck():
-                            rollback_errors.append("previous Forge instance did not recover HTTP readiness")
+                        current = supervisor.control(
+                            self.manifest.supervisor_program, "status", self.manifest.id
+                        )
+                        if _service_is_active(current):
+                            supervisor.control(
+                                self.manifest.supervisor_program, "stop", self.manifest.id
+                            )
+                        if was_running:
+                            supervisor.control(
+                                self.manifest.supervisor_program, "start", self.manifest.id
+                            )
+                            if not self.wait_for_healthcheck():
+                                rollback_errors.append(
+                                    "previous Forge instance did not recover HTTP readiness"
+                                )
                     except Exception as rollback_error:
                         rollback_errors.append(f"previous service state: {rollback_error}")
                 if rollback_errors:
@@ -881,7 +893,7 @@ class ForgeAdapter(ApplicationAdapter):
             validate_python_environment_ownership(
                 environment, application_id=self.manifest.id, require_root_owned_metadata=True
             )
-        if purge_data and Path(self.manifest.data_path).exists():
+        if Path(self.manifest.data_path).exists():
             self._data_root()
 
     def validate_operation(self, operation: str, backend: str | None = None) -> None:
@@ -923,27 +935,32 @@ class ForgeAdapter(ApplicationAdapter):
                     status = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
                 if "STOPPED" not in status:
                     raise SunshineCloudError(f"refusing to remove Forge files before service stop is confirmed: {status}")
-            if not purge_data:
-                source_config_states = Path(self.manifest.application_path) / "config_states"
-                persistent_config_states = Path(self.manifest.data_path) / "config_states"
-                if source_config_states.exists():
-                    if persistent_config_states.exists() or persistent_config_states.is_symlink():
-                        raise SunshineCloudError(
-                            f"refusing to overwrite preserved Forge config_states data: {persistent_config_states}"
-                        )
-                    _assert_no_symlinks(source_config_states)
-                    shutil.copytree(source_config_states, persistent_config_states, symlinks=False)
-                    account = pwd.getpwnam(self.manifest.user)
-                    for current, directories, files in os.walk(persistent_config_states, followlinks=False):
-                        for name in tuple(directories) + tuple(files):
-                            item = Path(current) / name
-                            if item.is_symlink():
-                                raise SunshineCloudError(f"Forge config_states contains a symbolic link: {item}")
-                            os.chown(item, account.pw_uid, account.pw_gid)
-                            os.chmod(item, 0o750 if item.is_dir() else 0o640)
-                    os.chown(persistent_config_states, account.pw_uid, account.pw_gid)
-                    os.chmod(persistent_config_states, 0o750)
+            config_snapshot = supervisor.config_snapshot(self.manifest)
             supervisor.remove_config(self.manifest)
+            try:
+                if not purge_data:
+                    source_config_states = Path(self.manifest.application_path) / "config_states"
+                    persistent_config_states = Path(self.manifest.data_path) / "config_states"
+                    if source_config_states.exists():
+                        if persistent_config_states.exists() or persistent_config_states.is_symlink():
+                            raise SunshineCloudError(
+                                f"refusing to overwrite preserved Forge config_states data: {persistent_config_states}"
+                            )
+                        _assert_no_symlinks(source_config_states)
+                        shutil.copytree(source_config_states, persistent_config_states, symlinks=False)
+                        account = pwd.getpwnam(self.manifest.user)
+                        for current, directories, files in os.walk(persistent_config_states, followlinks=False):
+                            for name in tuple(directories) + tuple(files):
+                                item = Path(current) / name
+                                if item.is_symlink():
+                                    raise SunshineCloudError(f"Forge config_states contains a symbolic link: {item}")
+                                os.chown(item, account.pw_uid, account.pw_gid)
+                                os.chmod(item, 0o750 if item.is_dir() else 0o640)
+                        os.chown(persistent_config_states, account.pw_uid, account.pw_gid)
+                        os.chmod(persistent_config_states, 0o750)
+            except Exception:
+                supervisor.restore_config(self.manifest, config_snapshot)
+                raise
             for path in (Path(self.manifest.application_path), Path(self.manifest.environment_path)):
                 if path.exists():
                     shutil.rmtree(path)

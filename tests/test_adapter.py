@@ -12,6 +12,7 @@ from sunshinecloud.adapters import AdapterRegistry, adapter_class_for, create_ad
 from sunshinecloud.adapters.base import AdapterCapabilities, ApplicationAdapter
 from sunshinecloud.adapters.automatic1111 import Automatic1111Adapter
 from sunshinecloud.adapters.comfyui import ComfyUIAdapter
+from sunshinecloud.adapters.forge import ForgeAdapter
 from sunshinecloud.adapters.automatic1111 import (
     _application_source,
     _install_pinned_repositories,
