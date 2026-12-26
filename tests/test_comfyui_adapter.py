@@ -79,7 +79,7 @@ class ComfyUIAdapterTest(unittest.TestCase):
                 patch("sunshinecloud.adapters.comfyui.pwd.getpwnam", return_value=SimpleNamespace(pw_uid=os.getuid())),
                 patch("sunshinecloud.adapters.comfyui.grp.getgrnam", return_value=SimpleNamespace(gr_gid=os.getgid())),
             ):
-                with self.assertRaisesRegex(SunshineCloudError, "symlink"):
+                with self.assertRaisesRegex(SunshineCloudError, "symbolic link"):
                     self.adapter._ensure_data_directories(root)
 
     def test_capabilities_are_manifest_driven(self):
