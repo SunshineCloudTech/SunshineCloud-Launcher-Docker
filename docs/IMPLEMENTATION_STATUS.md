@@ -1,8 +1,8 @@
 # SunshineCloud AI Platform — Implementation Status V1.0
 
 **Audit baseline:** `84ba1f0ec705052d31ba7cc758c604abfd3dc9d5`  
-**Current main after P1.5:** `8decbeca59c81d24b356b730f337eeae8e87f6d4`  
-**Status:** P0.1–P0.8 and P1.1–P1.5 complete. P1.6 AUTOMATIC1111 adapter regression is submitted in PR #26; final latest-head CI and merge are pending.
+**Current main after P1.6:** `13095d5ba75bf49340fd8392c5168ae6868c5994`  
+**Status:** P0.1–P0.8 and P1.1–P1.6 complete. P2 Runtime Management is the next implementation stage.
 
 ## Repository facts
 
@@ -28,7 +28,7 @@
 | P1.3 Operation orchestration | Complete | PR #21 merged at `456ead15e8a548f4b36f8a58c229ab3983696ad8`. Shared `OperationManager` now applies request validation, adapter preconditions, root:micromamba app locks under `/run/lock/sunshinecloud`, durable operation records, execution and postcondition checks. Debian 12/13 and Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment passed on the latest PR head. Physical GPU job skipped; crash recovery/resume remains deferred. |
 | P1.4 Configuration and errors | Complete | PR #22 merged at `e084537ad0dd3739b601225fa6402d08c353bd2e`. Added strict schema-v1 `/etc/sunshinecloud/platform.json`, safe defaults when absent, validation/rejection of unknown versions and fields, atomic writes, symlink-path rejection, app-readable non-secret config mode, typed errors and CLI error-code logging. Latest-head Debian 12/13 and Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment passed. |
 | P1.5 Permissions and CLI contract | Complete | PR #25 merged at `8decbeca59c81d24b356b730f337eeae8e87f6d4`. Central `authorize_command` policy covers admin, application-access, read-only and launch install-or-start decisions; unknown commands fail closed. Added typed permission errors, complete V1.0 CLI/argument/authorization/error-code documentation, README link and matrix tests. Debian 12/13 package, Ubuntu 24.04/26.04 and Debian 12/13 installer validation, plus Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment passed. |
-| P1.6 A1111 contract regression | In progress | PR #26 adds explicit `ApplicationAdapter` contract regression tests for required methods, capabilities, common preconditions and postconditions, and incomplete-state rejection. Latest-head Debian 12/13 package tests and Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment passed; docs updates are included. Awaiting final documentation-head CI and merge. Physical GPU inference is not claimed. |
+| P1.6 A1111 contract regression | Complete | PR #26 merged at `13095d5ba75bf49340fd8392c5168ae6868c5994`. Added explicit `ApplicationAdapter` contract regression tests for required methods, capabilities, common preconditions and postconditions, and incomplete-state rejection. Latest-head Debian 12/13 package tests and Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment passed. Physical GPU inference is not claimed because no eligible runner is available. |
 
 ## F01-F09 status
 
