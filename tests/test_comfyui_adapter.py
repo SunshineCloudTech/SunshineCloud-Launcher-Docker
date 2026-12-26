@@ -79,6 +79,73 @@ class ComfyUIAdapterTest(unittest.TestCase):
                 report = adapter.installation_report()
         self.assertEqual(report, {"state": "not-installed", "issues": []})
 
+    def test_uninstall_refuses_orphaned_paths_without_trusted_record(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = replace(
+                self.manifest,
+                application_path=str(root / "source"),
+                environment_path=str(root / "environment"),
+                data_path=str(root / "data"),
+            )
+            adapter = ComfyUIAdapter(manifest)
+            with (
+                patch("sunshinecloud.adapters.comfyui.require_administrator"),
+                patch("sunshinecloud.adapters.comfyui.application_lock"),
+                patch.object(adapter, "_state_path", return_value=root / "missing.json"),
+                patch.object(adapter, "_installation_record", return_value=None),
+                patch.object(adapter, "_installation_report", return_value={
+                    "state": "incomplete", "issues": ["orphaned environment"],
+                }),
+            ):
+                with self.assertRaisesRegex(Exception, "without a trusted installation record"):
+                    adapter.uninstall()
+
+    def test_uninstall_refuses_environment_without_trusted_ownership_metadata(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            environment = root / "environment"
+            environment.mkdir()
+            manifest = replace(
+                self.manifest,
+                application_path=str(root / "source"),
+                environment_path=str(environment),
+                data_path=str(root / "data"),
+            )
+            adapter = ComfyUIAdapter(manifest)
+            record = {
+                "application": manifest.id,
+                "version": manifest.version,
+                "commit": manifest.commit,
+                "application_path": manifest.application_path,
+                "environment_path": manifest.environment_path,
+                "data_path": manifest.data_path,
+            }
+            state_path = root / "comfyui.json"
+            state_path.write_text(json.dumps(record), encoding="utf-8")
+            original_stat = Path.stat
+
+            def fake_stat(path, *args, **kwargs):
+                result = original_stat(path, *args, **kwargs)
+                if path == state_path:
+                    return SimpleNamespace(
+                        st_uid=0, st_gid=120, st_mode=0o100640
+                    )
+                return result
+
+            with (
+                patch.object(adapter, "_state_path", return_value=state_path),
+                patch("sunshinecloud.adapters.comfyui.grp.getgrnam", return_value=SimpleNamespace(gr_gid=120)),
+                patch.object(Path, "stat", autospec=True, side_effect=fake_stat),
+                patch(
+                    "sunshinecloud.adapters.comfyui.validate_python_environment_ownership",
+                    side_effect=SunshineCloudError("untrusted environment metadata"),
+                ),
+            ):
+                with self.assertRaisesRegex(SunshineCloudError, "untrusted environment metadata"):
+                    adapter._assert_uninstall_ownership(record, purge_data=False)
+
     @patch("sunshinecloud.adapters.comfyui.run")
     def test_torch_validation_checks_exact_wheel_versions_and_cuda(self, run_mock):
         run_mock.side_effect = [
