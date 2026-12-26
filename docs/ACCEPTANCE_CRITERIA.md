@@ -76,6 +76,17 @@
 - Repeated tag/release and stale-main scenarios do not fail or publish incorrect assets.
 - Upgrade preserves app source, runtime, state, and user data unless the release explicitly migrates them.
 
+## P1 Platform Core exit criteria
+
+- Manifest schema version is required and unsupported/missing versions fail closed (PR #19).
+- Registry resolves explicitly registered adapters; capability declarations are validated and app-specific behavior remains adapter-owned (PR #20).
+- Mutating lifecycle operations use shared preconditions, per-application cross-process locks, durable operation records, and postcondition checks (PR #21).
+- Platform configuration requires schema version 1, rejects unknown fields/versions and symlinked paths, writes atomically, and exposes typed error codes (PR #22).
+- CLI authorization matrix is centralized and fail-closed; V1.0 commands, arguments, authorization and error codes are documented (PR #25).
+- AUTOMATIC1111 passes the common adapter method/capability/precondition/postcondition regression contract (PR #26).
+- Debian 12/13 package/unit tests pass; installer validation passes on Debian 12/13 and Ubuntu 24.04/26.04; A1111 software deployment integration passes on Ubuntu 24.04 CPU, CUDA 12.6 and CUDA 12.8 configurations.
+- Physical GPU inference remains a separate acceptance item and is not claimed without an eligible GPU runner.
+
 ## P0.8 exit criteria
 
 All seven authoritative documents exist, use consistent names/paths/scope, and are linked from README. Obsolete documents are explicitly superseded. Implementation status is evidence-based. Release workflow duplicate-tag bug has regression coverage and fresh CI. PR review findings are resolved or documented; merge occurs only after required checks pass.
