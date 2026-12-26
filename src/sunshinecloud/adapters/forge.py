@@ -627,6 +627,7 @@ class ForgeAdapter(ApplicationAdapter):
                 )
             previous_state = self._state_path().read_bytes() if self._state_path().is_file() else None
             was_running = False
+            service_config_generated = False
             if previous_record is not None:
                 was_running = _service_is_active(supervisor.control(
                     self.manifest.supervisor_program, "status", self.manifest.id
@@ -706,6 +707,7 @@ class ForgeAdapter(ApplicationAdapter):
                             "service_state": "installed",
                         })
                         supervisor.generate_config(self.manifest, autostart=not defer_start)
+                        service_config_generated = True
                         current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
                         if defer_start:
                             if _service_is_active(current):
@@ -751,7 +753,7 @@ class ForgeAdapter(ApplicationAdapter):
                                 rollback_errors.append(
                                     "previous Forge instance did not recover HTTP readiness"
                                 )
-                        else:
+                        elif service_config_generated:
                             try:
                                 supervisor.control(
                                     self.manifest.supervisor_program, "stop", self.manifest.id
