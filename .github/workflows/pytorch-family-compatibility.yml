@@ -6,7 +6,11 @@ on:
     paths:
       - ".github/workflows/pytorch-family-compatibility.yml"
       - "src/sunshinecloud/manifests/**"
+      - "src/sunshinecloud/runtime.py"
+      - "src/sunshinecloud/python_environment.py"
       - "tests/test_manifest.py"
+      - "tests/test_runtime.py"
+      - "tests/test_python_environment.py"
       - ".github/workflows/pytorch-application-compatibility.yml"
   workflow_dispatch:
 
