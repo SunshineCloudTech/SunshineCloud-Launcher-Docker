@@ -102,10 +102,18 @@ class OperationManagerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             lock_dir = Path(directory)
             lock_dir.chmod(0o3770)
+            original_stat = Path.stat
+
+            def safe_directory_stat(path, *args, **kwargs):
+                result = original_stat(path, *args, **kwargs)
+                if path == lock_dir:
+                    return SimpleNamespace(st_uid=0, st_gid=os.getgid(), st_mode=result.st_mode)
+                return result
+
             with patch.object(locks, "LOCK_DIR", lock_dir), patch(
                 "sunshinecloud.locks.grp.getgrnam",
                 return_value=SimpleNamespace(gr_gid=os.getgid()),
-            ):
+            ), patch.object(Path, "stat", autospec=True, side_effect=safe_directory_stat):
                 with locks.application_lock("demo"):
                     with locks.application_lock("demo"):
                         self.assertTrue((lock_dir / "demo.lock").is_file())
