@@ -13,11 +13,12 @@
 | New app environments | Not present | `/opt/sunshinecloud/environments/<app>/` |
 | A1111 user data | `/var/lib/sunshinecloud/automatic1111` | Preserve exactly |
 | New app user data | Not present | `/var/lib/sunshinecloud/<app>/` |
-| Platform configuration | `/etc/sunshinecloud/` | Continue; app manifests under `/etc/sunshinecloud/apps/` |
+| Platform configuration | `/etc/sunshinecloud/` | `/etc/sunshinecloud/platform.json` (schema v1); app manifests under `/etc/sunshinecloud/apps/` |
 | Service configuration | `/etc/supervisor/conf.d/` | Continue as Supervisor backend; managed through platform service interface |
 | Platform program | `/usr/lib/sunshinecloud/` | Continue |
 | Bundled runtime tools | `/usr/lib/sunshinecloud/runtime-tools/` and persistent tools under `/opt/sunshinecloud/bin/` | Continue unless a separately tested design changes it |
 | Logs | `/var/log/sunshinecloud/` | Continue; separate operation and application logs |
+| Operation locks | Not previously centralized | `/run/lock/sunshinecloud/<app>.lock`; root:micromamba sticky/setgid lock directory provisioned by Debian postinst and tmpfiles.d |
 
 ## Naming
 
@@ -30,6 +31,7 @@ Canonical application IDs are `automatic1111`, `forge`, and `comfyui`. Directory
 - Runtime: owned by the platform/runtime owner and application service group according to declared policy; service user must be able to execute/read required files.
 - User data and models: owned by the application service identity or shared model group with explicit access mapping.
 - Logs: platform-managed, with secrets redacted.
+- Operation lock directory: root:micromamba, mode `3770`; lock files use group-shared mode `0660`. Application service users must belong to the `micromamba` group. The lock directory is runtime state under `/run`, not user data.
 - Never broaden permissions recursively as a generic repair.
 
 ## Compatibility invariants

@@ -1,6 +1,6 @@
 # SunshineCloud AI Platform — Development Roadmap V1.0
 
-**Status:** Authoritative staged roadmap. P0 planning is complete; implementation proceeds through gated PRs.
+**Status:** Authoritative staged roadmap. P0 planning and P1 Platform Core delivery are complete; P2 Runtime Management is next.
 
 ## P0 — Product and architecture baseline
 
@@ -22,7 +22,7 @@
 5. **P1.5 Permissions and CLI contract:** centralize permission/path checks and establish the V1.0 CLI contract without requiring pre-V1.0 CLI compatibility.
 6. **P1.6 A1111 contract regression:** verify the A1111 adapter against the common contract while keeping its implementation application-owned.
 
-**P1 acceptance:** manifest validation tests; registry and adapter contract tests; operation lifecycle/locking/outcome tests; configuration/error/permission tests; and real A1111 deployment regression on the latest PR head. P1 does not claim Forge/ComfyUI are implemented.
+**P1 acceptance:** manifest validation, registry/adapter contracts, operation lifecycle/locking/outcome tests, strict versioned configuration, typed error mapping, CLI authorization matrix, and A1111 adapter regression. PRs #21, #22, #25, and #26 supply the implementation and CI evidence. Debian 12/13 package tests, installer validation on Debian 12/13 and Ubuntu 24.04/26.04, and Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment checks are required. Physical GPU inference is not claimed because no eligible GPU runner is available. P1 does not claim Forge/ComfyUI are implemented.
 
 ## P2 — Runtime management
 

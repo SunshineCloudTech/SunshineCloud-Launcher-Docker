@@ -1,8 +1,8 @@
 # SunshineCloud AI Platform — Implementation Status V1.0
 
 **Audit baseline:** `84ba1f0ec705052d31ba7cc758c604abfd3dc9d5`  
-**Current main after P1.2:** `18ace30e7ccba9789c84c7cf1116417c293351bd`  
-**Status:** P0.1–P0.8, P1.1, and P1.2 complete. P1.3 operation orchestration is under implementation in the dedicated branch `p1/operation-orchestration`.
+**Current main after P1.5:** `8decbeca59c81d24b356b730f337eeae8e87f6d4`  
+**Status:** P0.1–P0.8 and P1.1–P1.5 complete. P1.6 AUTOMATIC1111 adapter regression is submitted in PR #26; final latest-head CI and merge are pending.
 
 ## Repository facts
 
@@ -25,10 +25,10 @@
 |---|---|---|
 | P1.1 Manifest schema versioning | Complete | PR #19 merged at `23b524a1fdb82e56dbf7534400b5107483732349`. Missing and unsupported schema versions are rejected; the packaged A1111 manifest declares schema version 1. |
 | P1.2 Registry and adapter contract | Complete | PR #20 merged at `18ace30e7ccba9789c84c7cf1116417c293351bd`. Explicit registry, concrete adapter registration checks, validated Manifest construction, immutable/type-checked capability declarations, and independent adapter registration tests are merged. Main push Debian package and Ubuntu deployment workflows passed (runs `51882923081` and `51882923065`). |
-| P1.3 Operation orchestration | In progress | Added a shared `OperationManager` contract for request validation, application lock, optional precondition, durable operation log, execution, optional postcondition, and terminal outcome. CLI mutating lifecycle commands now route through it; A1111 internal install/reconfigure lock reuses the same re-entrant cross-process lock. Dedicated lifecycle ordering, nested-lock, and postcondition-failure tests are being added. Awaiting latest-head CI and review. Crash recovery/resume remains deferred. |
-| P1.4 Configuration and errors | Partial | Manifest validation and platform exceptions exist; versioned configuration and consistent error mapping need completion. |
-| P1.5 Permissions and CLI contract | Partial | Permission helpers and CLI exist; common boundaries and V1.0 CLI contract need validation. |
-| P1.6 A1111 contract regression | Partial | Real CPU/CUDA software deployment and PyTorch import integration passed in PR #17; physical GPU inference was skipped due to no GPU runner. |
+| P1.3 Operation orchestration | Complete | PR #21 merged at `456ead15e8a548f4b36f8a58c229ab3983696ad8`. Shared `OperationManager` now applies request validation, adapter preconditions, root:micromamba app locks under `/run/lock/sunshinecloud`, durable operation records, execution and postcondition checks. Debian 12/13 and Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment passed on the latest PR head. Physical GPU job skipped; crash recovery/resume remains deferred. |
+| P1.4 Configuration and errors | Complete | PR #22 merged at `e084537ad0dd3739b601225fa6402d08c353bd2e`. Added strict schema-v1 `/etc/sunshinecloud/platform.json`, safe defaults when absent, validation/rejection of unknown versions and fields, atomic writes, symlink-path rejection, app-readable non-secret config mode, typed errors and CLI error-code logging. Latest-head Debian 12/13 and Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment passed. |
+| P1.5 Permissions and CLI contract | Complete | PR #25 merged at `8decbeca59c81d24b356b730f337eeae8e87f6d4`. Central `authorize_command` policy covers admin, application-access, read-only and launch install-or-start decisions; unknown commands fail closed. Added typed permission errors, complete V1.0 CLI/argument/authorization/error-code documentation, README link and matrix tests. Debian 12/13 package, Ubuntu 24.04/26.04 and Debian 12/13 installer validation, plus Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment passed. |
+| P1.6 A1111 contract regression | In progress | PR #26 adds explicit `ApplicationAdapter` contract regression tests for required methods, capabilities, common preconditions and postconditions, and incomplete-state rejection. Latest-head Debian 12/13 package tests and Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment passed; docs updates are included. Awaiting final documentation-head CI and merge. Physical GPU inference is not claimed. |
 
 ## F01-F09 status
 
