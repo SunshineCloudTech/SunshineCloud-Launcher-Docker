@@ -1,6 +1,6 @@
 # SunshineCloud AI Platform
 
-**SunshineCloud AI Platform** is a Linux AI Application & Runtime Management Platform. **SunshineCloud Platform** is its core runtime and application lifecycle component, providing a unified CLI and managed runtime foundation. AUTOMATIC1111 is the first integrated application. V1.0 adds independent adapters for Stable Diffusion WebUI Forge and ComfyUI. Ollama and llama.cpp are explicitly outside the V1.0 scope. The first implementation manages AUTOMATIC1111 v1.10.1 at the fixed upstream commit documented in `src/sunshinecloud/manifests/automatic1111.json`.
+**SunshineCloud AI Platform** is a Linux AI Application & Runtime Management Platform. **SunshineCloud Platform** is its core runtime and application lifecycle component, providing a unified CLI and managed runtime foundation. AUTOMATIC1111 is the first integrated application. V1.0 adds independent adapters for Stable Diffusion WebUI Forge and ComfyUI. ComfyUI is the first additional adapter under P2.4 implementation; it is not part of the current stable release until its PR and deployment acceptance are complete. Ollama and llama.cpp are explicitly outside the V1.0 scope. The first implementation manages AUTOMATIC1111 v1.10.1 at the fixed upstream commit documented in `src/sunshinecloud/manifests/automatic1111.json`.
 
 ## System layout
 
@@ -52,6 +52,19 @@ sudo sunshinecloud-admin install automatic1111 --backend cuda-12.8
 ```
 
 The CUDA options install the CUDA-enabled PyTorch software stack; they do not install NVIDIA drivers. A compatible host driver and GPU access are required for actual GPU inference.
+
+**ComfyUI support status:** the independent adapter is under development in P2.4 and is not yet available in the stable Release package. Its planned application-specific installation command will be:
+
+```bash
+sudo sunshinecloud-admin install comfyui --backend cpu
+# Legacy Pascal-class NVIDIA GPUs: CUDA 12.6
+sudo sunshinecloud-admin install comfyui --backend cuda-12.6
+# Turing and newer NVIDIA GPUs: CUDA 13.0 (driver 580.65.06+)
+sudo sunshinecloud-admin install comfyui --backend cuda-13.0
+```
+
+The CUDA 13.0 path is restricted to Turing (compute capability 7.5) or newer GPUs with NVIDIA driver 580.65.06 or newer. CUDA 12.6 remains available for older supported GPU architectures. See [P2.4 ComfyUI adapter design](docs/P2.4_COMFYUI_ADAPTER.md); do not use these commands with a stable package until the P2.4 release is published.
+If a CUDA backend is installed on a host where no compatible NVIDIA GPU is visible, SunshineCloud validates the software environment but deliberately leaves the ComfyUI service stopped. Start it after the GPU and driver are available. CPU mode is explicitly launched with ComfyUI's `--cpu` option.
 
 AUTOMATIC1111 does not bundle a Stable Diffusion checkpoint. To download the preset MeinaMix V11 model and then start the service:
 

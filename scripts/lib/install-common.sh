@@ -7,32 +7,41 @@ sunshinecloud_install() {
   local supported_versions="$2"
   shift 2
 
-  local install_automatic1111=0
+  local install_application=0
+  local application="automatic1111"
   local backend="cpu"
   while (($#)); do
     case "$1" in
       --core-only|--platform-only)
-        install_automatic1111=0
+        install_application=0
         ;;
       --with-automatic1111)
-        install_automatic1111=1
+        application="automatic1111"
+        install_application=1
+        ;;
+      --application)
+        shift
+        (($#)) || { echo "ERROR: --application requires an application ID" >&2; return 2; }
+        application="$1"
+        install_application=1
         ;;
       --backend)
         shift
-        (($#)) || { echo "ERROR: --backend requires cpu, cuda-12.6, or cuda-12.8" >&2; return 2; }
+        (($#)) || { echo "ERROR: --backend requires a compute backend" >&2; return 2; }
         backend="$1"
-        install_automatic1111=1
+        install_application=1
         ;;
       -h|--help)
         cat <<'HELP'
 Usage:
-  install-{ubuntu|debian}.sh [--platform-only|--core-only] [--with-automatic1111] [--backend cpu|cuda-12.6|cuda-12.8]
+  install-{ubuntu|debian}.sh [--platform-only|--core-only] [--application APP] [--backend BACKEND]
 
 Options:
   --platform-only         Install/upgrade the SunshineCloud Platform package only (default).
   --core-only             Backward-compatible alias for --platform-only.
-  --with-automatic1111    Also install the AUTOMATIC1111 application using CPU backend.
-  --backend BACKEND       Also install AUTOMATIC1111 with cpu, cuda-12.6, or cuda-12.8 backend.
+  --with-automatic1111    Install AUTOMATIC1111 with the CPU backend.
+  --application APP       Also install the named manifest-backed application.
+  --backend BACKEND       Select a backend for the selected application (default: cpu).
   -h, --help              Show this help.
 HELP
         return 0
@@ -46,9 +55,9 @@ HELP
   done
 
   case "$backend" in
-    cpu|cuda-12.6|cuda-12.8) ;;
+    cpu|cuda-12.6|cuda-12.8|cuda-13.0|cuda-13.2) ;;
     *)
-      echo "ERROR: unsupported backend '$backend' (expected cpu, cuda-12.6, or cuda-12.8)" >&2
+      echo "ERROR: unsupported backend '$backend'" >&2
       return 2
       ;;
   esac
@@ -100,12 +109,37 @@ HELP
     return 1
   fi
 
+  if ((install_application)); then
+    PYTHONPATH="$repo_root/src" python3 - "$application" "$backend" "$repo_root/src/sunshinecloud" <<'PY'
+import json
+import re
+import sys
+from pathlib import Path
+from sunshinecloud.manifest import Manifest
+application, backend = sys.argv[1:3]
+if not re.fullmatch(r"[a-z][a-z0-9_-]{1,63}", application):
+    raise SystemExit(f"ERROR: invalid application ID: {application!r}")
+manifest_path = Path(sys.argv[3]) / "manifests" / f"{application}.json"
+try:
+    manifest = Manifest.from_dict(json.loads(manifest_path.read_text(encoding="utf-8")))
+except (OSError, ValueError, json.JSONDecodeError) as exc:
+    raise SystemExit(f"ERROR: unsupported application {application!r}: {exc}")
+if backend not in manifest.compute_backends:
+    raise SystemExit(
+        f"ERROR: backend {backend!r} is not supported by {application}; "
+        f"supported: {', '.join(manifest.compute_backends)}"
+    )
+print(f"Validated application/backend: {application}/{backend}")
+PY
+  fi
+
   echo "SunshineCloud installer"
   echo "OS: $PRETTY_NAME"
   echo "Architecture: amd64"
   echo "Source: $repo_root"
-  echo "Application installation: $install_automatic1111"
-  if ((install_automatic1111)); then
+  echo "Application installation: $install_application"
+  if ((install_application)); then
+    echo "Application: $application"
     echo "Application backend: $backend"
   fi
 
@@ -244,13 +278,12 @@ PY
   /opt/sunshinecloud/bin/micromamba --version
   /opt/sunshinecloud/bin/uv --version
 
-  if ((install_automatic1111)); then
-    echo "==> Installing AUTOMATIC1111 through the supported admin CLI"
-    sudo sunshinecloud-admin install automatic1111 --backend "$backend"
+  if ((install_application)); then
+    echo "==> Installing $application through the supported admin CLI"
+    sudo sunshinecloud-admin install "$application" --backend "$backend"
   else
-    echo "Platform installation completed. To install the application later:"
-    echo "  sudo sunshinecloud-admin install automatic1111 --backend cpu"
-    echo "For a preconfigured NVIDIA driver, use --backend cuda-12.8."
+    echo "Platform installation completed. To install an application later:"
+    echo "  sudo sunshinecloud-admin install <application-id> --backend <manifest-supported-backend>"
   fi
 
   echo "SunshineCloud installation completed successfully."

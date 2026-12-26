@@ -4,6 +4,7 @@ import re
 from ..errors import UnsupportedApplicationError
 from ..manifest import Manifest
 from .automatic1111 import Automatic1111Adapter
+from .comfyui import ComfyUIAdapter
 from .base import ApplicationAdapter
 
 
@@ -64,6 +65,7 @@ class AdapterRegistry:
 # branch on application IDs.
 ADAPTER_REGISTRY = AdapterRegistry()
 ADAPTER_REGISTRY.register("automatic1111", Automatic1111Adapter)
+ADAPTER_REGISTRY.register("comfyui", ComfyUIAdapter)
 
 
 def adapter_class_for(application_id: str) -> type[ApplicationAdapter] | None:

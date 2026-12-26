@@ -3,15 +3,15 @@
 **Audit baseline:** `84ba1f0ec705052d31ba7cc758c604abfd3dc9d5`  
 **P1.6 implementation merge:** `13095d5ba75bf49340fd8392c5168ae6868c5994`  
 **P1 completion-status documentation merge:** `e0aa219c8b19dd3552ac0ef7ae39c956e88d9bd2`  
-**Status:** P0.1–P0.8 and P1.1–P1.6 complete. P2.2 shared lifecycle foundation is complete; P2.3 is under corrective implementation because the original PR #15 used a standalone uv venv creator contrary to ADR-001.
+**Status:** P0.1–P0.8, P1.1–P1.6, and P2.1–P2.4 complete after PR #33 merge. P2.5 Forge, P2.6 cross-application integration, and P2.7 V1.0 release gate remain open. Physical GPU inference remains unverified because no eligible GPU runner is available.
 
 ## Repository facts
 
 - P0 baseline audit covered source, tests, Debian packaging, CI workflows, and docs.
 - P0.8 authoritative product/architecture/roadmap/acceptance baseline was merged in PR #16.
 - PR #17 introduced manifest schema versioning; PR #19 made `schema_version` mandatory in accordance with the V1.0 clean-break policy.
-- AUTOMATIC1111 is the only implemented and registered application adapter and the only packaged application manifest.
-- Forge and ComfyUI adapters/manifests are not implemented yet.
+- Main branch contains the AUTOMATIC1111 adapter and manifest; PR #33 adds the independently registered ComfyUI adapter and manifest after merge.
+- Forge remains the P2.5 adapter target.
 - Existing core modules include CLI, manifest validation, adapter base/registry, runtime, hardware, permissions, logging, operations, and Supervisor service/config transaction support.
 
 ## P0 completion evidence
@@ -36,16 +36,21 @@
 | Item | Status | Evidence and remaining work |
 |---|---|---|
 | P2.1 Architecture and delivery plan | Complete | PR #13 merged; P2.2–P2.7 exit criteria and A1111 compatibility boundaries are documented. The approved ADR and F03 runtime rule require Micromamba ownership. |
-| P2.2 Shared lifecycle foundation | Complete | PR #14 merged at \`d1126765b604b097d8eaee65b82faa7c684eb532\`. Includes explicit adapter registry/capabilities, structured operation outcomes, atomic JSON sidecars, shared argv-based command execution with timeout and separate output streams, administrative operation logging, and credential redaction. Final-head Debian package and Ubuntu deployment checks passed (runs \`51825037958\` and \`51825037902\` on PR head \`9a3fc2138c7424f3ac1fc04c4c9e43f307809b7e\`). |
-| P2.3 Python runtime/dependency primitives | Corrective implementation in progress | Original PR #15 (\`bc6a3cb76b669d8f63537053c8b5c976b0c463d5\`, merged as \`84ba1f0ec705052d31ba7cc758c604abfd3dc9d5\`) added useful interpreter inspection, uv package installation, metadata, and staged rollback, but its environment creator used standalone \`uv venv\`. That conflicts with ADR-001 and F03. The corrective PR replaces environment creation with \`runtime.create_environment\` (Micromamba), makes manager declarations explicit in Manifest, validates ownership metadata, and changes deployment integration to require real Micromamba + uv. Not complete until latest-head CI and real integration pass. |
+| P2.2 Shared lifecycle foundation | Complete | PR #14 merged at `d1126765b604b097d8eaee65b82faa7c684eb532`. Includes explicit adapter registry/capabilities, structured operation outcomes, atomic JSON sidecars, shared argv-based command execution with timeout and separate output streams, administrative operation logging, and credential redaction. Final-head Debian package and Ubuntu deployment checks passed (runs `51825037958` and `51825037902` on PR head `9a3fc2138c7424f3ac1fc04c4c9e43f307809b7e`). |
+| P2.3 Python runtime/dependency primitives | Complete | Corrective PR #32 merged as `6ec29e4f7deafbe29cb0b84d1ed5062084476041` (final head `ae0c99efac0f510ec3574ea74d1b56849878a9b7`). Micromamba owns environment creation and lifecycle; uv installs packages only inside the managed prefix. Manifest requires explicit manager declarations; ownership metadata and package inventories are validated. Debian 12/13 and Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 real Micromamba + uv integration passed. Physical GPU inference was not tested. |
  
+| P2.4 ComfyUI adapter | Complete | PR #33 final head `86552760ed09f6caab0698262277a49806f8534c` passed all required checks: Debian 12/13 package (`51920917087`), installer validation and install matrix across Debian 12/13 and Ubuntu 24.04/26.04 (`51920917046`), and Ubuntu 24.04 deployment matrix for A1111 CPU/CUDA 12.6/CUDA 12.8 plus ComfyUI CPU/CUDA 12.6/CUDA 13.0 (`51920917045`). ComfyUI CPU completed real Supervisor start/stop and `/api/system_stats` readiness. CUDA jobs verified pinned wheel versions/imports; no physical GPU inference claim. Merge commit and main push validation are recorded below. |
+| P2.5 Forge adapter | Next | Audit Forge upstream source, Python/dependency/Torch/CUDA requirements, launch flags, data layout and update behavior; implement an independent adapter/manifest with no app-specific Core branches. Preserve existing A1111 and ComfyUI paths/data. |
+| P2.6 Cross-application integration | Not started | Validate simultaneous A1111/ComfyUI/Forge operation, independent environments and service identities, locks/operation records, ports, data boundaries, rollback, upgrade/reconfigure/uninstall, and package/installer lifecycle. |
+| P2.7 V1.0 release gate | Not started | Complete user documentation, support matrix, release artifact/versioning, clean-install/upgrade/uninstall acceptance, security review, and evidence-backed final sign-off. |
+
 ## F01-F09 status
 
 | Module | Status | Evidence and gap |
 |---|---|---|
 | F01 Platform Core | Partial | P1 core contracts are complete: CLI, manifest, adapter registry/contracts, OperationManager and durable records, versioned configuration, typed errors, permission policy and logging. Broader platform API/UI and cross-application coverage remain incomplete in later stages. |
-| F02 Application Management | Partial | A1111 adapter/lifecycle exists; Forge and ComfyUI adapters/manifests absent. |
-| F03 Runtime Management | Partial | Micromamba and uv binaries are bundled; complete required-Micromamba ownership/policy and app-specific runtime validation remain incomplete. |
+| F02 Application Management | Partial | A1111 and ComfyUI adapters are merged; Forge remains the P2.5 target. Shared cross-application lifecycle acceptance remains in P2.6. |
+| F03 Runtime Management | Partial | Micromamba-owned environments and uv package installation are established; A1111 and ComfyUI have manifest-driven runtime plans. Forge integration and physical GPU tensor/inference verification remain open. |
 | F04 Model Management | Not implemented | One fixed A1111 model-download command and checkpoint scan only; no shared catalog/provider/task/storage/reference subsystem. |
 | F05 Hardware Management | Partial | NVIDIA and CUDA/PyTorch diagnostics exist; complete CPU/RAM/disk/GPU capability model and evidence taxonomy incomplete. |
 | F06 Service Management | Partial | Supervisor integration and config transaction exist; backend-neutral service contract and multi-app validation incomplete. |
@@ -53,7 +58,23 @@
 | F08 Logs and Diagnostics | Partial | Structured logs, redaction, doctor/health and operation records exist; unified report completeness and app coverage incomplete. |
 | F09 Delivery and Updates | Partial | Debian package build/install and Release workflow exist; lifecycle matrix needs expansion. |
 
-## V1.0 path policy
+## P2.3 exact-head CI evidence
+
+| PR | Final head | Debian package | Ubuntu deployment | Merge commit |
+|---|---|---|---|---|
+| #32 | `ae0c99efac0f510ec3574ea74d1b56849878a9b7` | `51892605958` — success (Debian 12/13) | `51892605902` — success (Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment and real Micromamba + uv environment integration) | `6ec29e4f7deafbe29cb0b84d1ed5062084476041` |
+
+The CUDA jobs validate software wheel installation and application-side imports on CPU-only hosted runners. They do not establish physical GPU inference.
+
+## P2.4 exact-head CI evidence
+
+| PR | Final head | Debian package | Deployment integration | Installer validation |
+|---|---|---|---|---|
+| #33 | `86552760ed09f6caab0698262277a49806f8534c` | `51920917087` — success (Debian 12/13) | `51920917045` — success (A1111 CPU/CUDA 12.6/CUDA 12.8; ComfyUI CPU/CUDA 12.6/CUDA 13.0 on Ubuntu 24.04) | `51920917046` — success (Debian 12/13 and Ubuntu 24.04/26.04) |
+
+All required jobs on the exact final PR head completed successfully. ComfyUI CPU deployment verified the real Supervisor service lifecycle and HTTP readiness at `/api/system_stats`; the three ComfyUI backend jobs verified pinned Python/PyTorch/torchvision packages and imports. CUDA service startup was deferred on hosted runners without physical NVIDIA devices. The dedicated physical GPU tensor smoke test was skipped because no eligible GPU runner was available; GPU inference is not claimed.
+
+After merge, verify main-branch push workflows and record the merge commit and exact main CI evidence here.
 
 - Application source, runtime environment, configuration, and user data have separate lifecycles.
 - Target source roots: `/app/stable-diffusion-webui/`, `/app/stable-diffusion-webui-forge/`, `/app/stable-diffusion-comfyui/`.
@@ -79,7 +100,7 @@ All listed workflow runs completed successfully. The CUDA software deployment jo
 
 ## Known risks and constraints
 
-- Micromamba is approved as a required platform runtime component; uv is used inside managed environments for Python package installation.
+- Micromamba is the required owner/creator of platform Python environments; uv is used only inside those prefixes for Python package installation. The original uv-only PR #15 implementation was corrected and superseded by PR #32.
 - Pre-V1.0 CLI/configuration/manifest compatibility is not a V1.0 requirement. Missing or unsupported schema versions must be rejected.
 - A clean-break architecture does not authorize silent deletion of user-owned models, prompts, outputs, credentials, or other data. Destructive changes require explicit scope and tests.
-- Debian maintainer scripts still contain A1111-specific assumptions and require later generalization.
+- Debian maintainer scripts have begun to provision the ComfyUI service identity in the P2.4 branch; complete multi-application maintainer-script generalization remains part of P2.6.

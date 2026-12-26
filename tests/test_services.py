@@ -197,6 +197,11 @@ class SupervisorTest(unittest.TestCase):
         self.assertIn('XDG_CACHE_HOME="/var/lib/sunshinecloud/automatic1111/.cache"', rendered)
         self.assertNotIn("user=root", rendered)
 
+    def test_render_config_can_disable_autostart_for_deferred_cuda_service(self):
+        manifest = load_manifest("comfyui")
+        rendered = supervisor.render_config(manifest, autostart=False)
+        self.assertIn("autostart=false", rendered)
+
     def test_running_supervisor_rereads_and_updates_only_sunshinecloud_group(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

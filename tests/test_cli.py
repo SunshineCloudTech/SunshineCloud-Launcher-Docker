@@ -175,7 +175,7 @@ class CliTest(unittest.TestCase):
                     ("SUNSHINECLOUD_TEST", "enabled"),
                 ),
             )
-            with patch.object(cli, "adapter_for", return_value=SimpleNamespace(manifest=manifest)), \
+            with patch.object(cli, "adapter_for", return_value=SimpleNamespace(manifest=manifest, launch_command=manifest.launch_command)), \
                     patch("sys.argv", ["sunshinecloud-internal-run", "automatic1111"]), \
                     patch("sunshinecloud.cli.os.geteuid", return_value=1000), \
                     patch("sunshinecloud.cli.pwd.getpwuid", return_value=SimpleNamespace(pw_name=manifest.user)), \

@@ -59,7 +59,9 @@ class DebianMaintainerScriptTest(unittest.TestCase):
                 calls,
             )
             self.assertNotIn("/var/lib/sunshinecloud", calls)
-            self.assertNotIn("sunshinecloud-comfyui", calls)
+            self.assertIn("rm -f /etc/supervisor/conf.d/sunshinecloud-comfyui.conf", calls)
+            self.assertNotIn("supervisorctl status sunshinecloud-comfyui", calls)
+            self.assertNotIn("supervisorctl stop sunshinecloud-comfyui", calls)
 
     def test_remove_does_not_apply_unrelated_supervisor_changes(self):
         with tempfile.TemporaryDirectory() as directory:

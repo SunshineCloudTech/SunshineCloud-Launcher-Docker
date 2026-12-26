@@ -86,7 +86,7 @@ def secure_tree(
     except KeyError as exc:
         raise SunshineCloudError(f"required system user does not exist: {owner_name}") from exc
 
-    service_group = group_name == "sdwebui"
+    service_group = owner_name is not None and group_name == owner_name
     directory_mode = 0o2770 if service_group else 0o750
     for current, directories, files in os.walk(path, topdown=True, followlinks=False):
         current_path = Path(current)
@@ -377,8 +377,52 @@ def prepare_user_data(
         raise SunshineCloudError(f"persistent data migration failed: {exc}{suffix}") from exc
 
 
+def _validate_tree_symlinks(root: Path, allowed_roots: tuple[Path, ...]) -> None:
+    root = Path(root)
+    allowed = tuple(path.resolve(strict=False) for path in allowed_roots)
+    for current, directories, files in os.walk(root, followlinks=False):
+        current_path = Path(current)
+        for name in tuple(directories) + tuple(files):
+            link = current_path / name
+            if not link.is_symlink():
+                continue
+            raw_target = Path(os.readlink(link))
+            try:
+                resolved = (
+                    raw_target.resolve(strict=False)
+                    if raw_target.is_absolute()
+                    else (link.parent / raw_target).resolve(strict=False)
+                )
+            except (OSError, RuntimeError) as exc:
+                raise SunshineCloudError(
+                    f"could not safely resolve managed tree symlink: {link}"
+                ) from exc
+            if not any(resolved == base or base in resolved.parents for base in allowed):
+                raise SunshineCloudError(
+                    f"managed tree symlink escapes its allowed roots: {link} -> {raw_target}"
+                )
+            if link.is_dir():
+                directories.remove(name)
+
+
+def secure_runtime_metadata(environment: Path) -> None:
+    """Keep application ownership metadata writable only by root."""
+    if os.geteuid() != 0:
+        raise SunshineCloudError("runtime metadata ownership requires root")
+    environment = Path(environment)
+    assert_no_symlink_components(environment)
+    metadata = environment / "sunshinecloud-runtime.json"
+    if metadata.is_symlink() or not metadata.is_file():
+        raise SunshineCloudError(f"runtime metadata is missing or unsafe: {metadata}")
+    os.chown(metadata, 0, 0)
+    _remove_posix_acls(metadata)
+    os.chmod(metadata, 0o640)
+
+
 def verify_application_permissions(
-    application: Path, environment: Path, data: Path, *, environment_user: str | None = None
+    application: Path, environment: Path, data: Path, *,
+    environment_user: str | None = None,
+    environment_group: str | None = None,
 ) -> None:
     if environment_user is None:
         environment_uid = 0
@@ -395,9 +439,12 @@ def verify_application_permissions(
     environment_gid = None
     if environment_user is not None:
         try:
-            environment_gid = grp.getgrnam("sdwebui").gr_gid
+            environment_gid = grp.getgrnam(environment_group or environment_user).gr_gid
         except KeyError as exc:
-            raise SunshineCloudError("required application group does not exist: sdwebui") from exc
+            raise SunshineCloudError(f"required application group does not exist: {environment_group or environment_user}") from exc
+
+    _validate_tree_symlinks(Path(application), (Path(application), Path(data)))
+    _validate_tree_symlinks(Path(environment), (Path(environment),))
 
     for managed, expected_uid, expected_gid, owner_label, service_environment in (
         (Path(application), 0, None, "root", False),
@@ -414,7 +461,7 @@ def verify_application_permissions(
                 )
             if service_environment:
                 if current_stat.st_gid != expected_gid:
-                    raise SunshineCloudError(f"application directory is not owned by group sdwebui: {current_path}")
+                    raise SunshineCloudError(f"application directory is not owned by group {environment_group or environment_user}: {current_path}")
                 if current_stat.st_mode & 0o002:
                     raise SunshineCloudError(f"production directory is world writable: {current_path}")
                 if (current_stat.st_mode & 0o2070) != 0o2070:
@@ -426,18 +473,29 @@ def verify_application_permissions(
                 if entry.is_symlink():
                     continue
                 entry_stat = entry.stat()
+                if service_environment and entry == Path(environment) / "sunshinecloud-runtime.json":
+                    if (
+                        entry_stat.st_uid != 0
+                        or entry_stat.st_gid != 0
+                        or (entry_stat.st_mode & 0o777) != 0o640
+                        or (entry_stat.st_mode & 0o022)
+                    ):
+                        raise SunshineCloudError(
+                            f"runtime metadata must be root-owned and mode 0640: {entry}"
+                        )
+                    continue
                 if entry_stat.st_uid != expected_uid:
                     raise SunshineCloudError(
                         f"production file is not root-owned: {entry}" if owner_label == "root" else f"production file is not owned by {owner_label}: {entry}"
                     )
                 if service_environment:
                     if entry_stat.st_gid != expected_gid:
-                        raise SunshineCloudError(f"application file is not owned by group sdwebui: {entry}")
+                        raise SunshineCloudError(f"application file is not owned by group {environment_group or environment_user}: {entry}")
                     if entry_stat.st_mode & 0o002:
                         raise SunshineCloudError(f"production file is world writable: {entry}")
                     required_group_mode = 0o060 | (0o010 if entry_stat.st_mode & 0o100 else 0)
                     if (entry_stat.st_mode & required_group_mode) != required_group_mode:
-                        raise SunshineCloudError(f"application file lacks required sdwebui group permissions: {entry}")
+                        raise SunshineCloudError(f"application file lacks required {environment_group or environment_user} group permissions: {entry}")
                 elif entry_stat.st_mode & 0o022:
                     raise SunshineCloudError(f"production file is group/world writable: {entry}")
     if not Path(data).is_dir():

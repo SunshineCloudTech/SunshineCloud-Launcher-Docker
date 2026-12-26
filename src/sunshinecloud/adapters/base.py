@@ -39,6 +39,11 @@ class ApplicationAdapter(ABC):
         self.manifest = manifest
 
     @property
+    def launch_command(self) -> tuple[str, ...]:
+        """Return the application-specific command executed by the shared supervisor runner."""
+        return self.manifest.launch_command
+
+    @property
     def capabilities(self) -> AdapterCapabilities:
         """Return optional adapter capabilities; the base contract is conservative."""
         return AdapterCapabilities()

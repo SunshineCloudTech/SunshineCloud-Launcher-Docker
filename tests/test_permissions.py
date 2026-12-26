@@ -12,6 +12,7 @@ from sunshinecloud.permissions import (
     require_administrator,
     require_application_access,
     secure_tree,
+    secure_runtime_metadata,
     verify_application_permissions,
     authorize_command,
 )
@@ -425,6 +426,56 @@ class PermissionTest(unittest.TestCase):
             for expected in calls:
                 self.assertIn(expected, removexattr_mock.call_args_list)
 
+
+    @patch("sunshinecloud.permissions.pwd.getpwnam")
+    @patch("sunshinecloud.permissions.os.chown")
+    @patch("sunshinecloud.permissions.grp.getgrnam")
+    def test_secure_tree_supports_application_specific_service_group(
+        self, group_mock, chown_mock, user_mock
+    ):
+        group_mock.return_value.gr_gid = 120
+        user_mock.return_value.pw_uid = 1234
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "comfyui-environment"
+            (root / "bin").mkdir(parents=True)
+            executable = root / "bin" / "python"
+            executable.write_text("#!/bin/sh\n", encoding="utf-8")
+            executable.chmod(0o755)
+            secure_tree(root, group_name="comfyui", owner_name="comfyui")
+            self.assertEqual(root.stat().st_mode & 0o7777, 0o2770)
+            self.assertEqual(executable.stat().st_mode & 0o777, 0o770)
+            self.assertIn(call(root, 1234, 120), chown_mock.call_args_list)
+
+    @patch("sunshinecloud.permissions.os.geteuid", return_value=0)
+    @patch("sunshinecloud.permissions.os.chown")
+    @patch("sunshinecloud.permissions.os.chmod")
+    @patch("sunshinecloud.permissions._remove_posix_acls")
+    def test_runtime_metadata_is_root_owned_and_read_only(
+        self, acl_mock, chmod_mock, chown_mock, _euid
+    ):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            metadata = root / "sunshinecloud-runtime.json"
+            metadata.write_text("{}", encoding="utf-8")
+            secure_runtime_metadata(root)
+            chown_mock.assert_called_once_with(metadata, 0, 0)
+            chmod_mock.assert_called_once_with(metadata, 0o640)
+            acl_mock.assert_called_once_with(metadata)
+
+    def test_verify_rejects_symlink_escaping_managed_environment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "app"
+            environment = root / "environment"
+            data = root / "data"
+            outside = root / "outside"
+            app.mkdir()
+            environment.mkdir()
+            data.mkdir()
+            outside.mkdir()
+            (environment / "escape").symlink_to(outside, target_is_directory=True)
+            with self.assertRaisesRegex(SunshineCloudError, "symlink escapes"):
+                verify_application_permissions(app, environment, data)
 
     @patch("sunshinecloud.permissions.pwd.getpwnam")
     @patch("sunshinecloud.permissions.os.chown")

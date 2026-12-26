@@ -15,7 +15,7 @@ def nvidia_status() -> dict:
         }
     try:
         result = subprocess.run(
-            [smi, "--query-gpu=name,driver_version,memory.total", "--format=csv,noheader"],
+            [smi, "--query-gpu=name,driver_version,memory.total,compute_cap", "--format=csv,noheader"],
             text=True,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -35,23 +35,72 @@ def nvidia_status() -> dict:
         }
     gpus = [line.strip() for line in result.stdout.splitlines() if line.strip()]
     driver = None
-    if gpus:
-        fields = gpus[0].split(",")
-        if len(fields) >= 2:
-            driver = fields[1].strip()
+    compute_capabilities = []
+    for line in gpus:
+        fields = [item.strip() for item in line.split(",")]
+        if len(fields) >= 2 and driver is None:
+            driver = fields[1]
+        if len(fields) >= 4:
+            compute_capabilities.append(fields[3])
     return {
         "gpu_present": bool(gpus), "nvidia_smi": True,
-        "driver_version": driver, "gpus": gpus,
+        "driver_version": driver,
+        "compute_capability": compute_capabilities[0] if compute_capabilities else None,
+        "compute_capabilities": compute_capabilities,
+        "gpus": gpus,
     }
 
 
 def validate_backend(backend: str) -> dict:
     """Validate the requested software backend, not the build host's hardware."""
-    if backend not in ("cpu", "cuda-12.6", "cuda-12.8"):
+    if backend not in ("cpu", "cuda-12.6", "cuda-12.8", "cuda-13.0", "cuda-13.2"):
         raise SunshineCloudError(f"unsupported backend: {backend}")
     # GPU access is intentionally deferred until the application runs. Image
     # builds and CI runners commonly have no NVIDIA device or driver mounted.
     return {"backend": backend, "gpu": None}
+
+
+def validate_cuda_backend_host(backend: str, status: dict) -> None:
+    """Enforce the published driver and architecture floor for CUDA 13.x wheels."""
+    minimum_driver = {
+        "cuda-13.0": (580, 65, 6),
+        "cuda-13.2": (595, 45, 4),
+    }.get(backend)
+    if minimum_driver is None or not status.get("gpu_present"):
+        return
+    driver_text = status.get("driver_version")
+    try:
+        driver = tuple(int(part) for part in str(driver_text).split("."))
+    except ValueError as exc:
+        raise SunshineCloudError(
+            f"cannot determine NVIDIA driver version for {backend}: {driver_text!r}"
+        ) from exc
+    if driver < minimum_driver:
+        minimum_driver_text = (
+            f"{minimum_driver[0]}.{minimum_driver[1]}.{minimum_driver[2]:02d}"
+        )
+        raise SunshineCloudError(
+            f"{backend} requires NVIDIA driver {minimum_driver_text} or newer; detected {driver_text}"
+        )
+    capabilities = status.get("compute_capabilities") or (
+        [status.get("compute_capability")] if status.get("compute_capability") else []
+    )
+    if not capabilities:
+        raise SunshineCloudError(
+            f"cannot determine NVIDIA compute capability for {backend}"
+        )
+    for capability in capabilities:
+        try:
+            major, minor = (int(part) for part in str(capability).split(".", 1))
+        except (TypeError, ValueError) as exc:
+            raise SunshineCloudError(
+                f"invalid NVIDIA compute capability reported by nvidia-smi: {capability!r}"
+            ) from exc
+        if (major, minor) < (7, 5):
+            raise SunshineCloudError(
+                f"{backend} requires Turing (compute capability 7.5) or newer; "
+                f"detected GPU capability {capability}"
+            )
 
 
 def cuda_runtime_status(python: str | Path) -> dict:

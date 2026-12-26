@@ -318,10 +318,12 @@ def _torch_spec(backend: str, value: object) -> TorchSpec:
         "cpu": "https://download.pytorch.org/whl/cpu",
         "cuda-12.6": "https://download.pytorch.org/whl/cu126",
         "cuda-12.8": "https://download.pytorch.org/whl/cu128",
+        "cuda-13.0": "https://download.pytorch.org/whl/cu130",
+        "cuda-13.2": "https://download.pytorch.org/whl/cu132",
     }.get(backend)
     if expected_index is None or index_url != expected_index:
         raise ValueError(f"runtime.pytorch.{backend} has an unsupported official wheel index")
-    expected_cuda = {"cuda-12.6": "12.6", "cuda-12.8": "12.8"}.get(backend)
+    expected_cuda = {"cuda-12.6": "12.6", "cuda-12.8": "12.8", "cuda-13.0": "13.0", "cuda-13.2": "13.2"}.get(backend)
     if spec.get("cuda") != expected_cuda:
         raise ValueError(f"runtime.pytorch.{backend}.cuda does not match the backend")
     if spec["verification"] not in ("verified", "unverified"):

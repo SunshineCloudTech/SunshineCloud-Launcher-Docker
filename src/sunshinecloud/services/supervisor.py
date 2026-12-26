@@ -24,14 +24,14 @@ _NO_CHANGES = "no config updates to processes"
 _REREAD_LINE = re.compile(r"^([^:]+): (available|changed|disappeared)$")
 
 
-def render_config(manifest: Manifest) -> str:
+def render_config(manifest: Manifest, *, autostart: bool = True) -> str:
     return (
         f"[program:{manifest.supervisor_program}]\n"
         f"command=/usr/bin/sunshinecloud-internal-run {manifest.id}\n"
         f"directory={manifest.application_path}\n"
         f"user={manifest.user}\n"
         "umask=027\n"
-        "autostart=true\n"
+        f"autostart={'true' if autostart else 'false'}\n"
         "autorestart=unexpected\n"
         "startsecs=30\n"
         "stopwaitsecs=60\n"
@@ -435,7 +435,9 @@ def reload_supervisor(program: str, expected_present: bool = True) -> None:
     activation.activate()
 
 
-def generate_config(manifest: Manifest, *, allow_inactive: bool = False) -> Path:
+def generate_config(
+    manifest: Manifest, *, allow_inactive: bool = False, autostart: bool = True
+) -> Path:
     _require_root()
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     LOG_DIR.mkdir(parents=True, exist_ok=True)
@@ -452,7 +454,7 @@ def generate_config(manifest: Manifest, *, allow_inactive: bool = False) -> Path
         allow_inactive=allow_inactive,
     )
     apply_files(
-        {path: render_config(manifest).encode("utf-8")},
+        {path: render_config(manifest, autostart=autostart).encode("utf-8")},
         activation.validate,
         activation.activate,
     )

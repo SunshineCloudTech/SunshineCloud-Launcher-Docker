@@ -12,7 +12,7 @@ from . import __version__
 from .adapters import create_adapter
 from .errors import NotInstalledError, SunshineCloudError, UnsupportedApplicationError
 from .config import load_config
-from .hardware import cuda_runtime_status, nvidia_status
+from .hardware import cuda_runtime_status, nvidia_status, validate_cuda_backend_host
 from .logging import configure_logging, operation_log, read_operation_logs
 from .operation_manager import OperationManager
 from .manifest import list_manifests, load_manifest
@@ -291,10 +291,17 @@ def doctor() -> int:
             except SunshineCloudError as exc:
                 record = None
                 print(f"  GPU runtime diagnostic: unavailable ({exc})")
-        if record and record.get("backend") in ("cuda-12.6", "cuda-12.8"):
+        if record and record.get("backend") in ("cuda-12.6", "cuda-12.8", "cuda-13.0", "cuda-13.2"):
             if not gpu.get("gpu_present"):
                 print("  CUDA runtime: skipped (no NVIDIA GPU visible; real-device test deferred)")
                 continue
+            if record.get("backend") in ("cuda-13.0", "cuda-13.2"):
+                try:
+                    validate_cuda_backend_host(record.get("backend"), gpu)
+                except SunshineCloudError as exc:
+                    print(f"  CUDA hardware compatibility: unsupported ({exc})")
+                    failed = True
+                    continue
             runtime = cuda_runtime_status(
                 Path(manifest.environment_path) / "bin" / "python"
             )
@@ -307,6 +314,7 @@ def doctor() -> int:
                 )
             else:
                 print(f"  CUDA runtime: unavailable ({runtime.get('error', 'unknown error')})")
+                failed = True
     return 1 if failed else 0
 
 
@@ -408,7 +416,7 @@ def internal_run_entry() -> int:
     }
     command = [
         token.format_map(replacements)
-        for token in manifest.launch_command
+        for token in adapter.launch_command
     ]
     executable = command[0]
     if (("/" in executable and not Path(executable).is_file())

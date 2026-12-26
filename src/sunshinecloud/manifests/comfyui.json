@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "id": "comfyui",
+  "name": "ComfyUI",
+  "version": "0.50.0",
+  "source": {
+    "repository": "https://github.com/Comfy-Org/ComfyUI",
+    "commit": "42fcf290e59d10fc02f0ffeda9a2be8232402b88"
+  },
+  "paths": {
+    "application": "/app/stable-diffusion-comfyui",
+    "environment": "/opt/sunshinecloud/environments/comfyui",
+    "data": "/var/lib/sunshinecloud/comfyui"
+  },
+  "runtime": {
+    "python": "3.13",
+    "environment_manager": "micromamba",
+    "package_manager": "uv",
+    "compute_backends": [
+      "cpu",
+      "cuda-12.6",
+      "cuda-13.0"
+    ],
+    "pytorch": {
+      "cpu": {
+        "torch": "2.14.1",
+        "torchvision": "0.29.1",
+        "torchaudio": null,
+        "index_url": "https://download.pytorch.org/whl/cpu",
+        "cuda": null,
+        "verification": "unverified",
+        "note": "Pinned PyTorch 2.14.1/torchvision 0.29.1 CPU wheel pair. ComfyUI requires PyTorch 2.7 or newer; exact application integration is verified by the P2.4 CPU deployment workflow."
+      },
+      "cuda-12.6": {
+        "torch": "2.14.1",
+        "torchvision": "0.29.1",
+        "torchaudio": null,
+        "index_url": "https://download.pytorch.org/whl/cu126",
+        "cuda": "12.6",
+        "verification": "unverified",
+        "note": "Legacy CUDA 12.6 wheel pair retained for Pascal-class NVIDIA GPUs. PyTorch 2.14.1 is the final supported release line with CUDA 12.6 wheels; physical-device inference is not claimed."
+      },
+      "cuda-13.0": {
+        "torch": "2.14.1",
+        "torchvision": "0.29.1",
+        "torchaudio": null,
+        "verification": "unverified",
+        "index_url": "https://download.pytorch.org/whl/cu130",
+        "cuda": "13.0",
+        "note": "Modern CUDA 13.0 wheel pair for Turing and newer NVIDIA GPUs. Requires NVIDIA driver 580.65.06 or newer and compute capability 7.5 or newer; hosted CI validates software only."
+      }
+    },
+    "dependencies": {
+      "system_packages": [
+        [
+          "libgl1"
+        ],
+        [
+          "libglib2.0-0",
+          "libglib2.0-0t64"
+        ]
+      ],
+      "requirements": [
+        "requirements.txt"
+      ],
+      "python_packages": [],
+      "repositories": []
+    }
+  },
+  "service": {
+    "supervisor_program": "sunshinecloud-comfyui",
+    "host": "127.0.0.1",
+    "port": 8188,
+    "user": "comfyui"
+  },
+  "launch": {
+    "command": [
+      "{environment}/bin/python",
+      "{application}/main.py",
+      "--listen",
+      "127.0.0.1",
+      "--port",
+      "8188",
+      "--base-directory",
+      "{data}",
+      "--disable-auto-launch"
+    ],
+    "environment": {
+      "PYTHONNOUSERSITE": "1",
+      "PYTHONDONTWRITEBYTECODE": "1",
+      "PIP_DISABLE_PIP_VERSION_CHECK": "1",
+      "HF_HUB_DISABLE_TELEMETRY": "1",
+      "DO_NOT_TRACK": "1",
+      "SSL_CERT_FILE": "/etc/ssl/certs/ca-certificates.crt",
+      "SSL_CERT_DIR": "/etc/ssl/certs"
+    }
+  },
+  "healthcheck": {
+    "type": "http",
+    "path": "/api/system_stats",
+    "expected_status": [
+      200
+    ]
+  }
+}

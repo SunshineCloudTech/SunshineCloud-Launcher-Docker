@@ -44,6 +44,7 @@ class PythonEnvironment:
     python_version: str
     packages: tuple[str, ...]
     dependency_input: str | None = None
+    conda_packages: tuple[dict, ...] = ()
 
 
 @dataclass
@@ -86,14 +87,45 @@ def _version_matches(actual: str, expected: str | None) -> bool:
     return actual == expected or actual.startswith(f"{expected}.")
 
 
+def validate_python_environment_ownership(
+    environment: str | Path,
+    *,
+    application_id: str,
+    require_root_owned_metadata: bool = False,
+) -> dict:
+    """Validate the trusted Micromamba/uv ownership record without package inventory probes."""
+    path = Path(environment).absolute()
+    metadata = _read_owned_metadata(path, application_id)
+    if require_root_owned_metadata:
+        metadata_path = path / _METADATA
+        if metadata_path.is_symlink() or not metadata_path.is_file():
+            raise SunshineCloudError(f"managed runtime metadata is missing or unsafe: {metadata_path}")
+        metadata_stat = metadata_path.stat()
+        if (
+            metadata_stat.st_uid != 0
+            or metadata_stat.st_gid != 0
+            or (metadata_stat.st_mode & 0o022)
+            or (metadata_stat.st_mode & 0o777) != 0o640
+        ):
+            raise SunshineCloudError(
+                f"runtime metadata must be root-owned and mode 0640: {metadata_path}"
+            )
+    return metadata
+
+
 def validate_python_environment(
     environment: str | Path,
     expected_version: str | None = None,
     *,
     application_id: str,
+    require_root_owned_metadata: bool = False,
 ) -> PythonEnvironment:
     path = Path(environment).absolute()
-    metadata = _read_owned_metadata(path, application_id)
+    metadata = validate_python_environment_ownership(
+        path,
+        application_id=application_id,
+        require_root_owned_metadata=require_root_owned_metadata,
+    )
     python = path / "bin" / "python"
     if not python.is_file():
         raise SunshineCloudError(f"Python interpreter missing from environment: {python}")
@@ -136,7 +168,8 @@ def validate_python_environment(
     ):
         raise SunshineCloudError("runtime metadata Micromamba package inventory does not match the environment")
     return PythonEnvironment(
-        path, python, interpreter.version, packages, metadata.get("dependency_input")
+        path, python, interpreter.version, packages, metadata.get("dependency_input"),
+        tuple(metadata["conda_packages"]),
     )
 
 
@@ -272,6 +305,7 @@ def create_python_environment(
             managed.python_version,
             tuple(managed.packages),
             dependency_input,
+            tuple(managed.conda_packages),
         )
         yield PythonEnvironmentTransaction(environment_record)
 

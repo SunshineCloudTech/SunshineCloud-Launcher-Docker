@@ -117,6 +117,49 @@ class ManifestTest(unittest.TestCase):
         self.assertIn(("libgl1",), manifest.system_packages)
         self.assertIn(("libglib2.0-0", "libglib2.0-0t64"), manifest.system_packages)
 
+    def test_comfyui_manifest_pins_python_torch_and_data_layout(self):
+        manifest = load_manifest("comfyui")
+        self.assertEqual(manifest.version, "0.50.0")
+        self.assertEqual(manifest.commit, "42fcf290e59d10fc02f0ffeda9a2be8232402b88")
+        self.assertEqual(manifest.python, "3.13")
+        self.assertEqual(manifest.environment_manager, "micromamba")
+        self.assertEqual(manifest.package_manager, "uv")
+        self.assertEqual(manifest.application_path, "/app/stable-diffusion-comfyui")
+        self.assertEqual(manifest.environment_path, "/opt/sunshinecloud/environments/comfyui")
+        self.assertEqual(manifest.data_path, "/var/lib/sunshinecloud/comfyui")
+        self.assertEqual(manifest.compute_backends, ("cpu", "cuda-12.6", "cuda-13.0"))
+        self.assertEqual(manifest.healthcheck_path, "/api/system_stats")
+        self.assertEqual(manifest.pytorch["cuda-13.0"].index_url, "https://download.pytorch.org/whl/cu130")
+        self.assertIn("--base-directory", manifest.launch_command)
+        self.assertIn("{data}", manifest.launch_command)
+        self.assertEqual(manifest.user, "comfyui")
+
+    def test_manifest_supports_official_cuda_13_2_wheel_index(self):
+        document = copy.deepcopy(self.document)
+        document["runtime"]["compute_backends"].append("cuda-13.2")
+        document["runtime"]["pytorch"]["cuda-13.2"] = {
+            "torch": "2.15.0",
+            "torchvision": "0.29.2",
+            "torchaudio": None,
+            "index_url": "https://download.pytorch.org/whl/cu132",
+            "cuda": "13.2",
+            "verification": "unverified",
+            "note": "CI software validation only.",
+        }
+        manifest = Manifest.from_dict(document)
+        self.assertEqual(manifest.pytorch["cuda-13.2"].cuda, "13.2")
+        self.assertEqual(
+            manifest.pytorch["cuda-13.2"].index_url,
+            "https://download.pytorch.org/whl/cu132",
+        )
+
+        invalid = copy.deepcopy(document)
+        invalid["runtime"]["pytorch"]["cuda-13.2"]["index_url"] = (
+            "https://download.pytorch.org/whl/cu130"
+        )
+        with self.assertRaisesRegex(ValueError, "unsupported official wheel index"):
+            Manifest.from_dict(invalid)
+
     def test_package_manifest_loader_preserves_clip_build_constraints(self):
         with tempfile.TemporaryDirectory() as directory:
             with patch("sunshinecloud.manifest.SYSTEM_MANIFEST_DIR", Path(directory)):
@@ -128,7 +171,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_manifest_list_is_deterministic(self):
         manifests = list_manifests()
-        self.assertEqual([item.id for item in manifests], ["automatic1111"])
+        self.assertEqual([item.id for item in manifests], ["automatic1111", "comfyui"])
 
     def test_manifest_rejects_root_service_user(self):
         document = copy.deepcopy(self.document)
