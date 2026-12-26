@@ -841,43 +841,97 @@ class ForgeAdapter(ApplicationAdapter):
         self.install(backend or (record or {}).get("backend"), force=True)
 
     def reconfigure_service(self) -> bool:
+        """Rebuild Supervisor integration after package upgrade/removal.
+
+        The package prerm intentionally removes the generated Supervisor file,
+        so this path must validate the application independently of
+        _installation_report(), which correctly reports a missing service file
+        as incomplete during ordinary status checks.
+        """
         require_administrator()
         with application_lock(self.manifest.id):
             record = self._installation_record()
             if record is None:
                 return False
-            report = self._installation_report()
-            if report["state"] in ("not-installed", "incomplete"):
-                raise SunshineCloudError("cannot reconfigure an incomplete Forge installation: " + "; ".join(report["issues"]))
+
+            application = Path(self.manifest.application_path)
+            environment = Path(self.manifest.environment_path)
+            data = self._data_root()
+            self._ensure_data_directories(data)
+            assert_no_symlink_components(application)
+            assert_no_symlink_components(environment)
+            secure_tree(environment, group_name=self.manifest.user, owner_name=self.manifest.user)
+            secure_runtime_metadata(environment)
+            secure_tree(application)
+            verify_application_permissions(
+                application,
+                environment,
+                data,
+                environment_user=self.manifest.user,
+                environment_group=self.manifest.user,
+            )
+            self._prepare_config_states(application, adopt=True)
+            self._configure_git_safe_directory(application, data)
+            validated = validate_python_environment(
+                environment,
+                self.manifest.python,
+                application_id=self.manifest.id,
+                require_root_owned_metadata=True,
+            )
             backend = record.get("backend")
+            if backend not in self.manifest.compute_backends:
+                raise SunshineCloudError("Forge installation record contains an unsupported backend")
+            self._validate_torch(backend, validated.python)
             gpu_available = self._require_gpu(backend, allow_missing=True)
+
             manager_running = supervisor.manager_is_running()
-            was_running = False
+            was_running = record.get("service_state") == "running"
             if manager_running:
                 try:
-                    was_running = _service_is_active(supervisor.control(
+                    current = supervisor.control(
                         self.manifest.supervisor_program, "status", self.manifest.id
-                    ))
+                    )
+                    was_running = _service_is_active(current) or was_running
                 except SunshineCloudError:
-                    was_running = False
+                    # The Debian prerm may already have removed the program
+                    # from Supervisor; retain the last durable desired state.
+                    pass
+
             should_run = was_running and gpu_available
-            supervisor.generate_config(self.manifest, allow_inactive=True, autostart=should_run)
-            if manager_running:
-                current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
-                if should_run:
-                    if "RUNNING" in current:
-                        supervisor.control(self.manifest.supervisor_program, "restart", self.manifest.id)
-                    elif not _service_is_active(current):
-                        supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
-                    if not self.wait_for_healthcheck():
-                        raise SunshineCloudError("Forge failed HTTP readiness after service reconfiguration")
-                    self._set_service_state("running")
-                else:
-                    if _service_is_active(current):
+            config_snapshot = supervisor.config_snapshot(self.manifest)
+            supervisor.generate_config(
+                self.manifest, allow_inactive=True, autostart=should_run
+            )
+            if not manager_running:
+                self._set_service_state(
+                    "installed" if backend.startswith("cuda-") and not gpu_available else "stopped"
+                )
+                return True
+
+            current = supervisor.control(
+                self.manifest.supervisor_program, "status", self.manifest.id
+            )
+            if should_run:
+                if "RUNNING" in current:
+                    supervisor.control(self.manifest.supervisor_program, "restart", self.manifest.id)
+                elif not _service_is_active(current):
+                    supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
+                if not self.wait_for_healthcheck():
+                    try:
                         supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
-                    self._set_service_state("installed" if backend.startswith("cuda-") and not gpu_available else "stopped")
-            elif backend.startswith("cuda-") and not gpu_available:
-                self._set_service_state("installed")
+                    finally:
+                        supervisor.restore_config(self.manifest, config_snapshot)
+                        self._set_service_state("stopped")
+                    raise SunshineCloudError(
+                        "Forge failed HTTP readiness after service reconfiguration"
+                    )
+                self._set_service_state("running")
+            else:
+                if _service_is_active(current):
+                    supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
+                self._set_service_state(
+                    "installed" if backend.startswith("cuda-") and not gpu_available else "stopped"
+                )
             return True
 
     def _assert_uninstall_ownership(self, record: dict, *, purge_data: bool) -> None:
