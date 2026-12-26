@@ -90,10 +90,15 @@ class PythonEnvironmentRealRuntimeIntegrationTest(unittest.TestCase):
             ):
                 probe = subprocess.run(
                     [str(first / "bin/python"), "-c",
-                     "import sys, sunshinecloud_probe; "
-                     "assert sys.prefix != sys.base_prefix; "
-                     "print(sys.prefix, sunshinecloud_probe.__version__)"],
-                    check=True, text=True, capture_output=True,
+                     "import pathlib, sys, sunshinecloud_probe; "
+                     "assert pathlib.Path(sys.prefix).resolve() == pathlib.Path(sys.argv[1]).resolve(); "
+                     "print(sys.prefix, sunshinecloud_probe.__version__)",
+                     str(first)],
+                    check=False, text=True, capture_output=True,
+                )
+                self.assertEqual(
+                    probe.returncode, 0,
+                    f"managed Python could not import the installed wheel: {probe.stderr}",
                 )
                 self.assertIn("1.0", probe.stdout)
                 validated = python_env.validate_python_environment(first, expected, application_id="first")
