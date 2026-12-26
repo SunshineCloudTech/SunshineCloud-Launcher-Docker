@@ -1,7 +1,4 @@
-"""Micromamba-owned Python environment primitives for application adapters.
-
-The existing AUTOMATIC1111 environment remains managed by its compatibility path.
-"""
+"""Micromamba named-environment and native uv-backed dependency primitives."""
 import json
 import os
 import re
