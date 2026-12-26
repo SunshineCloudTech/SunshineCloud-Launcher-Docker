@@ -87,7 +87,7 @@ class ManifestTest(unittest.TestCase):
         )
         self.assertEqual(
             manifest.environment_path,
-            "/opt/sunshinecloud/runtimes/environments/automatic1111",
+            "/opt/sunshinecloud/envs/automatic1111",
         )
         self.assertEqual(manifest.application_path, "/apps/automatic1111")
         self.assertNotIn("--skip-prepare-environment", manifest.launch_command)
@@ -142,7 +142,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(manifest.environment_manager, "micromamba")
         self.assertEqual(manifest.package_manager, "uv")
         self.assertEqual(manifest.application_path, "/app/stable-diffusion-comfyui")
-        self.assertEqual(manifest.environment_path, "/opt/sunshinecloud/environments/comfyui")
+        self.assertEqual(manifest.environment_path, "/opt/sunshinecloud/envs/comfyui")
         self.assertEqual(manifest.data_path, "/var/lib/sunshinecloud/comfyui")
         self.assertEqual(manifest.compute_backends, ("cpu", "cuda-12.6", "cuda-13.0"))
         self.assertEqual(manifest.healthcheck_path, "/api/system_stats")
@@ -345,7 +345,7 @@ class ManifestTest(unittest.TestCase):
             other = copy.deepcopy(self.document)
             other["id"] = "forge"
             other["paths"]["application"] = "/app/stable-diffusion-webui-forge"
-            other["paths"]["environment"] = "/opt/sunshinecloud/environments/forge"
+            other["paths"]["environment"] = "/opt/sunshinecloud/envs/forge"
             other["paths"]["data"] = "/var/lib/sunshinecloud/forge"
             other["name"] = "Stable Diffusion WebUI Forge"
             (external / "forge.json").write_text(json.dumps(other), encoding="utf-8")
