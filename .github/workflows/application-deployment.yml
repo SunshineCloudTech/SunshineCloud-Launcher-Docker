@@ -538,7 +538,7 @@ jobs:
           python="$environment/bin/python"
           id forge
           id -Gn forge | grep -qw micromamba
-          test "$(sudo -u forge git -c safe.directory="$application" -C "$application" rev-parse HEAD)" = "dfdcbab685e57677014f05a3309b48cc87383167"
+          test "$(sudo -u forge env HOME="$data" git -C "$application" rev-parse HEAD)" = "dfdcbab685e57677014f05a3309b48cc87383167"
           test -d "$environment/conda-meta"
           test -f "$environment/sunshinecloud-runtime.json"
           test "$(sudo stat -c '%U:%G:%a' "$environment/sunshinecloud-runtime.json")" = "root:root:640"
@@ -549,7 +549,7 @@ jobs:
             "huggingface_guess 84826248b49bb7ca754c73293299c4d4e23a548d" \
             "BLIP 48211a1594f1321b00f14c9f7a5b4813144b2fb9"; do
             read -r name commit <<<"$spec"
-            actual="$(sudo -u forge git -c safe.directory="$application/repositories/$name" -C "$application/repositories/$name" rev-parse HEAD)"
+            actual="$(sudo -u forge env HOME="$data" git -C "$application/repositories/$name" rev-parse HEAD)"
             test "$actual" = "$commit"
           done
           sudo -u forge env BACKEND="$BACKEND" HOME="$data" PYTHONNOUSERSITE=1 "$python" - <<'PY'
