@@ -696,6 +696,13 @@ class ComfyUIAdapter(ApplicationAdapter):
                 application_id=self.manifest.id,
                 require_root_owned_metadata=True,
             )
+            record = self._installation_record()
+            if record is None:
+                raise NotInstalledError("ComfyUI installation record is missing")
+            backend = record.get("backend")
+            gpu_available = self._backend_gpu_available(
+                backend, allow_missing_gpu=True
+            )
             manager_running = supervisor.manager_is_running()
             if manager_running:
                 try:
@@ -707,8 +714,13 @@ class ComfyUIAdapter(ApplicationAdapter):
                     was_running = False
             else:
                 was_running = False
-            supervisor.generate_config(self.manifest, allow_inactive=True)
+            should_run = was_running and gpu_available
+            supervisor.generate_config(
+                self.manifest, allow_inactive=True, autostart=should_run
+            )
             if not manager_running:
+                if backend.startswith("cuda-") and not gpu_available:
+                    self._set_service_state("installed")
                 return True
             report = self._installation_report()
             if report["state"] in ("not-installed", "incomplete"):
@@ -719,15 +731,20 @@ class ComfyUIAdapter(ApplicationAdapter):
             current = supervisor.control(
                 self.manifest.supervisor_program, "status", self.manifest.id
             )
-            if was_running:
+            if should_run:
                 if "RUNNING" in current:
                     supervisor.control(self.manifest.supervisor_program, "restart", self.manifest.id)
                 elif not _service_is_active(current):
                     supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
                 if not self.wait_for_healthcheck():
                     raise SunshineCloudError("ComfyUI failed health check after service reconfiguration")
-            elif _service_is_active(current):
-                supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
+                self._set_service_state("running")
+            else:
+                if _service_is_active(current):
+                    supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
+                self._set_service_state(
+                    "installed" if backend.startswith("cuda-") and not gpu_available else "stopped"
+                )
             return True
 
     def _assert_uninstall_ownership(self, record: dict, *, purge_data: bool) -> None:
