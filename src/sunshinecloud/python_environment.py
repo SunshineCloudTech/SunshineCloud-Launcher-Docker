@@ -5,6 +5,7 @@ AUTOMATIC1111 environment remains managed by its compatibility path.
 """
 import json
 import os
+import re
 import shutil
 import uuid
 from contextlib import contextmanager
@@ -200,8 +201,8 @@ def create_python_environment(
     assert_no_symlink_components(target.parent)
     if target.is_symlink() or (target.exists() and not target.is_dir()):
         raise SunshineCloudError(f"refusing to replace unsafe Python environment path: {target}")
-    if not isinstance(application_id, str) or not application_id or "/" in application_id:
-        raise SunshineCloudError("application_id must be a non-empty application identifier")
+    if not isinstance(application_id, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{1,63}", application_id):
+        raise SunshineCloudError("application_id must be a valid lowercase application identifier")
     if target.exists():
         _read_owned_metadata(target, application_id)
     requested_version = expected_version or python_version
@@ -317,8 +318,16 @@ def _read_owned_metadata(
         or any(not isinstance(item, dict) for item in metadata.get("conda_packages", []))
     ):
         raise SunshineCloudError(f"managed runtime metadata does not match environment: {metadata_path}")
-    if not allow_staging and Path(metadata["environment_path"]) != path:
-        raise SunshineCloudError(
-            f"runtime metadata path {metadata['environment_path']} does not match {path}"
+    recorded_path = Path(metadata["environment_path"])
+    if path != recorded_path:
+        staging_prefix = f".{recorded_path.name}.staging-"
+        is_expected_staging = (
+            allow_staging
+            and path.parent == recorded_path.parent
+            and path.name.startswith(staging_prefix)
         )
+        if not is_expected_staging:
+            raise SunshineCloudError(
+                f"runtime metadata path {recorded_path} does not match {path}"
+            )
     return metadata
