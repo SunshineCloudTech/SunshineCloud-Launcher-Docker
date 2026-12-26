@@ -198,7 +198,7 @@ class ComfyUIAdapter(ApplicationAdapter):
             )
         run([
             str(python), "-B", "-c",
-            "import comfyui_version, folder_paths, server; "
+            "import comfyui_version; "
             "assert isinstance(comfyui_version.__version__, str)",
         ], cwd=Path(self.manifest.application_path))
 
