@@ -78,7 +78,7 @@ def config_from_dict(document: object) -> PlatformConfig:
             raise ConfigurationError(f"applications.{app_id}.enabled must be boolean")
         if backend is not None and (
             not isinstance(backend, str)
-            or not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", backend)
+            or not re.fullmatch(r"[a-z][a-z0-9.-]{0,31}", backend)
         ):
             raise ConfigurationError(
                 f"applications.{app_id}.compute_backend must be a valid backend identifier or null"
