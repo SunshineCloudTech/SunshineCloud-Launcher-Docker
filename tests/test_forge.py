@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 import subprocess
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -200,26 +200,27 @@ class ForgeSourceSafetyTest(unittest.TestCase):
                 if action == "status":
                     return "sunshinecloud-forge STOPPED"
                 return "ok"
-            with patch("sunshinecloud.adapters.forge.require_administrator"), \
-                 patch("sunshinecloud.adapters.forge.application_lock", return_value=nullcontext()), \
-                 patch.object(adapter, "_installation_record", return_value=record), \
-                 patch.object(adapter, "_data_root", return_value=data), \
-                 patch.object(adapter, "_ensure_data_directories"), \
-                 patch("sunshinecloud.adapters.forge.assert_no_symlink_components"), \
-                 patch("sunshinecloud.adapters.forge.secure_tree"), \
-                 patch("sunshinecloud.adapters.forge.secure_runtime_metadata"), \
-                 patch("sunshinecloud.adapters.forge.verify_application_permissions"), \
-                 patch.object(adapter, "_prepare_config_states"), \
-                 patch.object(adapter, "_configure_git_safe_directory"), \
-                 patch("sunshinecloud.adapters.forge.validate_python_environment", return_value=SimpleNamespace(python=Path("/usr/bin/python3"))), \
-                 patch.object(adapter, "_validate_torch"), \
-                 patch.object(adapter, "_require_gpu", return_value=True), \
-                 patch("sunshinecloud.adapters.forge.supervisor.manager_is_running", return_value=True), \
-                 patch("sunshinecloud.adapters.forge.supervisor.config_snapshot", return_value=None), \
-                 patch("sunshinecloud.adapters.forge.supervisor.generate_config") as generate, \
-                 patch("sunshinecloud.adapters.forge.supervisor.control", side_effect=control), \
-                 patch.object(adapter, "wait_for_healthcheck", return_value=True), \
-                 patch.object(adapter, "_set_service_state") as set_state:
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.forge.require_administrator"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.application_lock", return_value=nullcontext()))
+                stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
+                stack.enter_context(patch.object(adapter, "_data_root", return_value=data))
+                stack.enter_context(patch.object(adapter, "_ensure_data_directories"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.assert_no_symlink_components"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.secure_tree"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.secure_runtime_metadata"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.verify_application_permissions"))
+                stack.enter_context(patch.object(adapter, "_prepare_config_states"))
+                stack.enter_context(patch.object(adapter, "_configure_git_safe_directory"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.validate_python_environment", return_value=SimpleNamespace(python=Path("/usr/bin/python3"))))
+                stack.enter_context(patch.object(adapter, "_validate_torch"))
+                stack.enter_context(patch.object(adapter, "_require_gpu", return_value=True))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.manager_is_running", return_value=True))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.config_snapshot", return_value=None))
+                generate = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.generate_config"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.control", side_effect=control))
+                stack.enter_context(patch.object(adapter, "wait_for_healthcheck", return_value=True))
+                set_state = stack.enter_context(patch.object(adapter, "_set_service_state"))
                 self.assertTrue(adapter.reconfigure_service())
             generate.assert_called_once_with(manifest, allow_inactive=True, autostart=True)
             self.assertIn("start", calls)
