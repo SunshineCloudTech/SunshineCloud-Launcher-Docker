@@ -368,8 +368,6 @@ jobs:
           import torch
           import torchvision
           import comfyui_version
-          import folder_paths
-          import server
 
           backend = os.environ["BACKEND"]
           expected = {
