@@ -52,7 +52,7 @@ class OfficialInstallerScriptsTest(unittest.TestCase):
         self.assertIn('--application APP', self.common)
         self.assertIn('--backend BACKEND', self.common)
         self.assertIn('sudo sunshinecloud-admin install "$application" --backend "$backend"', self.common)
-        self.assertIn('load_manifest(application)', self.common)
+        self.assertIn("Manifest.from_dict", self.common)
         self.assertIn('No package purge was performed', self.common)
 
     def test_platform_declares_base_runtime_dependencies_without_caddy(self):
