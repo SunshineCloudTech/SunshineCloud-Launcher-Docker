@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 
 from sunshinecloud.adapters import create_adapter
 from sunshinecloud.adapters.comfyui import ComfyUIAdapter
+from sunshinecloud.errors import SunshineCloudError
 from sunshinecloud.manifest import load_manifest
 
 
