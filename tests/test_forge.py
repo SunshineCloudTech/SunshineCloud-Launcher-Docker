@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -162,6 +163,66 @@ class ForgeSourceSafetyTest(unittest.TestCase):
                     )
             self.assertFalse(persistent.exists())
             self.assertTrue((Path(manifest.application_path) / "config_states" / "user-state.json").is_file())
+
+
+    def test_source_transaction_refuses_existing_unmanaged_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = replace(load_manifest("forge"), application_path=str(root / "forge"))
+            app = Path(manifest.application_path)
+            app.mkdir()
+            marker = app / "user-file.txt"
+            marker.write_text("keep")
+            with self.assertRaisesRegex(SunshineCloudError, "unmanaged Forge source directory"):
+                with _application_source(manifest):
+                    pass
+            self.assertEqual(marker.read_text(), "keep")
+
+    def test_reconfigure_recovers_a_missing_supervisor_program_from_durable_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = replace(
+                load_manifest("forge"),
+                application_path=str(root / "app"),
+                environment_path=str(root / "env"),
+                data_path=str(root / "data"),
+            )
+            adapter = ForgeAdapter(manifest)
+            data = Path(manifest.data_path)
+            data.mkdir()
+            record = {"backend": "cpu", "service_state": "running"}
+            calls = []
+            def control(program, action, app_id):
+                calls.append(action)
+                if action == "status" and calls.count("status") == 1:
+                    raise SunshineCloudError("program missing after package prerm")
+                if action == "status":
+                    return "sunshinecloud-forge STOPPED"
+                return "ok"
+            with patch("sunshinecloud.adapters.forge.require_administrator"), \
+                 patch("sunshinecloud.adapters.forge.application_lock", return_value=nullcontext()), \
+                 patch.object(adapter, "_installation_record", return_value=record), \
+                 patch.object(adapter, "_data_root", return_value=data), \
+                 patch.object(adapter, "_ensure_data_directories"), \
+                 patch("sunshinecloud.adapters.forge.assert_no_symlink_components"), \
+                 patch("sunshinecloud.adapters.forge.secure_tree"), \
+                 patch("sunshinecloud.adapters.forge.secure_runtime_metadata"), \
+                 patch("sunshinecloud.adapters.forge.verify_application_permissions"), \
+                 patch.object(adapter, "_prepare_config_states"), \
+                 patch.object(adapter, "_configure_git_safe_directory"), \
+                 patch("sunshinecloud.adapters.forge.validate_python_environment", return_value=SimpleNamespace(python=Path("/usr/bin/python3"))), \
+                 patch.object(adapter, "_validate_torch"), \
+                 patch.object(adapter, "_require_gpu", return_value=True), \
+                 patch("sunshinecloud.adapters.forge.supervisor.manager_is_running", return_value=True), \
+                 patch("sunshinecloud.adapters.forge.supervisor.config_snapshot", return_value=None), \
+                 patch("sunshinecloud.adapters.forge.supervisor.generate_config") as generate, \
+                 patch("sunshinecloud.adapters.forge.supervisor.control", side_effect=control), \
+                 patch.object(adapter, "wait_for_healthcheck", return_value=True), \
+                 patch.object(adapter, "_set_service_state") as set_state:
+                self.assertTrue(adapter.reconfigure_service())
+            generate.assert_called_once_with(manifest, allow_inactive=True, autostart=True)
+            self.assertIn("start", calls)
+            set_state.assert_called_once_with("running")
 
     def test_source_verification_rejects_symlinked_repository_directory(self):
         with tempfile.TemporaryDirectory() as directory:
