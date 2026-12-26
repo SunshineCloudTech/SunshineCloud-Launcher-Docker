@@ -1,10 +1,26 @@
+"""Typed platform errors and stable machine-readable error codes."""
+
+
 class SunshineCloudError(RuntimeError):
-    pass
+    code = "platform_error"
+    exit_code = 1
+
+
+class ConfigurationError(SunshineCloudError, ValueError):
+    code = "configuration_error"
+
+
+class PermissionDeniedError(SunshineCloudError):
+    code = "permission_denied"
+
+
+class OperationError(SunshineCloudError):
+    code = "operation_failed"
 
 
 class NotInstalledError(SunshineCloudError):
-    pass
+    code = "not_installed"
 
 
 class UnsupportedApplicationError(SunshineCloudError):
-    pass
+    code = "unsupported_application"

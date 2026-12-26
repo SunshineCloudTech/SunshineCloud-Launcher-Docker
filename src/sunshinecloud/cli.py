@@ -11,6 +11,7 @@ from pathlib import Path
 from . import __version__
 from .adapters import create_adapter
 from .errors import NotInstalledError, SunshineCloudError, UnsupportedApplicationError
+from .config import load_config
 from .hardware import cuda_runtime_status, nvidia_status
 from .logging import configure_logging, operation_log, read_operation_logs
 from .operation_manager import OperationManager
@@ -40,7 +41,7 @@ def _verify_operation(adapter, operation: str) -> None:
         verifier(operation)
 
 
-def _resolve_backend(adapter, requested_backend: str | None) -> str | None:
+def _resolve_backend(adapter, requested_backend: str | None, config=None) -> str | None:
     capabilities = adapter.capabilities
     supported = capabilities.compute_backends
     if not supported:
@@ -49,7 +50,10 @@ def _resolve_backend(adapter, requested_backend: str | None) -> str | None:
                 f"{adapter.manifest.id} does not support compute backend selection"
             )
         return None
-    backend = requested_backend or capabilities.default_compute_backend
+    settings = (config.applications.get(adapter.manifest.id) if config is not None else None)
+    if settings is not None and not settings.enabled:
+        raise UnsupportedApplicationError(f"{adapter.manifest.id} is disabled by platform configuration")
+    backend = requested_backend or (settings.compute_backend if settings else None) or capabilities.default_compute_backend
     if backend is None:
         raise SunshineCloudError(
             f"{adapter.manifest.id} requires an explicit compute backend"
@@ -98,6 +102,8 @@ def application_lifecycle(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     logger = configure_logging(args.verbose)
     try:
+        config = load_config()
+        logger = configure_logging(args.verbose, config.log_level)
         if args.command == "list":
             for manifest in list_manifests():
                 print(f"{manifest.id}\t{manifest.name}\tv{manifest.version}")
@@ -116,7 +122,7 @@ def application_lifecycle(argv: list[str]) -> int:
             return doctor()
 
         adapter = adapter_for(args.application)
-        backend = _resolve_backend(adapter, getattr(args, "backend", None))
+        backend = _resolve_backend(adapter, getattr(args, "backend", None), config)
         if args.command == "download-model":
             require_administrator()
             manifest = adapter.manifest
@@ -175,7 +181,7 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "start":
             require_application_access()
-            with _operation_manager().run(args.application, "start", None, ["start", args.application], postcondition=lambda: _verify_operation(adapter, "start")):
+            with _operation_manager().run(args.application, "start", None, ["start", args.application], precondition=lambda: _validate_operation(adapter, "start"), postcondition=lambda: _verify_operation(adapter, "start")):
                 adapter.start()
             print(f"{args.application}: started")
             return 0
@@ -244,8 +250,9 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0 if adapter.healthcheck() else 1
         return 2
     except (SunshineCloudError, UnsupportedApplicationError, NotInstalledError, ValueError) as exc:
-        logger.error("%s", exc)
-        return 1
+        error_code = getattr(exc, "code", "invalid_argument")
+        logger.error("[%s] %s", error_code, exc)
+        return getattr(exc, "exit_code", 1)
 
 
 def doctor() -> int:
@@ -464,7 +471,7 @@ def admin_entry() -> int:
     args = sys.argv[1:]
     if not args or args[0] not in ("install", "upgrade", "reconfigure", "uninstall", "launch", "init-runtime"):
         print(
-            "usage: sunshinecloud-admin {install|upgrade|uninstall|launch|init-runtime} [arguments]",
+            "usage: sunshinecloud-admin {install|upgrade|reconfigure|uninstall|launch|init-runtime} [arguments]",
             file=sys.stderr,
         )
         return 2
