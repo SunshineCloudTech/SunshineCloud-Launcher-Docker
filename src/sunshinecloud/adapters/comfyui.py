@@ -302,8 +302,28 @@ class ComfyUIAdapter(ApplicationAdapter):
                 application_id=self.manifest.id,
                 require_root_owned_metadata=True,
             )
+            if record.get("python") != environment_record.python_version:
+                issues.append("installation record Python version does not match the managed prefix")
+            if record.get("python_requirement") != self.manifest.python:
+                issues.append("installation record Python requirement does not match the manifest")
+            if record.get("dependencies") != list(environment_record.packages):
+                issues.append("installation record uv inventory does not match the managed prefix")
+            if record.get("conda_packages") != list(environment_record.conda_packages):
+                issues.append("installation record Micromamba inventory does not match the managed prefix")
             backend = record.get("backend")
             if backend in self.manifest.compute_backends:
+                spec = self.manifest.pytorch[backend]
+                expected_pytorch = {
+                    "torch": spec.torch,
+                    "torchvision": spec.torchvision,
+                    "torchaudio": spec.torchaudio,
+                    "index_url": spec.index_url,
+                    "cuda": spec.cuda,
+                    "verification": spec.verification,
+                    "note": spec.note,
+                }
+                if record.get("pytorch") != expected_pytorch:
+                    issues.append("installation record PyTorch plan does not match the manifest")
                 self._validate_torch(backend, environment_record.python)
         except (SunshineCloudError, OSError) as exc:
             issues.append(f"Python environment validation failed: {exc}")
