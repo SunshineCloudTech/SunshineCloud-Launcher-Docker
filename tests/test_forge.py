@@ -276,6 +276,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
                 SimpleNamespace(stdout="https://github.com/lllyasviel/stable-diffusion-webui-forge\n"),
                 SimpleNamespace(stdout=load_manifest("forge").commit + "\n"),
                 SimpleNamespace(stdout=""),
+                SimpleNamespace(stdout=""),
             ]):
                 with self.assertRaisesRegex(SunshineCloudError, "repositories directory is missing or unsafe"):
                     _verify_source(app, load_manifest("forge"))
