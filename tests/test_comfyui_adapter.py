@@ -39,6 +39,15 @@ class ComfyUIAdapterTest(unittest.TestCase):
             with self.assertRaisesRegex(SunshineCloudError, "requires a visible NVIDIA GPU"):
                 _ = self.adapter.launch_command
 
+    @patch("sunshinecloud.adapters.comfyui.nvidia_status", return_value={"gpu_present": False})
+    def test_start_refuses_cuda_backend_without_visible_gpu(self, _nvidia_status):
+        with (
+            patch.object(self.adapter, "_installation_report", return_value={"state": "installed", "issues": []}),
+            patch.object(self.adapter, "_installation_record", return_value={"backend": "cuda-12.6"}),
+        ):
+            with self.assertRaisesRegex(SunshineCloudError, "requires a visible NVIDIA GPU"):
+                self.adapter.start()
+
     def test_capabilities_are_manifest_driven(self):
         capabilities = self.adapter.capabilities
         self.assertEqual(
