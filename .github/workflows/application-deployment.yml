@@ -317,6 +317,165 @@ jobs:
           sudo cat /var/lib/sunshinecloud/apps/automatic1111.json || true
           df -h /
 
+  comfyui-deployment:
+    name: ComfyUI ${{ matrix.backend }} deployment (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [cpu, cuda-12.6, cuda-13.2]
+    steps:
+      - name: Check out current SunshineCloud Platform source
+        uses: actions/checkout@v4
+
+      - name: Show runner capacity
+        run: |
+          set -euxo pipefail
+          df -h /
+          free -h
+          uname -a
+
+      - name: Prepare a Caddy-free integration runner
+        run: sudo apt-get remove -y caddy || true
+
+      - name: Build current Platform source and install ComfyUI
+        env:
+          BACKEND: ${{ matrix.backend }}
+        run: |
+          set -euo pipefail
+          ./scripts/install-ubuntu.sh --application comfyui --backend "$BACKEND"
+
+      - name: Verify ComfyUI account, source, Micromamba environment and inventories
+        env:
+          BACKEND: ${{ matrix.backend }}
+        run: |
+          set -euo pipefail
+          application=/app/stable-diffusion-comfyui
+          environment=/opt/sunshinecloud/environments/comfyui
+          data=/var/lib/sunshinecloud/comfyui
+          python="$environment/bin/python"
+          id comfyui
+          id -Gn comfyui | grep -qw micromamba
+          sudo -u comfyui test -r "$application/main.py"
+          sudo -u comfyui test -x "$python"
+          sudo stat -c '%U:%G %a %n' "$environment/sunshinecloud-runtime.json"
+          test "$(sudo stat -c '%U:%G:%a' "$environment/sunshinecloud-runtime.json")" = "root:root:640"
+          test "$(sudo -u comfyui git -C "$application" rev-parse HEAD)" = "42fcf290e59d10fc02f0ffeda9a2be8232402b88"
+          sudo env BACKEND="$BACKEND" "$python" -B - <<'PY'
+          import json
+          import os
+          import torch
+          import torchvision
+          import comfyui_version
+          import folder_paths
+          import server
+
+          backend = os.environ["BACKEND"]
+          expected = {
+              "cpu": ("2.15.0", "0.29.2", None),
+              "cuda-12.6": ("2.14.1", "0.29.1", "12.6"),
+              "cuda-13.2": ("2.15.0", "0.29.2", "13.2"),
+          }[backend]
+          actual = (
+              torch.__version__.split("+")[0],
+              torchvision.__version__.split("+")[0],
+              torch.version.cuda,
+          )
+          assert actual == expected, {"expected": expected, "actual": actual}
+          assert comfyui_version.__version__ == "0.50.0"
+          print(json.dumps({
+              "backend": backend,
+              "torch": torch.__version__,
+              "torchvision": torchvision.__version__,
+              "cuda_runtime": torch.version.cuda,
+              "cuda_device_available": torch.cuda.is_available(),
+              "comfyui": comfyui_version.__version__,
+              "imports": "passed",
+              "physical_gpu_inference": "not tested on hosted runner",
+          }, indent=2))
+          PY
+
+      - name: Start ComfyUI and verify real HTTP readiness
+        run: |
+          set -euo pipefail
+          sudo sunshinecloud-start comfyui
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:8188/system_stats >/tmp/comfyui-system-stats.json; then
+              break
+            fi
+            sleep 2
+          done
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          payload = json.loads(Path("/tmp/comfyui-system-stats.json").read_text())
+          assert isinstance(payload.get("system"), dict), payload
+          assert isinstance(payload.get("devices"), list), payload
+          print(json.dumps({
+              "system": payload["system"],
+              "device_count": len(payload["devices"]),
+              "http_readiness": "passed",
+          }, indent=2))
+          PY
+          for name in models custom_nodes input output user; do
+            test -d "/var/lib/sunshinecloud/comfyui/$name"
+          done
+          pid="$(pgrep -f '/opt/sunshinecloud/environments/comfyui/bin/python.*main.py' | head -n1)"
+          test -n "$pid"
+          test "$(ps -o user= -p "$pid" | xargs)" = "comfyui"
+          sudo sunshinecloud-stop comfyui
+          set +e
+          status="$(sudo supervisorctl status sunshinecloud-comfyui 2>&1)"
+          status_rc=$?
+          set -e
+          printf '%s\n' "$status"
+          grep -Eq '^sunshinecloud-comfyui[[:space:]]+STOPPED([[:space:]]|$)' <<<"$status"
+          [[ "$status_rc" -eq 0 || "$status_rc" -eq 3 ]]
+
+      - name: Verify package reconfiguration preserves ComfyUI and user data
+        run: |
+          set -euo pipefail
+          application=/app/stable-diffusion-comfyui
+          environment=/opt/sunshinecloud/environments/comfyui
+          data=/var/lib/sunshinecloud/comfyui
+          app_inode="$(sudo stat -c %i "$application")"
+          env_inode="$(sudo stat -c %i "$environment")"
+          data_inode="$(sudo stat -c %i "$data")"
+          state_sha="$(sudo sha256sum /var/lib/sunshinecloud/apps/comfyui.json | cut -d' ' -f1)"
+          source_commit="$(sudo git -C "$application" rev-parse HEAD)"
+
+          # Simulate older package ownership drift. postinst must repair only
+          # the managed runtime/source trees and must not rewrite user data.
+          sudo chown -hR root:micromamba "$environment"
+          sudo chown -hR root:micromamba "$application"
+          sudo /var/lib/dpkg/info/sunshinecloud-platform.postinst configure 0.1.3-1
+
+          test "$(sudo stat -c %i "$application")" = "$app_inode"
+          test "$(sudo stat -c %i "$environment")" = "$env_inode"
+          test "$(sudo stat -c %i "$data")" = "$data_inode"
+          test "$(sudo sha256sum /var/lib/sunshinecloud/apps/comfyui.json | cut -d' ' -f1)" = "$state_sha"
+          test "$(sudo git -C "$application" rev-parse HEAD)" = "$source_commit"
+          test "$(sudo stat -c '%U:%G:%a' "$environment/sunshinecloud-runtime.json")" = "root:root:640"
+          set +e
+          status="$(sudo supervisorctl status sunshinecloud-comfyui 2>&1)"
+          status_rc=$?
+          set -e
+          printf '%s\n' "$status"
+          grep -Eq '^sunshinecloud-comfyui[[:space:]]+STOPPED([[:space:]]|$)' <<<"$status"
+          [[ "$status_rc" -eq 0 || "$status_rc" -eq 3 ]]
+          sudo sunshinecloud-doctor
+          echo "ComfyUI source, Micromamba environment, root-owned metadata, user data and STOPPED service state were preserved."
+
+      - name: Collect ComfyUI deployment diagnostics on failure
+        if: failure()
+        run: |
+          sudo supervisorctl status || true
+          sudo journalctl -u supervisor --no-pager -n 200 || true
+          sudo find /var/log/sunshinecloud -maxdepth 2 -type f -print -exec tail -n 200 {} \; || true
+          sudo cat /var/lib/sunshinecloud/apps/comfyui.json || true
+          df -h /
+
   gpu-runtime:
     name: CUDA 12.8 real GPU deployment and tensor smoke test
     if: github.event_name == 'workflow_dispatch' && inputs.run_gpu_e2e
