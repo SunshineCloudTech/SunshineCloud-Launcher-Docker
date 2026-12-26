@@ -55,6 +55,7 @@ class CliTest(unittest.TestCase):
 
     def test_launch_completes_installation_without_starting_when_checkpoint_missing(self):
         adapter = SimpleNamespace(
+            manifest=SimpleNamespace(id="automatic1111"),
             capabilities=AdapterCapabilities(
                 compute_backends=("cpu", "cuda-12.6", "cuda-12.8"),
                 default_compute_backend="cpu",
