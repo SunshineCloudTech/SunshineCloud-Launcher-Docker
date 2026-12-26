@@ -103,11 +103,7 @@ class Manifest:
             raise ValueError(
                 f"application path for {app_id} must be {expected_application_path}"
             )
-        expected_environment_path = (
-            "/opt/sunshinecloud/runtimes/environments/automatic1111"
-            if app_id == "automatic1111"
-            else f"/opt/sunshinecloud/environments/{app_id}"
-        )
+        expected_environment_path = f"/opt/sunshinecloud/envs/{app_id}"
         if environment_path != expected_environment_path:
             raise ValueError(
                 f"environment path for {app_id} must be {expected_environment_path}"
