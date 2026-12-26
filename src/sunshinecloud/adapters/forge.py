@@ -1052,8 +1052,10 @@ class ForgeAdapter(ApplicationAdapter):
                 if "STOPPED" not in status:
                     raise SunshineCloudError(f"refusing to remove Forge files before service stop is confirmed: {status}")
             config_snapshot = supervisor.config_snapshot(self.manifest)
-            supervisor.remove_config(self.manifest)
+            persistent_config_states = Path(self.manifest.data_path) / "config_states"
+            persistent_config_states_created = False
             try:
+                supervisor.remove_config(self.manifest)
                 if not purge_data:
                     source_config_states = Path(self.manifest.application_path) / "config_states"
                     persistent_config_states = Path(self.manifest.data_path) / "config_states"
@@ -1063,6 +1065,7 @@ class ForgeAdapter(ApplicationAdapter):
                                 f"refusing to overwrite preserved Forge config_states data: {persistent_config_states}"
                             )
                         _assert_no_symlinks(source_config_states)
+                        persistent_config_states_created = True
                         shutil.copytree(source_config_states, persistent_config_states, symlinks=False)
                         account = pwd.getpwnam(self.manifest.user)
                         for current, directories, files in os.walk(persistent_config_states, followlinks=False):
@@ -1074,8 +1077,15 @@ class ForgeAdapter(ApplicationAdapter):
                                 os.chmod(item, 0o750 if item.is_dir() else 0o640)
                         os.chown(persistent_config_states, account.pw_uid, account.pw_gid)
                         os.chmod(persistent_config_states, 0o750)
-            except Exception:
-                supervisor.restore_config(self.manifest, config_snapshot)
+            except Exception as exc:
+                if persistent_config_states_created and persistent_config_states.exists():
+                    shutil.rmtree(persistent_config_states, ignore_errors=True)
+                try:
+                    supervisor.restore_config(self.manifest, config_snapshot)
+                except Exception as restore_error:
+                    raise SunshineCloudError(
+                        f"Forge uninstall preparation failed: {exc}; Supervisor rollback failed: {restore_error}"
+                    ) from exc
                 raise
             for path in (Path(self.manifest.application_path), Path(self.manifest.environment_path)):
                 if path.exists():
