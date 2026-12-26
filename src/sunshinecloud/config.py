@@ -135,7 +135,7 @@ def write_config(config: PlatformConfig, path: Path = CONFIG_PATH) -> Path:
                 stream.write("\n")
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.chmod(temporary, 0o640)
+            os.chmod(temporary, 0o644)
             os.replace(temporary, path)
             directory_fd = os.open(parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
             try:
