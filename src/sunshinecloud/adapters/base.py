@@ -18,14 +18,23 @@ class AdapterCapabilities:
     service_reconfiguration: bool = False
 
     def __post_init__(self) -> None:
+        if not isinstance(self.compute_backends, tuple) or any(
+            not isinstance(item, str) or not item for item in self.compute_backends
+        ):
+            raise TypeError("compute_backends must be a tuple of non-empty strings")
         if len(set(self.compute_backends)) != len(self.compute_backends):
             raise ValueError("compute_backends must contain unique values")
         if self.default_compute_backend is not None and self.default_compute_backend not in self.compute_backends:
             raise ValueError("default_compute_backend must be one of compute_backends")
+        for name in ("installation_report", "service_reconfiguration"):
+            if not isinstance(getattr(self, name), bool):
+                raise TypeError(f"{name} must be a boolean")
 
 
 class ApplicationAdapter(ABC):
     def __init__(self, manifest: Manifest):
+        if not isinstance(manifest, Manifest):
+            raise TypeError("manifest must be a validated Manifest instance")
         self.manifest = manifest
 
     @property
