@@ -181,7 +181,7 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "start":
             require_application_access()
-            with _operation_manager().run(args.application, "start", None, ["start", args.application], postcondition=lambda: _verify_operation(adapter, "start")):
+            with _operation_manager().run(args.application, "start", None, ["start", args.application], precondition=lambda: _validate_operation(adapter, "start"), postcondition=lambda: _verify_operation(adapter, "start")):
                 adapter.start()
             print(f"{args.application}: started")
             return 0
