@@ -117,14 +117,24 @@ jobs:
           print("PyTorch family remained pinned after application dependency resolution.")
           PY
 
-      - name: Import application runtime module
+      - name: Import application runtime module in CPU-safe mode
         env:
+          APPLICATION: ${{ matrix.application }}
           SMOKE_MODULE: ${{ matrix.smoke_module }}
         run: |
           set -euo pipefail
           PYTHONPATH=upstream python - <<'PY'
           import importlib
           import os
+          import sys
+
+          # ComfyUI's model_management module probes the selected torch device
+          # during import. Hosted runners have no physical GPU and this job
+          # deliberately installs the CPU wheel family, so select ComfyUI's
+          # documented CPU mode before importing its CLI/runtime modules.
+          if os.environ["APPLICATION"] == "comfyui":
+              sys.argv = ["comfyui", "--cpu"]
+
           module = importlib.import_module(os.environ["SMOKE_MODULE"])
           print("Imported application module:", module.__name__)
           PY
