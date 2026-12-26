@@ -36,10 +36,10 @@
 | Item | Status | Evidence and remaining work |
 |---|---|---|
 | P2.1 Architecture and delivery plan | Complete | PR #13 merged; P2.2–P2.7 exit criteria and A1111 compatibility boundaries are documented. The approved ADR and F03 runtime rule require Micromamba ownership. |
-| P2.2 Shared lifecycle foundation | Complete | PR #14 merged at \`d1126765b604b097d8eaee65b82faa7c684eb532\`. Includes explicit adapter registry/capabilities, structured operation outcomes, atomic JSON sidecars, shared argv-based command execution with timeout and separate output streams, administrative operation logging, and credential redaction. Final-head Debian package and Ubuntu deployment checks passed (runs \`51825037958\` and \`51825037902\` on PR head \`9a3fc2138c7424f3ac1fc04c4c9e43f307809b7e\`). |
-| P2.3 Python runtime/dependency primitives | Corrective implementation in progress | Original PR #15 (\`bc6a3cb76b669d8f63537053c8b5c976b0c463d5\`, merged as \`84ba1f0ec705052d31ba7cc758c604abfd3dc9d5\`) added useful interpreter inspection, uv package installation, metadata, and staged rollback, but its environment creator used standalone \`uv venv\`. That conflicts with ADR-001 and F03. The corrective PR replaces environment creation with \`runtime.create_environment\` (Micromamba), makes manager declarations explicit in Manifest, validates ownership metadata, and changes deployment integration to require real Micromamba + uv. Not complete until latest-head CI and real integration pass. |
+| P2.2 Shared lifecycle foundation | Complete | PR #14 merged at `d1126765b604b097d8eaee65b82faa7c684eb532`. Includes explicit adapter registry/capabilities, structured operation outcomes, atomic JSON sidecars, shared argv-based command execution with timeout and separate output streams, administrative operation logging, and credential redaction. Final-head Debian package and Ubuntu deployment checks passed (runs `51825037958` and `51825037902` on PR head `9a3fc2138c7424f3ac1fc04c4c9e43f307809b7e`). |
+| P2.3 Python runtime/dependency primitives | Complete | Corrective PR #32 merged as `6ec29e4f7deafbe29cb0b84d1ed5062084476041` (final head `ae0c99efac0f510ec3574ea74d1b56849878a9b7`). Micromamba owns environment creation and lifecycle; uv installs packages only inside the managed prefix. Manifest requires explicit manager declarations; ownership metadata and package inventories are validated. Debian 12/13 and Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 real Micromamba + uv integration passed. Physical GPU inference was not tested. |
  
-| P2.4 ComfyUI adapter | In progress — unmerged | First additional application selected and documented. Branch `feat/p2-4-comfyui-adapter` pins ComfyUI 0.50.0 at `42fcf290e59d10fc02f0ffeda9a2be8232402b88`, Python 3.13, Micromamba + uv, isolated `comfyui` service identity, `/system_stats` readiness, and `--base-directory` persistent data. CPU, legacy CUDA 12.6, and modern CUDA 13.0 PyTorch plans are declared. CPU hosted CI exercises HTTP readiness; CUDA hosted jobs validate wheels/imports and defer service startup without a physical GPU. Adapter, permissions, packaging, installer and deployment tests are being implemented; no P2.4 CI acceptance claim yet. See `docs/P2.4_COMFYUI_ADAPTER.md`. |
+| P2.4 ComfyUI adapter | Validation in progress — unmerged | PR #33 pins ComfyUI 0.50.0 at `42fcf290e59d10fc02f0ffeda9a2be8232402b88`, Python 3.13, Micromamba + uv, isolated `comfyui` service identity, `/api/system_stats` readiness, and persistent `--base-directory`. CPU, CUDA 12.6 and CUDA 13.0 wheel stacks install and import successfully; the previous latest-head deployment run failed only in the CPU job's CI data-directory permission assertion after HTTP readiness passed. The assertion now checks as the `comfyui` service user; the deprecated unprefixed API route was replaced with `/api/system_stats`. Latest-head CI rerun is pending; do not claim P2.4 acceptance until it passes. See `docs/P2.4_COMFYUI_ADAPTER.md`. |
 | P2.5 Forge adapter | Not started | Audit upstream source/runtime and implement an independent adapter after P2.4 passes. |
 | P2.6 Cross-application integration | Not started | Validate isolation, operations, data, failure/rollback, and Debian/Ubuntu support across A1111, ComfyUI and Forge. |
 | P2.7 V1.0 release gate | Not started | Final docs, package/release workflows, support matrix, upgrade/uninstall policy, and acceptance evidence. |
@@ -49,7 +49,7 @@
 | Module | Status | Evidence and gap |
 |---|---|---|
 | F01 Platform Core | Partial | P1 core contracts are complete: CLI, manifest, adapter registry/contracts, OperationManager and durable records, versioned configuration, typed errors, permission policy and logging. Broader platform API/UI and cross-application coverage remain incomplete in later stages. |
-| F02 Application Management | Partial | A1111 is merged and supported. ComfyUI is in the unmerged P2.4 branch; Forge remains unimplemented. |
+| F02 Application Management | Partial | A1111 is merged and supported. ComfyUI is in the unmerged P2.4 branch pending latest-head acceptance; Forge remains unimplemented. |
 | F03 Runtime Management | Partial | Required Micromamba ownership, uv package installation, managed-prefix metadata, inventory and real integration are validated in P2.3. Per-application PyTorch/CUDA compatibility and full ComfyUI/Forge runtime integration remain in P2.4–P2.6. |
 | F04 Model Management | Not implemented | One fixed A1111 model-download command and checkpoint scan only; no shared catalog/provider/task/storage/reference subsystem. |
 | F05 Hardware Management | Partial | NVIDIA and CUDA/PyTorch diagnostics exist; complete CPU/RAM/disk/GPU capability model and evidence taxonomy incomplete. |
@@ -58,7 +58,21 @@
 | F08 Logs and Diagnostics | Partial | Structured logs, redaction, doctor/health and operation records exist; unified report completeness and app coverage incomplete. |
 | F09 Delivery and Updates | Partial | Debian package build/install and Release workflow exist; lifecycle matrix needs expansion. |
 
-## P2.3 exact-head CI evidence\n\n| PR | Final head | Debian package | Ubuntu deployment | Merge commit |\n|---|---|---|---|---|\n| #32 | `ae0c99efac0f510ec3574ea74d1b56849878a9b7` | `51892605958` — success (Debian 12/13) | `51892605902` — success (Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment and real Micromamba + uv environment integration) | `6ec29e4f7deafbe29cb0b84d1ed5062084476041` |\n\nThe CUDA jobs validate software wheel installation and application-side imports on CPU-only hosted runners. They do not establish physical GPU inference.\n\n## V1.0 path policy
+## P2.3 exact-head CI evidence
+
+| PR | Final head | Debian package | Ubuntu deployment | Merge commit |
+|---|---|---|---|---|
+| #32 | `ae0c99efac0f510ec3574ea74d1b56849878a9b7` | `51892605958` — success (Debian 12/13) | `51892605902` — success (Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment and real Micromamba + uv environment integration) | `6ec29e4f7deafbe29cb0b84d1ed5062084476041` |
+
+The CUDA jobs validate software wheel installation and application-side imports on CPU-only hosted runners. They do not establish physical GPU inference.
+
+## P2.4 latest deployment evidence
+
+- Previous head `619e1f28a8679a9b580592a44c011818b1d25c92`: Debian package run `51897689918` success; installer run `51897689876` success; deployment run `51897689953` failed only in ComfyUI CPU verification after successful install, imports and HTTP readiness.
+- Failure root cause: the CI runner attempted to traverse service-owned mode-0750 ComfyUI data directories as the unprivileged runner account. The runtime directories are intentionally restricted; the test must inspect them as `comfyui`.
+- Corrective changes: check persistent directories as `comfyui`; use the non-deprecated `/api/system_stats` endpoint consistently in the manifest, adapter tests, deployment workflow and documentation.
+- Current rerun is attached to the latest PR head and remains pending; no merge until all required checks pass.
+
 
 - Application source, runtime environment, configuration, and user data have separate lifecycles.
 - Target source roots: `/app/stable-diffusion-webui/`, `/app/stable-diffusion-webui-forge/`, `/app/stable-diffusion-comfyui/`.
