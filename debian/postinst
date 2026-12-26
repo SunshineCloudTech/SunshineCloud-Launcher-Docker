@@ -29,7 +29,7 @@ case "$1" in
       usermod -d "$home" "$account"
       runuser -u "$account" -- env HOME="$home" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
         /opt/sunshinecloud/bin/micromamba shell init -s bash -r /opt/sunshinecloud
-      runuser -u "$account" -- env HOME="$home" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
+      runuser -u "$account" -- env HOME="$home" CONDARC="$home/.condarc" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
         /opt/sunshinecloud/bin/micromamba config set use_uv true
     done
 
