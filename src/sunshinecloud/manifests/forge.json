@@ -18,7 +18,8 @@
     "package_manager": "uv",
     "compute_backends": [
       "cpu",
-      "cuda-12.1"
+      "cuda-12.1",
+      "cuda-12.6"
     ],
     "pytorch": {
       "cpu": {
@@ -38,6 +39,15 @@
         "cuda": "12.1",
         "verification": "unverified",
         "note": "Forge upstream recommends PyTorch 2.3.1/torchvision 0.18.1 with CUDA 12.1. Driver floor 525.60.13; hosted CI can validate wheels/imports but not GPU execution."
+      },
+      "cuda-12.6": {
+        "torch": "2.7.1",
+        "torchvision": "0.22.1",
+        "torchaudio": null,
+        "index_url": "https://download.pytorch.org/whl/cu126",
+        "cuda": "12.6",
+        "verification": "unverified",
+        "note": "Compatibility candidate aligned with the PyTorch 2.7.1/torchvision 0.22.1 CUDA 12.6 family already deployed by AUTOMATIC1111. Official cu126 wheels are available for Python 3.10; Forge-specific imports and no-GPU deferred startup require exact-head deployment validation. CUDA 12.6 Update 3 toolkit driver baseline: Linux x86_64 560.35.05 or newer."
       }
     },
     "dependencies": {
