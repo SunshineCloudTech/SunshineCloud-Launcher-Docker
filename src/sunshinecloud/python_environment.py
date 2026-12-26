@@ -302,10 +302,17 @@ def _read_owned_metadata(
         or not isinstance(metadata.get("environment_path"), str)
         or not Path(metadata["environment_path"]).is_absolute()
         or not isinstance(metadata.get("python_version"), str)
+        or (metadata.get("dependency_input") is not None
+            and not isinstance(metadata.get("dependency_input"), str))
         or not isinstance(metadata.get("packages"), list)
         or any(not isinstance(item, str) for item in metadata.get("packages", []))
         or not isinstance(metadata.get("conda_packages"), list)
-        or any(not isinstance(item, dict) for item in metadata.get("conda_packages", []))
+        or any(
+            not isinstance(item, dict)
+            or not isinstance(item.get("name"), str)
+            or not isinstance(item.get("version"), str)
+            for item in metadata.get("conda_packages", [])
+        )
     ):
         raise SunshineCloudError(f"managed runtime metadata does not match environment: {metadata_path}")
     recorded_path = Path(metadata["environment_path"])
