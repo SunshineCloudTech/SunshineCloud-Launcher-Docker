@@ -866,16 +866,41 @@ class ForgeAdapter(ApplicationAdapter):
     def reconfigure_service(self) -> bool:
         """Rebuild Supervisor integration after package upgrade/removal.
 
-        The package prerm intentionally removes the generated Supervisor file,
-        so this path must validate the application independently of
-        _installation_report(), which correctly reports a missing service file
-        as incomplete during ordinary status checks.
+        Debian upgrades may leave the service running; stop it before touching
+        source/config-state ownership. Debian remove may also have removed the
+        Supervisor program, so the durable installation record is the fallback
+        for restoring the desired running/stopped state.
         """
         require_administrator()
         with application_lock(self.manifest.id):
             record = self._installation_record()
             if record is None:
                 return False
+
+            manager_running = supervisor.manager_is_running()
+            was_running = record.get("service_state") == "running"
+            if manager_running:
+                try:
+                    current = supervisor.control(
+                        self.manifest.supervisor_program, "status", self.manifest.id
+                    )
+                    was_running = _service_is_active(current) or was_running
+                    if _service_is_active(current):
+                        supervisor.control(
+                            self.manifest.supervisor_program, "stop", self.manifest.id
+                        )
+                        current = supervisor.control(
+                            self.manifest.supervisor_program, "status", self.manifest.id
+                        )
+                        if "STOPPED" not in current:
+                            raise SunshineCloudError(
+                                f"Forge service did not stop before reconfiguration: {current}"
+                            )
+                except SunshineCloudError as exc:
+                    # The Debian prerm may already have removed the program
+                    # from Supervisor. Preserve the last durable desired state.
+                    if "did not stop before reconfiguration" in str(exc):
+                        raise
 
             application = Path(self.manifest.application_path)
             environment = Path(self.manifest.environment_path)
@@ -906,21 +931,8 @@ class ForgeAdapter(ApplicationAdapter):
                 raise SunshineCloudError("Forge installation record contains an unsupported backend")
             self._validate_torch(backend, validated.python)
             gpu_available = self._require_gpu(backend, allow_missing=True)
-
-            manager_running = supervisor.manager_is_running()
-            was_running = record.get("service_state") == "running"
-            if manager_running:
-                try:
-                    current = supervisor.control(
-                        self.manifest.supervisor_program, "status", self.manifest.id
-                    )
-                    was_running = _service_is_active(current) or was_running
-                except SunshineCloudError:
-                    # The Debian prerm may already have removed the program
-                    # from Supervisor; retain the last durable desired state.
-                    pass
-
             should_run = was_running and gpu_available
+
             config_snapshot = supervisor.config_snapshot(self.manifest)
             supervisor.generate_config(
                 self.manifest, allow_inactive=True, autostart=should_run
@@ -935,9 +947,7 @@ class ForgeAdapter(ApplicationAdapter):
                 self.manifest.supervisor_program, "status", self.manifest.id
             )
             if should_run:
-                if "RUNNING" in current:
-                    supervisor.control(self.manifest.supervisor_program, "restart", self.manifest.id)
-                elif not _service_is_active(current):
+                if not _service_is_active(current):
                     supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
                 if not self.wait_for_healthcheck():
                     try:
