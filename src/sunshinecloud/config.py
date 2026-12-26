@@ -94,7 +94,7 @@ def _reject_symlink_components(path: Path) -> None:
         current = current / component
         if current.is_symlink():
             raise ConfigurationError(
-                f"refusing platform configuration path containing a symbolic link: {current}"
+                f"refusing platform configuration path containing a symbolic-link: {current}"
             )
 
 
