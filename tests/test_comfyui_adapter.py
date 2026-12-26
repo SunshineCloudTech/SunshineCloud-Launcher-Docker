@@ -1,5 +1,7 @@
 import json
+import os
 import tempfile
+from types import SimpleNamespace
 from dataclasses import replace
 import unittest
 from pathlib import Path
@@ -48,6 +50,37 @@ class ComfyUIAdapterTest(unittest.TestCase):
         ):
             with self.assertRaisesRegex(SunshineCloudError, "requires a visible NVIDIA GPU"):
                 self.adapter.start()
+
+    def test_ensure_data_directories_creates_owned_persistent_roots(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            uid, gid = os.getuid(), os.getgid()
+            with (
+                patch("sunshinecloud.adapters.comfyui.pwd.getpwnam", return_value=SimpleNamespace(pw_uid=uid)),
+                patch("sunshinecloud.adapters.comfyui.grp.getgrnam", return_value=SimpleNamespace(gr_gid=gid)),
+                patch("sunshinecloud.adapters.comfyui.os.chown"),
+            ):
+                self.adapter._ensure_data_directories(root)
+            for name in ("models", "custom_nodes", "input", "output", "user", "temp"):
+                path = root / name
+                self.assertTrue(path.is_dir())
+                self.assertEqual(path.stat().st_uid, uid)
+                self.assertEqual(path.stat().st_gid, gid)
+                self.assertEqual(path.stat().st_mode & 0o777, 0o750)
+
+    def test_ensure_data_directories_refuses_symlinked_user_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "data"
+            root.mkdir()
+            outside = Path(directory) / "outside"
+            outside.mkdir()
+            (root / "models").symlink_to(outside, target_is_directory=True)
+            with (
+                patch("sunshinecloud.adapters.comfyui.pwd.getpwnam", return_value=SimpleNamespace(pw_uid=os.getuid())),
+                patch("sunshinecloud.adapters.comfyui.grp.getgrnam", return_value=SimpleNamespace(gr_gid=os.getgid())),
+            ):
+                with self.assertRaisesRegex(SunshineCloudError, "not a safe directory"):
+                    self.adapter._ensure_data_directories(root)
 
     def test_capabilities_are_manifest_driven(self):
         capabilities = self.adapter.capabilities
