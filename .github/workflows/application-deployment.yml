@@ -698,7 +698,7 @@ jobs:
           record = json.loads(Path("/var/lib/sunshinecloud/apps/forge.json").read_text())
           assert record["service_state"] == "stopped", record
           PY
-          sudo sunshinecloud-admin status forge >/tmp/forge-status-stopped.txt
+          sudo sunshinecloud-status forge >/tmp/forge-status-stopped.txt
           grep -qi stopped /tmp/forge-status-stopped.txt
           sudo sunshinecloud-admin reconfigure forge
           sudo -u forge touch /var/lib/sunshinecloud/forge/p2-5-uninstall-preserves-data
