@@ -28,7 +28,7 @@ Canonical application IDs are `automatic1111`, `forge`, and `comfyui`. Directory
 
 - Platform code/configuration: root-owned; writable only by explicitly authorized administration paths.
 - Application source: owned by the application deployment policy; service processes must not gain unnecessary write access.
-- Root prefix and shared package cache: root/platform-managed; not writable by application service users.\n- Named application environment: owned by its matching service account with restrictive owner/group permissions; platform Core performs provisioning and upgrades under controlled privileges.\n- Each application service identity has a dedicated home under `/home/<account>`; service accounts remain non-login by default.
+- Root prefix and shared package cache: root/platform-managed; not writable by application service users.\n- Named application environment: owned by its matching service account/group; directories and executables are 0750, regular files 0640, with no group write, world access, or setgid. Platform Core performs provisioning and upgrades under controlled privileges.\n- Each application service identity has a dedicated home under `/home/<account>`; service accounts remain non-login by default.
 - User data and models: owned by the application service identity or shared model group with explicit access mapping.
 - Logs: platform-managed, with secrets redacted.
 - Operation lock directory: root:micromamba, mode `3770`; lock files use group-shared mode `0660`. Application service users must belong to the `micromamba` group. The lock directory is runtime state under `/run`, not user data.
