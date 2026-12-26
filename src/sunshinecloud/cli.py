@@ -12,7 +12,7 @@ from . import __version__
 from .adapters import create_adapter
 from .errors import NotInstalledError, SunshineCloudError, UnsupportedApplicationError
 from .config import load_config
-from .hardware import cuda_runtime_status, nvidia_status
+from .hardware import cuda_runtime_status, nvidia_status, validate_cuda_backend_host
 from .logging import configure_logging, operation_log, read_operation_logs
 from .operation_manager import OperationManager
 from .manifest import list_manifests, load_manifest
@@ -295,6 +295,13 @@ def doctor() -> int:
             if not gpu.get("gpu_present"):
                 print("  CUDA runtime: skipped (no NVIDIA GPU visible; real-device test deferred)")
                 continue
+            if record.get("backend") == "cuda-13.2":
+                try:
+                    validate_cuda_backend_host("cuda-13.2", gpu)
+                except SunshineCloudError as exc:
+                    print(f"  CUDA hardware compatibility: unsupported ({exc})")
+                    failed = True
+                    continue
             runtime = cuda_runtime_status(
                 Path(manifest.environment_path) / "bin" / "python"
             )
@@ -307,6 +314,7 @@ def doctor() -> int:
                 )
             else:
                 print(f"  CUDA runtime: unavailable ({runtime.get('error', 'unknown error')})")
+                failed = True
     return 1 if failed else 0
 
 
