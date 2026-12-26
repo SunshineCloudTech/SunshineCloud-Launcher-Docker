@@ -71,6 +71,9 @@ jobs:
           export MAMBA_ROOT_PREFIX=/opt/sunshinecloud
           sudo env MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/automatic1111'
           sudo env MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n automatic1111 python --version
+          sudo -u sdwebui env HOME=/home/sdwebui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/automatic1111'
+          sudo -u sdwebui env HOME=/home/sdwebui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n automatic1111 python --version
+          sudo -u sdwebui env HOME=/home/sdwebui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python --version
           grep -Eq '^use_uv:[[:space:]]*true
       - name: Verify sdwebui can install Python extension dependencies
         run: |
@@ -361,6 +364,8 @@ jobs:
           id -Gn comfyui | grep -qw micromamba
           sudo env MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/comfyui'
           sudo env MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n comfyui python --version
+          sudo -u comfyui env HOME=/home/comfyui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/comfyui'
+          sudo -u comfyui env HOME=/home/comfyui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n comfyui python --version
           test "$(sudo stat -c '%U:%G' "$environment")" = "comfyui:comfyui"
           grep -Eq '^use_uv:[[:space:]]*true          sudo -u comfyui test -x "$python"
           sudo stat -c '%U:%G %a %n' "$environment/sunshinecloud-runtime.json"
@@ -544,6 +549,8 @@ jobs:
           id -Gn forge | grep -qw micromamba
           sudo env MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/forge'
           sudo env MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n forge python --version
+          sudo -u forge env HOME=/home/forge MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/forge'
+          sudo -u forge env HOME=/home/forge MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n forge python --version
           test "$(sudo stat -c '%U:%G' "$environment")" = "forge:forge"
           grep -Eq '^use_uv:[[:space:]]*true          echo "Final Forge Micromamba prefix diagnostics:"
           sudo ls -la "$environment"
