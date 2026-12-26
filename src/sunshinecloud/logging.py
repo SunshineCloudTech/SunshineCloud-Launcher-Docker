@@ -35,12 +35,15 @@ def redact_text(value: str) -> str:
     return value
 
 
-def configure_logging(verbose: bool = False) -> logging.Logger:
-    level = logging.DEBUG if verbose else logging.INFO
+def configure_logging(verbose: bool = False, level: str | None = None) -> logging.Logger:
+    level_name = "DEBUG" if verbose else (level or "INFO")
+    if level_name not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+        raise ValueError(f"unsupported logging level: {level_name}")
+    level_value = getattr(logging, level_name)
     handler = logging.StreamHandler(sys.stderr)
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
     root = logging.getLogger("sunshinecloud")
-    root.setLevel(level)
+    root.setLevel(level_value)
     root.handlers.clear()
     root.addHandler(handler)
     return root
