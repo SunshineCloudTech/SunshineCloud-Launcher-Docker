@@ -172,6 +172,54 @@ class PythonEnvironmentTest(unittest.TestCase):
                         target, application_id="example"
                     )
 
+    def test_install_requirements_uses_uv_for_the_owned_prefix_and_refreshes_inventory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "environment"
+            (target / "bin").mkdir(parents=True)
+            (target / "bin" / "python").touch()
+            (target / "conda-meta").mkdir()
+            requirements = root / "requirements.txt"
+            requirements.write_text("numpy==2.1.0\n")
+            metadata_path = target / "sunshinecloud-runtime.json"
+            metadata_path.write_text(json.dumps({
+                "schema_version": 1,
+                "application_id": "example",
+                "environment_manager": "micromamba",
+                "package_manager": "uv",
+                "environment_path": str(target),
+                "python_version": "3.10.14",
+                "dependency_input": None,
+                "packages": [],
+                "conda_packages": [{"name": "python", "version": "3.10.14"}],
+            }))
+            commands = []
+
+            def fake_run(command, **_kwargs):
+                commands.append(command)
+                if command[1:3] == ["pip", "freeze"]:
+                    return subprocess.CompletedProcess(command, 0, "numpy==2.1.0\n")
+                return subprocess.CompletedProcess(command, 0, "")
+
+            with patch.object(python_env, "_ensure_uv"), patch.object(
+                python_env, "run", side_effect=fake_run
+            ), patch.object(
+                python_env, "inspect_python",
+                return_value=python_env.PythonInterpreter(target / "bin/python", "3.10.14"),
+            ):
+                python_env.install_requirements(
+                    target, requirements, application_id="example",
+                    dependency_input="requirements.txt@abc123",
+                )
+
+            self.assertEqual(commands[0][:4], [
+                "/opt/sunshinecloud/bin/uv", "pip", "install", "--python"
+            ])
+            self.assertEqual(commands[0][4], str(target / "bin" / "python"))
+            updated = json.loads(metadata_path.read_text())
+            self.assertEqual(updated["packages"], ["numpy==2.1.0"])
+            self.assertEqual(updated["dependency_input"], "requirements.txt@abc123")
+
     def test_install_requirements_requires_micromamba_ownership_metadata(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "environment"
