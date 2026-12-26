@@ -1,7 +1,8 @@
 # SunshineCloud AI Platform — Implementation Status V1.0
 
 **Audit baseline:** `84ba1f0ec705052d31ba7cc758c604abfd3dc9d5`  
-**Current main after P1.6:** `13095d5ba75bf49340fd8392c5168ae6868c5994`  
+**P1.6 implementation merge:** `13095d5ba75bf49340fd8392c5168ae6868c5994`  
+**P1 completion-status documentation merge:** `e0aa219c8b19dd3552ac0ef7ae39c956e88d9bd2`  
 **Status:** P0.1–P0.8 and P1.1–P1.6 complete. P2 Runtime Management is the next implementation stage.
 
 ## Repository facts
