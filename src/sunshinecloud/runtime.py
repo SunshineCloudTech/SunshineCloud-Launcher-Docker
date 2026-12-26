@@ -452,6 +452,30 @@ def create_environment(
             transaction.backup = None
 
 
+def _install_uv_specs(environment: Path, specs: Iterable[str]) -> None:
+    """Install Python packages through Micromamba's native use_uv pip-section support."""
+    environment = Path(environment)
+    name = _environment_name(environment)
+    values = tuple(specs)
+    if not values:
+        return
+    if any(not isinstance(item, str) or not item or "\n" in item or "\r" in item for item in values):
+        raise SunshineCloudError("Micromamba uv package specifications must be non-empty single-line strings")
+    lines = [
+        f"name: {json.dumps(name)}",
+        "channels:",
+        "  - conda-forge",
+        "dependencies:",
+        "  - pip",
+        "  - pip:",
+    ]
+    lines.extend(f"      - {json.dumps(item)}" for item in values)
+    with tempfile.TemporaryDirectory(prefix="sunshinecloud-mamba-uv-") as temporary:
+        spec_file = Path(temporary) / "environment.yml"
+        spec_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        run([MICROMAMBA, "env", "update", "--name", name, "--file", str(spec_file)])
+
+
 def install_python_requirements(
     environment: Path,
     requirements: Iterable[Path],
@@ -464,15 +488,8 @@ def install_python_requirements(
         raise SunshineCloudError(f"Python interpreter missing from environment: {python}")
     extras = tuple(extra_requirements)
     for extra in extras:
-        if (
-            not isinstance(extra, str)
-            or not extra
-            or "\n" in extra
-            or "\r" in extra
-        ):
-            raise SunshineCloudError(
-                "additional Python requirements must be single-line strings"
-            )
+        if not isinstance(extra, str) or not extra or "\n" in extra or "\r" in extra:
+            raise SunshineCloudError("additional Python requirements must be single-line strings")
     ensure_core_tools()
     extras_added = False
     for requirement in requirements:
@@ -484,29 +501,12 @@ def install_python_requirements(
             match = _TORCH_REQUIREMENT.match(line)
             if match and match.group(1).lower().replace("_", "-") in exclude:
                 continue
-            filtered.append(line)
+            if line.strip() and not line.lstrip().startswith("#"):
+                filtered.append(line.strip())
         if not extras_added:
-            for extra in extras:
-                match = _TORCH_REQUIREMENT.match(extra)
-                if match and match.group(1).lower().replace("_", "-") in exclude:
-                    continue
-                filtered.append(extra)
+            filtered.extend(extras)
             extras_added = True
-        if not any(line.strip() and not line.lstrip().startswith("#") for line in filtered):
-            continue
-        descriptor, temporary_name = tempfile.mkstemp(
-            prefix=f".{requirement.name}.", suffix=".filtered", dir=requirement.parent
-        )
-        temporary = Path(temporary_name)
-        try:
-            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                stream.write("\n".join(filtered) + "\n")
-            run([
-                UV, "pip", "install", "--python", str(python),
-                "--requirements", str(temporary),
-            ], cwd=requirement.parent)
-        finally:
-            temporary.unlink(missing_ok=True)
+        _install_uv_specs(Path(environment), filtered)
     if extras and not extras_added:
         raise SunshineCloudError(
             "additional Python requirements cannot be installed without an existing requirements file"
@@ -514,29 +514,23 @@ def install_python_requirements(
 
 
 def install_python_packages(environment: Path, packages: Iterable[dict]) -> None:
-    python = _python(Path(environment))
     for package in packages:
-        command = [UV, "pip", "install", "--python", str(python)]
+        specs: list[str] = []
         constraints = package.get("build_constraints", [])
         if constraints:
-            with tempfile.TemporaryDirectory(
-                prefix="sunshinecloud-build-constraints-"
-            ) as temporary_directory:
+            with tempfile.TemporaryDirectory(prefix="sunshinecloud-build-constraints-") as temporary_directory:
                 constraints_file = Path(temporary_directory) / "constraints.txt"
-                constraints_file.write_text(
-                    "\n".join(constraints) + "\n",
-                    encoding="utf-8",
-                )
-                command.extend(["--build-constraints", str(constraints_file)])
+                constraints_file.write_text("\n".join(constraints) + "\n", encoding="utf-8")
+                specs.extend(["--build-constraints", str(constraints_file)])
                 if package.get("no_dependencies", False):
-                    command.append("--no-deps")
-                command.append(package["url"])
-                run(command)
+                    specs.append("--no-deps")
+                specs.append(package["url"])
+                _install_uv_specs(Path(environment), specs)
         else:
             if package.get("no_dependencies", False):
-                command.append("--no-deps")
-            command.append(package["url"])
-            run(command)
+                specs.append("--no-deps")
+            specs.append(package["url"])
+            _install_uv_specs(Path(environment), specs)
 
 
 def install_system_packages(groups: Iterable[Iterable[str]]) -> None:
@@ -574,15 +568,15 @@ def install_system_packages(groups: Iterable[Iterable[str]]) -> None:
 
 
 def install_pytorch(environment: Path, spec: TorchSpec) -> None:
-    python = _python(Path(environment))
-    command = [
-        UV, "pip", "install", "--python", str(python),
-        f"torch=={spec.torch}", f"torchvision=={spec.torchvision}",
-        "--index-url", spec.index_url,
+    specs = [
+        "--index-url",
+        spec.index_url,
+        f"torch=={spec.torch}",
+        f"torchvision=={spec.torchvision}",
     ]
     if spec.torchaudio is not None:
-        command.append(f"torchaudio=={spec.torchaudio}")
-    run(command)
+        specs.append(f"torchaudio=={spec.torchaudio}")
+    _install_uv_specs(Path(environment), specs)
 
 
 def record_install(path: Path, data: dict) -> None:
