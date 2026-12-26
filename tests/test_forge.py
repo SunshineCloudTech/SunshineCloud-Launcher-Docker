@@ -37,7 +37,29 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         self.assertEqual(manifest.compute_backends, ("cpu", "cuda-12.1"))
         self.assertEqual((manifest.pytorch["cpu"].torch, manifest.pytorch["cpu"].torchvision), ("2.3.1", "0.18.1"))
         self.assertEqual(manifest.pytorch["cuda-12.1"].index_url, "https://download.pytorch.org/whl/cu121")
-        self.assertEqual({item["name"] for item in manifest.repositories}, {"stable-diffusion-webui-assets", "huggingface_guess", "BLIP"})
+        expected_repositories = {
+            "stable-diffusion-webui-assets": (
+                "https://github.com/AUTOMATIC1111/stable-diffusion-webui-assets.git",
+                "6f7db241d2f8ba7457bac5ca9753331f0c266917",
+            ),
+            "huggingface_guess": (
+                "https://github.com/lllyasviel/huggingface_guess.git",
+                "84826248b49bb7ca754c73293299c4d4e23a548d",
+            ),
+            "BLIP": (
+                "https://github.com/salesforce/BLIP.git",
+                "48211a1594f1321b00f14c9f7a5b4813144b2fb9",
+            ),
+        }
+        self.assertEqual(
+            {item["name"]: (item["url"], item["commit"]) for item in manifest.repositories},
+            expected_repositories,
+        )
+        self.assertEqual(manifest.requirements, ("requirements_versions.txt",))
+        self.assertEqual(
+            manifest.python_packages[0]["url"],
+            "https://github.com/openai/CLIP/archive/d50d76daa670286dd6cacf3bcd80b5e4823fc8e1.zip",
+        )
         self.assertEqual(len(manifest.python_packages), 1)
         self.assertTrue(manifest.python_packages[0]["no_dependencies"])
         self.assertEqual(manifest.python_packages[0]["build_constraints"], ["setuptools==69.5.1"])
