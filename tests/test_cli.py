@@ -68,7 +68,7 @@ class CliTest(unittest.TestCase):
         with (
             patch("sunshinecloud.cli.configure_logging"),
             patch("sunshinecloud.cli.adapter_for", return_value=adapter),
-            patch("sunshinecloud.cli.require_administrator"),
+            patch("sunshinecloud.cli.authorize_command"),
             patch("sunshinecloud.cli.Path.is_file", return_value=False),
             patch("sunshinecloud.cli.operation_log", return_value=nullcontext(Path("/tmp/operation.log"))),
             redirect_stdout(output),
@@ -206,11 +206,11 @@ class CliTest(unittest.TestCase):
         )
         with patch("sunshinecloud.cli.configure_logging"), \
                 patch("sunshinecloud.cli.adapter_for", return_value=adapter), \
-                patch("sunshinecloud.cli.require_administrator") as require_admin, \
+                patch("sunshinecloud.cli.authorize_command") as authorize, \
                 patch("sunshinecloud.cli.operation_log", return_value=nullcontext(Path("/tmp/operation.log"))), \
                 redirect_stdout(io.StringIO()):
             self.assertEqual(application_lifecycle(["reconfigure", "automatic1111"]), 0)
-        require_admin.assert_called_once()
+        authorize.assert_called_once_with("reconfigure")
 
 
 
@@ -229,7 +229,7 @@ class CliTest(unittest.TestCase):
                 patch("sunshinecloud.cli.operation_log", return_value=log_context) as operation, \
                 redirect_stdout(io.StringIO()):
             self.assertEqual(application_lifecycle(["uninstall", "automatic1111"]), 0)
-        require_admin.assert_called_once()
+        authorize.assert_called_once_with("uninstall")
         operation.assert_called_once_with(
             "automatic1111", "uninstall", None, ["uninstall", "automatic1111"]
         )
