@@ -73,8 +73,8 @@ jobs:
       - name: Verify sdwebui can install Python extension dependencies
         run: |
           set -euo pipefail
-          python="/opt/sunshinecloud/runtimes/environments/automatic1111/bin/python"
-          environment="/opt/sunshinecloud/runtimes/environments/automatic1111"
+          python="/opt/sunshinecloud/envs/automatic1111/bin/python"
+          environment="/opt/sunshinecloud/envs/automatic1111"
           echo "===== sdwebui identity and supplemental groups ====="
           id sdwebui
           sudo -u sdwebui id
@@ -95,7 +95,7 @@ jobs:
             "$environment/lib/python3.10/encodings/__init__.py" || true
           echo "===== Direct Python read test as sdwebui ====="
           sudo -u sdwebui "$python" -c \
-            'from pathlib import Path; p=Path("/opt/sunshinecloud/runtimes/environments/automatic1111/lib/python3.10/encodings/__init__.py"); print("uid", __import__("os").getuid(), "gid", __import__("os").getgid()); print("read bytes", len(p.read_bytes()))'
+            'from pathlib import Path; p=Path("/opt/sunshinecloud/envs/automatic1111/lib/python3.10/encodings/__init__.py"); print("uid", __import__("os").getuid(), "gid", __import__("os").getgid()); print("read bytes", len(p.read_bytes()))'
           wheelhouse="$(mktemp -d)"
           trap 'rm -rf "$wheelhouse"' EXIT
           sudo "$python" -m pip download --only-binary=:all: --no-deps \
@@ -127,7 +127,7 @@ jobs:
             sudo ls -ld "$path"
           }
           check_path /apps/automatic1111 directory
-          check_path /opt/sunshinecloud/runtimes/environments/automatic1111/bin/python executable
+          check_path /opt/sunshinecloud/envs/automatic1111/bin/python executable
           check_path /etc/supervisor/conf.d/sunshinecloud-automatic1111.conf file
           if command -v caddy >/dev/null 2>&1; then
             echo "Caddy must not be installed as a SunshineCloud dependency" >&2
@@ -192,9 +192,9 @@ jobs:
           BACKEND: ${{ matrix.backend }}
         run: |
           set -euo pipefail
-          python="/opt/sunshinecloud/runtimes/environments/automatic1111/bin/python"
+          python="/opt/sunshinecloud/envs/automatic1111/bin/python"
           app_inode_before="$(sudo stat -c %i /apps/automatic1111)"
-          env_inode_before="$(sudo stat -c %i /opt/sunshinecloud/runtimes/environments/automatic1111)"
+          env_inode_before="$(sudo stat -c %i /opt/sunshinecloud/envs/automatic1111)"
           data_inode_before="$(sudo stat -c %i /var/lib/sunshinecloud/automatic1111)"
           python_sha_before="$(sudo sha256sum "$python" | cut -d' ' -f1)"
           source_commit_before="$(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /apps/automatic1111 rev-parse HEAD)"
@@ -202,7 +202,7 @@ jobs:
 
           # Recreate the permissions from older package versions before running
           # postinst, then prove reconfiguration repairs pip write access.
-          sudo chown -hR root:micromamba /opt/sunshinecloud/runtimes/environments/automatic1111
+          sudo chown -hR root:micromamba /opt/sunshinecloud/envs/automatic1111
 
           # Simulate dpkg's postinst configure call while supplying the prior
           # package version, exactly as dpkg does during an upgrade.
@@ -220,7 +220,7 @@ jobs:
             "$python" -c 'import chardet; print("post-upgrade chardet reinstall passed:", chardet.__version__)'
 
           test "$(sudo stat -c %i /apps/automatic1111)" = "$app_inode_before"
-          test "$(sudo stat -c %i /opt/sunshinecloud/runtimes/environments/automatic1111)" = "$env_inode_before"
+          test "$(sudo stat -c %i /opt/sunshinecloud/envs/automatic1111)" = "$env_inode_before"
           test "$(sudo stat -c %i /var/lib/sunshinecloud/automatic1111)" = "$data_inode_before"
           test "$(sudo sha256sum "$python" | cut -d' ' -f1)" = "$python_sha_before"
           test "$(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /apps/automatic1111 rev-parse HEAD)" = "$source_commit_before"
@@ -247,7 +247,7 @@ jobs:
           BACKEND: ${{ matrix.backend }}
         run: |
           set -euo pipefail
-          python="/opt/sunshinecloud/runtimes/environments/automatic1111/bin/python"
+          python="/opt/sunshinecloud/envs/automatic1111/bin/python"
           sudo -u sdwebui env BACKEND="$BACKEND" HOME=/var/lib/sunshinecloud/automatic1111 PYTHONNOUSERSITE=1 "$python" - <<'PY'
           import importlib
           import json
@@ -298,7 +298,7 @@ jobs:
       - name: Verify AUTOMATIC1111 entrypoint and SunshineCloud diagnostics
         run: |
           set -euo pipefail
-          python="/opt/sunshinecloud/runtimes/environments/automatic1111/bin/python"
+          python="/opt/sunshinecloud/envs/automatic1111/bin/python"
           sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 PYTHONNOUSERSITE=1 "$python" /apps/automatic1111/launch.py --help >/tmp/a1111-help.txt
           grep -q -- '--skip-prepare-environment' /tmp/a1111-help.txt
           grep -q -- '--no-download-sd-model' /tmp/a1111-help.txt
@@ -352,7 +352,7 @@ jobs:
         run: |
           set -euo pipefail
           application=/app/stable-diffusion-comfyui
-          environment=/opt/sunshinecloud/environments/comfyui
+          environment=/opt/sunshinecloud/envs/comfyui
           data=/var/lib/sunshinecloud/comfyui
           python="$environment/bin/python"
           id comfyui
@@ -450,7 +450,7 @@ jobs:
         run: |
           set -euo pipefail
           application=/app/stable-diffusion-comfyui
-          environment=/opt/sunshinecloud/environments/comfyui
+          environment=/opt/sunshinecloud/envs/comfyui
           data=/var/lib/sunshinecloud/comfyui
           app_inode="$(sudo stat -c %i "$application")"
           env_inode="$(sudo stat -c %i "$environment")"
@@ -533,7 +533,7 @@ jobs:
         run: |
           set -euxo pipefail
           application=/app/stable-diffusion-webui-forge
-          environment=/opt/sunshinecloud/environments/forge
+          environment=/opt/sunshinecloud/envs/forge
           data=/var/lib/sunshinecloud/forge
           python="$environment/bin/python"
           id forge
@@ -709,7 +709,7 @@ jobs:
           sudo -u forge touch /var/lib/sunshinecloud/forge/p2-5-uninstall-preserves-data
           sudo sunshinecloud-admin uninstall forge
           sudo test ! -e /app/stable-diffusion-webui-forge
-          sudo test ! -e /opt/sunshinecloud/environments/forge
+          sudo test ! -e /opt/sunshinecloud/envs/forge
           sudo test ! -e /var/lib/sunshinecloud/apps/forge.json
           sudo -u forge test -f /var/lib/sunshinecloud/forge/p2-5-uninstall-preserves-data
           sudo -u forge test -d /var/lib/sunshinecloud/forge/config_states
@@ -769,7 +769,7 @@ jobs:
       - name: Verify disposable NVIDIA runner prerequisites
         run: |
           set -euo pipefail
-          if [[ -e /var/lib/sunshinecloud/apps/automatic1111.json || -e /apps/automatic1111 || -e /opt/sunshinecloud/runtimes/environments/automatic1111 ]]; then
+          if [[ -e /var/lib/sunshinecloud/apps/automatic1111.json || -e /apps/automatic1111 || -e /opt/sunshinecloud/envs/automatic1111 ]]; then
             echo "Refusing to deploy over existing SunshineCloud application data; use a clean disposable GPU runner." >&2
             exit 1
           fi
@@ -785,7 +785,7 @@ jobs:
       - name: Execute CUDA tensor operation on the physical GPU
         run: |
           set -euo pipefail
-          python="/opt/sunshinecloud/runtimes/environments/automatic1111/bin/python"
+          python="/opt/sunshinecloud/envs/automatic1111/bin/python"
           "$python" - <<'PY'
           import json
           import torch
