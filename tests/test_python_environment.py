@@ -110,12 +110,16 @@ class PythonEnvironmentTest(unittest.TestCase):
                 "conda_packages": [{"name": "python", "version": "3.10.14"}],
             }
             (target / "sunshinecloud-runtime.json").write_text(json.dumps(metadata))
+            def fake_run(command, **_kwargs):
+                if command[0] == python_env.MICROMAMBA:
+                    return subprocess.CompletedProcess(command, 0, json.dumps(metadata["conda_packages"]))
+                return subprocess.CompletedProcess(command, 0, "numpy==2.0.0\n")
+
             with patch.object(
                 python_env, "inspect_python",
                 return_value=python_env.PythonInterpreter(target / "bin/python", "3.10.14"),
-            ), patch.object(
-                python_env, "run",
-                return_value=subprocess.CompletedProcess(["uv"], 0, "numpy==2.0.0\n"),
+            ), patch.object(python_env, "ensure_core_tools"), patch.object(
+                python_env, "run", side_effect=fake_run
             ):
                 result = python_env.validate_python_environment(
                     target, "3.10", application_id="example"
@@ -160,14 +164,18 @@ class PythonEnvironmentTest(unittest.TestCase):
                 "packages": ["numpy==1.0"],
                 "conda_packages": [],
             }))
+            def fake_run(command, **_kwargs):
+                if command[0] == python_env.MICROMAMBA:
+                    return subprocess.CompletedProcess(command, 0, "[]")
+                return subprocess.CompletedProcess(command, 0, "numpy==2.0\n")
+
             with patch.object(
                 python_env, "inspect_python",
                 return_value=python_env.PythonInterpreter(target / "bin/python", "3.10.14"),
-            ), patch.object(
-                python_env, "run",
-                return_value=subprocess.CompletedProcess(["uv"], 0, "numpy==2.0\n"),
+            ), patch.object(python_env, "ensure_core_tools"), patch.object(
+                python_env, "run", side_effect=fake_run
             ):
-                with self.assertRaisesRegex(SunshineCloudError, "inventory does not match"):
+                with self.assertRaisesRegex(SunshineCloudError, "uv package inventory"):
                     python_env.validate_python_environment(
                         target, application_id="example"
                     )
