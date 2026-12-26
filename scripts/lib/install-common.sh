@@ -116,7 +116,7 @@ import re
 import sys
 from pathlib import Path
 from sunshinecloud.manifest import Manifest
-application, backend = sys.argv[1:]
+application, backend = sys.argv[1:3]
 if not re.fullmatch(r"[a-z][a-z0-9_-]{1,63}", application):
     raise SystemExit(f"ERROR: invalid application ID: {application!r}")
 manifest_path = Path(sys.argv[3]) / "manifests" / f"{application}.json"
