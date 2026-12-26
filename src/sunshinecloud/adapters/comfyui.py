@@ -23,7 +23,7 @@ from ..permissions import (
     secure_tree,
     verify_application_permissions,
 )
-from ..python_environment import create_python_environment, validate_python_environment
+from ..python_environment import (\n    create_python_environment,\n    validate_python_environment,\n    validate_python_environment_ownership,\n)
 from ..runtime import (
     ensure_core_tools,
     install_python_requirements,
@@ -669,20 +669,95 @@ class ComfyUIAdapter(ApplicationAdapter):
                 supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
             return True
 
+    def _assert_uninstall_ownership(self, record: dict, *, purge_data: bool) -> None:
+        state_path = self._state_path()
+        state_stat = state_path.stat()
+        expected_group = grp.getgrnam("micromamba").gr_gid
+        if (
+            state_stat.st_uid != 0
+            or state_stat.st_gid != expected_group
+            or (state_stat.st_mode & 0o777) != 0o640
+            or (state_stat.st_mode & 0o022)
+        ):
+            raise SunshineCloudError(
+                f"refusing to uninstall from an untrusted installation record: {state_path}"
+            )
+
+        expected_fields = {
+            "application": self.manifest.id,
+            "version": self.manifest.version,
+            "commit": self.manifest.commit,
+            "application_path": str(self.manifest.application_path),
+            "environment_path": str(self.manifest.environment_path),
+            "data_path": str(self.manifest.data_path),
+        }
+        for key, expected in expected_fields.items():
+            if record.get(key) != expected:
+                raise SunshineCloudError(
+                    f"refusing to uninstall: installation record {key} does not match the manifest"
+                )
+
+        application = Path(self.manifest.application_path)
+        if application.exists():
+            git_dir = application / ".git"
+            if git_dir.is_symlink() or not git_dir.is_dir():
+                raise SunshineCloudError(
+                    f"refusing to remove a source directory without Git ownership metadata: {application}"
+                )
+            remote = run(["git", "remote", "get-url", "origin"], cwd=application).stdout.strip()
+            if remote != self.manifest.repository:
+                raise SunshineCloudError(
+                    f"refusing to remove a source checkout from an unexpected remote: {remote}"
+                )
+            commit = run(["git", "rev-parse", "HEAD"], cwd=application).stdout.strip()
+            if commit != record["commit"]:
+                raise SunshineCloudError(
+                    f"refusing to remove a source checkout at unexpected revision: {commit}"
+                )
+            status = run(
+                ["git", "status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching"],
+                cwd=application,
+            ).stdout.strip()
+            if status:
+                raise SunshineCloudError(
+                    f"refusing to delete ComfyUI source containing local or ignored files: {application}"
+                )
+
+        environment = Path(self.manifest.environment_path)
+        if environment.exists():
+            validate_python_environment_ownership(
+                environment,
+                application_id=self.manifest.id,
+                require_root_owned_metadata=True,
+            )
+
+        if purge_data and Path(self.manifest.data_path).exists():
+            self._validate_data_root()
+
     def uninstall(self, purge_data: bool = False) -> None:
         require_administrator()
         with application_lock(self.manifest.id):
-            report = self._installation_report()
-            if report["state"] == "not-installed":
-                raise NotInstalledError("ComfyUI is not installed")
-            for path in (
+            record = self._installation_record()
+            if record is None:
+                report = self._installation_report()
+                if report["state"] == "not-installed":
+                    raise NotInstalledError("ComfyUI is not installed")
+                raise SunshineCloudError(
+                    "refusing to delete orphaned ComfyUI paths without a trusted installation record"
+                )
+            paths = (
                 Path(self.manifest.application_path),
                 Path(self.manifest.environment_path),
                 Path(self.manifest.data_path),
-            ):
+            )
+            for path in paths:
                 assert_no_symlink_components(path)
                 if path.is_symlink():
                     raise SunshineCloudError(f"refusing to uninstall a symlink path: {path}")
+            self._assert_uninstall_ownership(record, purge_data=purge_data)
+            config_path = supervisor.CONFIG_DIR / f"{self.manifest.supervisor_program}.conf"
+            if config_path.is_symlink() or (config_path.exists() and not config_path.is_file()):
+                raise SunshineCloudError(f"refusing to remove unsafe Supervisor configuration: {config_path}")
             if supervisor.manager_is_running():
                 try:
                     current = supervisor.control(
