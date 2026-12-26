@@ -59,9 +59,9 @@ class PlatformConfigTests(unittest.TestCase):
             target.write_text(json.dumps({"schema_version": 1}), encoding="utf-8")
             path.unlink()
             path.symlink_to(target)
-            with self.assertRaisesRegex(ConfigurationError, "symbolic-link"):
+            with self.assertRaisesRegex(ConfigurationError, "symbolic[- ]link"):
                 load_config(path)
-            with self.assertRaisesRegex(ConfigurationError, "symbolic-link"):
+            with self.assertRaisesRegex(ConfigurationError, "symbolic[- ]link"):
                 write_config(PlatformConfig(), path)
 
     def test_failed_atomic_write_does_not_replace_previous_configuration(self):
@@ -82,9 +82,9 @@ class PlatformConfigTests(unittest.TestCase):
             alias = root / "alias"
             alias.symlink_to(real, target_is_directory=True)
             path = alias / "platform.json"
-            with self.assertRaisesRegex(ConfigurationError, "symbolic link"):
+            with self.assertRaisesRegex(ConfigurationError, "symbolic[- ]link"):
                 load_config(path)
-            with self.assertRaisesRegex(ConfigurationError, "symbolic link"):
+            with self.assertRaisesRegex(ConfigurationError, "symbolic[- ]link"):
                 write_config(PlatformConfig(), path)
 
 if __name__ == "__main__":
