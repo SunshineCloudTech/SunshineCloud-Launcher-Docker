@@ -59,8 +59,8 @@ The CUDA options install the CUDA-enabled PyTorch software stack; they do not in
 sudo sunshinecloud-admin install comfyui --backend cpu
 # Legacy Pascal-class NVIDIA GPUs: CUDA 12.6
 sudo sunshinecloud-admin install comfyui --backend cuda-12.6
-# Turing and newer NVIDIA GPUs: CUDA 13.2 (driver 580+)
-sudo sunshinecloud-admin install comfyui --backend cuda-13.2
+# Turing and newer NVIDIA GPUs: CUDA 13.0 (driver 580.65.06+)
+sudo sunshinecloud-admin install comfyui --backend cuda-13.0
 ```
 
 The CUDA 13.2 path is restricted to Turing (compute capability 7.5) or newer GPUs with NVIDIA driver 580 or newer. CUDA 12.6 remains available for older supported GPU architectures. See [P2.4 ComfyUI adapter design](docs/P2.4_COMFYUI_ADAPTER.md); do not use these commands with a stable package until the P2.4 release is published.
