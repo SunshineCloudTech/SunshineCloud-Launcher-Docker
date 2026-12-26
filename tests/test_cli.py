@@ -225,7 +225,7 @@ class CliTest(unittest.TestCase):
         log_context = nullcontext(Path("/tmp/uninstall.log"))
         with patch("sunshinecloud.cli.configure_logging"), \
                 patch("sunshinecloud.cli.adapter_for", return_value=adapter), \
-                patch("sunshinecloud.cli.require_administrator") as require_admin, \
+                patch("sunshinecloud.cli.authorize_command") as authorize, \
                 patch("sunshinecloud.cli.operation_log", return_value=log_context) as operation, \
                 redirect_stdout(io.StringIO()):
             self.assertEqual(application_lifecycle(["uninstall", "automatic1111"]), 0)
