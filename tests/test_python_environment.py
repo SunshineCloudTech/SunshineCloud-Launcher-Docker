@@ -12,29 +12,6 @@ from sunshinecloud.errors import SunshineCloudError
 
 
 class PythonEnvironmentTest(unittest.TestCase):
-    def _managed_environment(self, target, version="3.10.14", packages=("numpy==2.1.0",)):
-        @contextmanager
-        def create(path, requested_version, *, configure=None, validate=None):
-            self.assertEqual(path, target)
-            self.assertEqual(requested_version, "3.10")
-            staging = path.parent / ".staging-test"
-            (staging / "conda-meta").mkdir(parents=True)
-            (staging / "bin").mkdir()
-            (staging / "bin" / "python").touch()
-            if configure:
-                configure(staging)
-            if validate:
-                validate(staging)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            staging.rename(path)
-            yield SimpleNamespace(
-                python_version=version,
-                packages=packages,
-                conda_packages=({"name": "python", "version": version},),
-                backup=None,
-            )
-        return create
-
     def test_create_environment_delegates_prefix_creation_to_micromamba(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
