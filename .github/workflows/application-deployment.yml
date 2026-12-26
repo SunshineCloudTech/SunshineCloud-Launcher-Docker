@@ -418,7 +418,7 @@ jobs:
                 "device_count": len(payload["devices"]),
                 "http_readiness": "passed",
             }, indent=2))
-            PY
+          PY
             for name in models custom_nodes input output user temp; do
               test -d "/var/lib/sunshinecloud/comfyui/$name"
             done
