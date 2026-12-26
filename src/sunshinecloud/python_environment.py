@@ -201,6 +201,8 @@ def create_python_environment(
         raise SunshineCloudError(f"refusing to replace unsafe Python environment path: {target}")
     if not isinstance(application_id, str) or not application_id or "/" in application_id:
         raise SunshineCloudError("application_id must be a non-empty application identifier")
+    if target.exists():
+        _read_owned_metadata(target, application_id)
     requested_version = expected_version or python_version
     if not isinstance(requested_version, str) or not requested_version.startswith("3."):
         raise SunshineCloudError(f"invalid requested Python version: {requested_version!r}")
