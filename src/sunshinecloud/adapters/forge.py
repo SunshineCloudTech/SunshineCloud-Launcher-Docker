@@ -622,7 +622,6 @@ class ForgeAdapter(ApplicationAdapter):
                     supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
                 install_system_packages(self.manifest.system_packages)
                 with _application_source(self.manifest) as application:
-                    self._prepare_config_states(application)
                     requirements = [application / name for name in self.manifest.requirements]
 
                     def configure(staging: Path) -> None:
