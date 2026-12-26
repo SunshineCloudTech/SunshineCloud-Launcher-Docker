@@ -1,4 +1,5 @@
 name: PyTorch complete-family ABI compatibility
+# Also calls the pinned upstream application dependency audit as a reusable workflow.
 
 on:
   pull_request:
