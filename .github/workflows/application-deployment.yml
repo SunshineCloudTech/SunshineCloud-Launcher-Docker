@@ -730,7 +730,7 @@ jobs:
           status="$(sudo supervisorctl status sunshinecloud-forge 2>&1 || true)"
           printf '%s\n' "$status"
           grep -Eq '^sunshinecloud-forge[[:space:]]+STOPPED([[:space:]]|$)' <<<"$status"
-          sudo python3 - <<'PY'
+          sudo env BACKEND="$BACKEND" python3 - <<'PY'
           import json
           import os
           from pathlib import Path
