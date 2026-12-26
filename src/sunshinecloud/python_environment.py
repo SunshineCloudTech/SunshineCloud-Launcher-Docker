@@ -14,7 +14,7 @@ from typing import Callable, Iterable, Iterator
 
 from .errors import SunshineCloudError
 from .permissions import assert_no_symlink_components
-from .runtime import UV, run
+from .runtime import UV, create_environment as create_managed_environment, run
 
 
 _METADATA = "sunshinecloud-runtime.json"
@@ -208,80 +208,140 @@ def install_requirements(
 @contextmanager
 def create_python_environment(
     environment: str | Path,
-    python_interpreter: str | Path,
+    python_version: str,
     *,
+    application_id: str,
     expected_version: str | None = None,
     configure: Callable[[Path], None] | None = None,
     validate: Callable[[Path], None] | None = None,
     dependency_input: str | None = None,
 ) -> Iterator[PythonEnvironmentTransaction]:
-    """Create a staged uv venv and atomically replace the target on success."""
+    """Create a Micromamba-owned prefix and use uv only inside that prefix.
+
+    python_version is a manifest-level version (for example 3.10).
+    Micromamba creates and owns the prefix; this helper never invokes uv venv.
+    """
     target = Path(environment).absolute()
     assert_no_symlink_components(target.parent)
     if target.is_symlink() or (target.exists() and not target.is_dir()):
         raise SunshineCloudError(f"refusing to replace unsafe Python environment path: {target}")
-    selected = inspect_python(python_interpreter)
-    if not _version_matches(selected.version, expected_version):
-        raise SunshineCloudError(
-            f"selected Python {selected.version} does not match required version {expected_version}"
-        )
-    _ensure_uv()
+    if not isinstance(application_id, str) or not application_id or "/" in application_id:
+        raise SunshineCloudError("application_id must be a non-empty application identifier")
+    requested_version = expected_version or python_version
+    if not isinstance(requested_version, str) or not requested_version.startswith("3."):
+        raise SunshineCloudError(f"invalid requested Python version: {requested_version!r}")
 
-    target.parent.mkdir(parents=True, exist_ok=True)
-    staging = target.parent / f".{target.name}.staging-{uuid.uuid4().hex}"
-    backup: Path | None = None
-    transaction: PythonEnvironmentTransaction | None = None
-    try:
-        run([UV, "venv", "--python", str(selected.executable), str(staging)])
-        staged_python = staging / "bin" / "python"
-        if not staged_python.is_file():
-            raise SunshineCloudError(f"uv did not create a Python interpreter at {staged_python}")
-        staged = inspect_python(staged_python)
-        if not _version_matches(staged.version, expected_version or selected.version.rsplit(".", 1)[0]):
+    def configure_staging(staging: Path) -> None:
+        assert_no_symlink_components(staging)
+        if not (staging / "conda-meta").is_dir():
             raise SunshineCloudError(
-                f"created Python {staged.version} does not match selected interpreter {selected.version}"
+                f"Micromamba did not create a managed environment prefix: {staging}"
             )
+        interpreter = inspect_python(staging / "bin" / "python")
+        if not _version_matches(interpreter.version, requested_version):
+            raise SunshineCloudError(
+                f"Micromamba created Python {interpreter.version}; expected {requested_version}"
+            )
+        _write_metadata(
+            staging,
+            {
+                "schema_version": 1,
+                "application_id": application_id,
+                "environment_manager": "micromamba",
+                "package_manager": "uv",
+                "environment_path": str(target),
+                "python_version": interpreter.version,
+                "dependency_input": dependency_input,
+                "packages": [],
+                "conda_packages": [],
+            },
+        )
         if configure is not None:
             configure(staging)
+
+    def validate_staging(staging: Path) -> None:
         if validate is not None:
             validate(staging)
-        packages = tuple(
-            line.strip()
-            for line in run([UV, "pip", "freeze", "--python", str(staged_python)]).stdout.splitlines()
-            if line.strip()
-        )
+
+    with create_managed_environment(
+        target,
+        requested_version,
+        configure=configure_staging,
+        validate=validate_staging,
+    ) as managed:
         metadata = {
             "schema_version": 1,
-            "python_version": staged.version,
+            "application_id": application_id,
+            "environment_manager": "micromamba",
+            "package_manager": "uv",
+            "environment_path": str(target),
+            "python_version": managed.python_version,
             "dependency_input": dependency_input,
-            "packages": list(packages),
+            "packages": list(managed.packages),
+            "conda_packages": list(managed.conda_packages),
         }
-        (staging / _METADATA).write_text(
-            json.dumps(metadata, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
-        if target.exists():
-            backup = target.parent / f".{target.name}.backup-{uuid.uuid4().hex}"
-            os.replace(target, backup)
-        try:
-            os.replace(staging, target)
-        except OSError:
-            if backup is not None and backup.exists():
-                os.replace(backup, target)
-                backup = None
-            raise
+        _write_metadata(target, metadata)
         environment_record = PythonEnvironment(
-            target, target / "bin" / "python", staged.version, packages, dependency_input
+            target,
+            target / "bin" / "python",
+            managed.python_version,
+            tuple(managed.packages),
+            dependency_input,
         )
-        transaction = PythonEnvironmentTransaction(environment_record, backup)
-        yield transaction
-    except BaseException:
-        if transaction is not None:
-            transaction.rollback()
-        raise
-    else:
-        if transaction is not None:
-            transaction.finalize()
+        yield PythonEnvironmentTransaction(environment_record, managed.backup)
+
+
+def _write_metadata(environment: Path, metadata: dict) -> None:
+    metadata_path = environment / _METADATA
+    if metadata_path.is_symlink():
+        raise SunshineCloudError(f"refusing to replace runtime metadata symlink: {metadata_path}")
+    temporary = environment / f".{_METADATA}.{uuid.uuid4().hex}.tmp"
+    try:
+        with temporary.open("x", encoding="utf-8") as stream:
+            json.dump(metadata, stream, indent=2, sort_keys=True)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temporary, 0o640)
+        os.replace(temporary, metadata_path)
     finally:
-        if staging.exists():
-            shutil.rmtree(staging, ignore_errors=True)
+        temporary.unlink(missing_ok=True)
+
+
+def _read_owned_metadata(
+    environment: Path,
+    application_id: str,
+    *,
+    allow_staging: bool = False,
+) -> dict:
+    path = environment.absolute()
+    assert_no_symlink_components(path)
+    if path.is_symlink() or not path.is_dir() or not (path / "conda-meta").is_dir():
+        raise SunshineCloudError(f"not a Micromamba-managed environment: {path}")
+    metadata_path = path / _METADATA
+    if metadata_path.is_symlink() or not metadata_path.is_file():
+        raise SunshineCloudError(f"managed runtime metadata is missing or unsafe: {metadata_path}")
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SunshineCloudError(f"managed runtime metadata is invalid: {metadata_path}") from exc
+    if (
+        not isinstance(metadata, dict)
+        or metadata.get("schema_version") != 1
+        or metadata.get("application_id") != application_id
+        or metadata.get("environment_manager") != "micromamba"
+        or metadata.get("package_manager") != "uv"
+        or not isinstance(metadata.get("environment_path"), str)
+        or not Path(metadata["environment_path"]).is_absolute()
+        or not isinstance(metadata.get("python_version"), str)
+        or not isinstance(metadata.get("packages"), list)
+        or any(not isinstance(item, str) for item in metadata.get("packages", []))
+        or not isinstance(metadata.get("conda_packages"), list)
+        or any(not isinstance(item, dict) for item in metadata.get("conda_packages", []))
+    ):
+        raise SunshineCloudError(f"managed runtime metadata does not match environment: {metadata_path}")
+    if not allow_staging and Path(metadata["environment_path"]) != path:
+        raise SunshineCloudError(
+            f"runtime metadata path {metadata['environment_path']} does not match {path}"
+        )
+    return metadata
