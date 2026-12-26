@@ -281,8 +281,9 @@ def run(
     else:
         logger.info("environment variable names: %s", ", ".join(sorted(env)) or "(empty); values redacted")
     try:
-        child_env = dict(os.environ) if env is None else {**os.environ, **env}
+        child_env = env
         if command[0] == MICROMAMBA:
+            child_env = dict(os.environ) if env is None else {**os.environ, **env}
             child_env["MAMBA_ROOT_PREFIX"] = str(ROOT_PREFIX)
         result = subprocess.run(
             command, cwd=str(cwd) if cwd else None, env=child_env, text=True,
