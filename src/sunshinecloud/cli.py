@@ -416,7 +416,7 @@ def internal_run_entry() -> int:
     }
     command = [
         token.format_map(replacements)
-        for token in manifest.launch_command
+        for token in adapter.launch_command
     ]
     executable = command[0]
     if (("/" in executable and not Path(executable).is_file())
