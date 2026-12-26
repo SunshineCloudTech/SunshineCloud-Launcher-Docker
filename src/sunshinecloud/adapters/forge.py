@@ -1034,13 +1034,39 @@ class ForgeAdapter(ApplicationAdapter):
                 if not _service_is_active(current):
                     supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
                 if not self.wait_for_healthcheck():
+                    rollback_errors = []
                     try:
-                        supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
-                    finally:
+                        supervisor.control(
+                            self.manifest.supervisor_program, "stop", self.manifest.id
+                        )
+                    except Exception as rollback_error:
+                        rollback_errors.append(f"stop new service: {rollback_error}")
+                    try:
                         supervisor.restore_config(self.manifest, config_snapshot)
-                        self._set_service_state("stopped")
+                    except Exception as rollback_error:
+                        rollback_errors.append(f"restore Supervisor config: {rollback_error}")
+                    if not rollback_errors:
+                        try:
+                            supervisor.control(
+                                self.manifest.supervisor_program, "start", self.manifest.id
+                            )
+                            if self.wait_for_healthcheck():
+                                self._set_service_state("running")
+                            else:
+                                self._set_service_state("stopped")
+                                rollback_errors.append(
+                                    "previous Forge service did not recover HTTP readiness"
+                                )
+                        except Exception as rollback_error:
+                            rollback_errors.append(f"restore previous service state: {rollback_error}")
+                    if rollback_errors:
+                        raise SunshineCloudError(
+                            "Forge reconfiguration failed and rollback was incomplete: "
+                            + "; ".join(rollback_errors)
+                        )
                     raise SunshineCloudError(
-                        "Forge failed HTTP readiness after service reconfiguration"
+                        "Forge failed HTTP readiness after service reconfiguration; "
+                        "previous service state was restored"
                     )
                 self._set_service_state("running")
             else:
