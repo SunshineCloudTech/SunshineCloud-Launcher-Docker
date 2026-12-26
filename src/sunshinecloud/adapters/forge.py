@@ -254,9 +254,7 @@ class ForgeAdapter(ApplicationAdapter):
         self._require_gpu(backend)
         command = list(self.manifest.launch_command)
         if backend == "cpu":
-            # Forge's parser provides --use-cpu, not A1111's --always-cpu.
-            # xformers is opt-in upstream, so never pass --xformers.
-            command.extend(["--use-cpu", "all", "--skip-torch-cuda-test"])
+            command.extend(["--always-cpu", "--skip-torch-cuda-test"])
         return tuple(command)
 
     def _state_path(self) -> Path:

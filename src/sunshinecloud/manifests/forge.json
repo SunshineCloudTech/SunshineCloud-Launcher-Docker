@@ -101,6 +101,7 @@
       "{environment}/bin/python",
       "{application}/launch.py",
       "--skip-prepare-environment",
+      "--disable-xformers",
       "--data-dir",
       "{data}",
       "--server-name",
