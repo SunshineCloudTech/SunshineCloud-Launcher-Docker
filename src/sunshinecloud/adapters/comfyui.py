@@ -197,7 +197,7 @@ class ComfyUIAdapter(ApplicationAdapter):
                 f"ComfyUI PyTorch runtime mismatch: expected {expected}, got {actual}"
             )
         run([
-            str(python), "-c",
+            str(python), "-B", "-c",
             "import comfyui_version, folder_paths, server; "
             "assert isinstance(comfyui_version.__version__, str)",
         ], cwd=Path(self.manifest.application_path))
