@@ -96,6 +96,19 @@ def validate_python_environment(
 ) -> PythonEnvironment:
     path = Path(environment).absolute()
     metadata = _read_owned_metadata(path, application_id)
+    if require_root_owned_metadata:
+        metadata_path = path / _METADATA
+        if metadata_path.is_symlink() or not metadata_path.is_file():
+            raise SunshineCloudError(f"managed runtime metadata is missing or unsafe: {metadata_path}")
+        metadata_stat = metadata_path.stat()
+        if (
+            metadata_stat.st_uid != 0
+            or (metadata_stat.st_mode & 0o022)
+            or (metadata_stat.st_mode & 0o777) != 0o640
+        ):
+            raise SunshineCloudError(
+                f"runtime metadata must be root-owned and mode 0640: {metadata_path}"
+            )
     python = path / "bin" / "python"
     if not python.is_file():
         raise SunshineCloudError(f"Python interpreter missing from environment: {python}")
@@ -309,18 +322,6 @@ def _read_owned_metadata(
     if path.is_symlink() or not path.is_dir() or not (path / "conda-meta").is_dir():
         raise SunshineCloudError(f"not a Micromamba-managed environment: {path}")
     metadata_path = path / _METADATA
-    if require_root_owned_metadata:
-        if metadata_path.is_symlink() or not metadata_path.is_file():
-            raise SunshineCloudError(f"managed runtime metadata is missing or unsafe: {metadata_path}")
-        metadata_stat = metadata_path.stat()
-        if (
-            metadata_stat.st_uid != 0
-            or (metadata_stat.st_mode & 0o022)
-            or (metadata_stat.st_mode & 0o777) != 0o640
-        ):
-            raise SunshineCloudError(
-                f"runtime metadata must be root-owned and mode 0640: {metadata_path}"
-            )
     if metadata_path.is_symlink() or not metadata_path.is_file():
         raise SunshineCloudError(f"managed runtime metadata is missing or unsafe: {metadata_path}")
     try:
