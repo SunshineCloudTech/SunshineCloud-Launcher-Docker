@@ -246,19 +246,19 @@ def create_python_environment(
     if not isinstance(requested_version, str) or not requested_version.startswith("3."):
         raise SunshineCloudError(f"invalid requested Python version: {requested_version!r}")
 
-    def configure_named_environment(staging: Path) -> None:
-        assert_no_symlink_components(staging)
-        if not (staging / "conda-meta").is_dir():
+    def configure_named_environment(managed_environment: Path) -> None:
+        assert_no_symlink_components(managed_environment)
+        if not (managed_environment / "conda-meta").is_dir():
             raise SunshineCloudError(
-                f"Micromamba did not create a managed environment prefix: {staging}"
+                f"Micromamba did not create a managed environment prefix: {managed_environment}"
             )
-        interpreter = inspect_python(staging / "bin" / "python")
+        interpreter = inspect_python(managed_environment / "bin" / "python")
         if not _version_matches(interpreter.version, requested_version):
             raise SunshineCloudError(
                 f"Micromamba created Python {interpreter.version}; expected {requested_version}"
             )
         _write_metadata(
-            staging,
+            managed_environment,
             {
                 "schema_version": 1,
                 "application_id": application_id,
@@ -272,17 +272,17 @@ def create_python_environment(
             },
         )
         if configure is not None:
-            configure(staging)
+            configure(managed_environment)
 
-    def validate_staging(staging: Path) -> None:
+    def validate_environment(managed_environment: Path) -> None:
         if validate is not None:
-            validate(staging)
+            validate(managed_environment)
 
     with create_managed_environment(
         target,
         requested_version,
         configure=configure_named_environment,
-        validate=validate_staging,
+        validate=validate_environment,
     ) as managed:
         metadata = {
             "schema_version": 1,
