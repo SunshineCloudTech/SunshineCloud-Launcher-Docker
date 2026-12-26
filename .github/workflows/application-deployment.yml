@@ -485,11 +485,11 @@ jobs:
           marker="$data/user/p2.4-uninstall-preserves-user-data"
           sudo -u comfyui touch "$marker"
           sudo sunshinecloud-admin uninstall comfyui
-          test ! -e "$application"
-          test ! -e "$environment"
-          test ! -e /var/lib/sunshinecloud/apps/comfyui.json
-          test -d "$data"
-          test -f "$marker"
+          sudo test ! -e "$application"
+          sudo test ! -e "$environment"
+          sudo test ! -e /var/lib/sunshinecloud/apps/comfyui.json
+          sudo -u comfyui test -d "$data"
+          sudo -u comfyui test -f "$marker"
           echo "ComfyUI uninstall removed managed source/runtime while preserving persistent user data."
 
       - name: Collect ComfyUI deployment diagnostics on failure
