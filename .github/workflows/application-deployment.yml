@@ -572,6 +572,7 @@ jobs:
           done
           echo "Running Forge module import smoke as forge"
           sudo -u forge env BACKEND="$BACKEND" HOME="$data" PYTHONNOUSERSITE=1 \
+            PYTHONPATH="$application" \
             COMMANDLINE_ARGS="--data-dir $data --always-cpu --skip-prepare-environment --disable-xformers --server-name 127.0.0.1 --port 7861" \
             "$python" - <<'PY'
           import json
