@@ -208,7 +208,7 @@ class ComfyUIAdapter(ApplicationAdapter):
                 f"ComfyUI requires one of these compute backends: {', '.join(self.manifest.compute_backends)}"
             )
         validate_backend(backend)
-        if backend == "cuda-13.2":
+        if backend in ("cuda-13.0", "cuda-13.2"):
             validate_cuda_backend_host(backend, nvidia_status())
         if shutil.which("git") is None:
             raise SunshineCloudError("git is required to install ComfyUI")
