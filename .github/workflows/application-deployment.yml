@@ -544,6 +544,9 @@ jobs:
           test "$(sudo stat -c '%U:%G:%a' "$environment/sunshinecloud-runtime.json")" = "root:root:640"
           sudo -u forge test -x "$python"
           sudo -u forge test -w "$application/config_states"
+          sudo -u forge test -w "$data/models"
+          sudo -u forge mkdir -p "$data/models/ControlNetPreprocessor/clip_vision"
+          sudo -u forge test -w "$data/models/ControlNetPreprocessor/clip_vision"
           for spec in \
             "stable-diffusion-webui-assets 6f7db241d2f8ba7457bac5ca9753331f0c266917" \
             "huggingface_guess 84826248b49bb7ca754c73293299c4d4e23a548d" \
@@ -552,14 +555,20 @@ jobs:
             actual="$(sudo -u forge env HOME="$data" git -C "$application/repositories/$name" rev-parse HEAD)"
             test "$actual" = "$commit"
           done
-          sudo -u forge env BACKEND="$BACKEND" HOME="$data" PYTHONNOUSERSITE=1 "$python" - <<'PY'
+          sudo -u forge env BACKEND="$BACKEND" HOME="$data" PYTHONNOUSERSITE=1 \
+            COMMANDLINE_ARGS="--data-dir $data --always-cpu --skip-prepare-environment --disable-xformers --server-name 127.0.0.1 --port 7861" \
+            "$python" - <<'PY'
           import json
           import os
           import torch
           import torchvision
+          import modules.paths
+          import modules.launch_utils
+          import modules.shared
+          import backend.memory_management
           import clip
           import gradio
-          import ldm
+          import joblib
 
           backend = os.environ["BACKEND"]
           expected = {
