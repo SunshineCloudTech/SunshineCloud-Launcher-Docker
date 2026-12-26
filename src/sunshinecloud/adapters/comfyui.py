@@ -779,6 +779,15 @@ class ComfyUIAdapter(ApplicationAdapter):
             config_path = supervisor.CONFIG_DIR / f"{self.manifest.supervisor_program}.conf"
             if config_path.is_symlink() or (config_path.exists() and not config_path.is_file()):
                 raise SunshineCloudError(f"refusing to remove unsafe Supervisor configuration: {config_path}")
+            if config_path.is_file():
+                config_text = config_path.read_text(encoding="utf-8")
+                if (
+                    f"[program:{self.manifest.supervisor_program}]" not in config_text
+                    or f"sunshinecloud-internal-run {self.manifest.id}" not in config_text
+                ):
+                    raise SunshineCloudError(
+                        f"refusing to remove a Supervisor configuration not owned by ComfyUI: {config_path}"
+                    )
             if supervisor.manager_is_running():
                 try:
                     current = supervisor.control(
