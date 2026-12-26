@@ -176,8 +176,8 @@ class ComfyUIAdapterTest(unittest.TestCase):
             state_path.write_text("{}", encoding="utf-8")
             config_path = supervisor_dir / f"{self.manifest.supervisor_program}.conf"
             config_path.write_text(
-                f"[program:{self.manifest.supervisor_program}]\\n"
-                f"command=/usr/bin/sunshinecloud-internal-run {self.manifest.id}\\n",
+                f"[program:{self.manifest.supervisor_program}]\n"
+                f"command=/usr/bin/sunshinecloud-internal-run {self.manifest.id}\n",
                 encoding="utf-8",
             )
             manifest = replace(
