@@ -1,0 +1,109 @@
+import unittest
+from contextlib import contextmanager
+from unittest.mock import call
+
+from sunshinecloud.operation_manager import OperationManager
+
+
+class OperationManagerTests(unittest.TestCase):
+    def test_orders_lock_precondition_record_execution_postcondition_and_unlock(self):
+        events = []
+
+        @contextmanager
+        def lock(application):
+            events.append(("lock", application))
+            try:
+                yield
+            finally:
+                events.append(("unlock", application))
+
+        @contextmanager
+        def record(application, operation, backend, argv):
+            events.append(("record-start", application, operation, backend, argv))
+            try:
+                yield "/tmp/op.log"
+            except Exception:
+                events.append(("record-failed",))
+                raise
+            else:
+                events.append(("record-finished",))
+
+        manager = OperationManager(record, lock)
+        with manager.run(
+            "demo", "install", "cpu", ["install", "demo"],
+            precondition=lambda: events.append(("precondition",)),
+            postcondition=lambda: events.append(("postcondition",)),
+        ) as path:
+            self.assertEqual(path, "/tmp/op.log")
+            events.append(("execute",))
+
+        self.assertEqual(events, [
+            ("lock", "demo"),
+            ("precondition",),
+            ("record-start", "demo", "install", "cpu", ["install", "demo"]),
+            ("execute",),
+            ("record-finished",),
+            ("postcondition",),
+            ("unlock", "demo"),
+        ])
+
+    def test_precondition_failure_does_not_create_operation_record(self):
+        events = []
+
+        @contextmanager
+        def lock(application):
+            events.append("lock")
+            yield
+            events.append("unlock")
+
+        @contextmanager
+        def record(*_args):
+            events.append("record")
+            yield None
+
+        manager = OperationManager(record, lock)
+        with self.assertRaisesRegex(RuntimeError, "precondition"):
+            with manager.run(
+                "demo", "start", None, ["start", "demo"],
+                precondition=lambda: (_ for _ in ()).throw(RuntimeError("precondition")),
+            ):
+                pass
+        self.assertEqual(events, ["lock", "unlock"])
+
+    def test_postcondition_failure_is_captured_by_operation_record(self):
+        events = []
+
+        @contextmanager
+        def record(*_args):
+            try:
+                yield None
+            except Exception:
+                events.append("failed")
+                raise
+
+        manager = OperationManager(record, lambda _app: _null_lock())
+        with self.assertRaisesRegex(RuntimeError, "postcondition"):
+            with manager.run(
+                "demo", "start", None, ["start", "demo"],
+                postcondition=lambda: (_ for _ in ()).throw(RuntimeError("postcondition")),
+            ):
+                pass
+        self.assertEqual(events, ["failed"])
+
+    def test_rejects_invalid_requests_before_locking(self):
+        manager = OperationManager()
+        with self.assertRaisesRegex(ValueError, "application"):
+            with manager.run("", "start", None, ["start"]):
+                pass
+        with self.assertRaisesRegex(ValueError, "argv"):
+            with manager.run("demo", "start", None, []):
+                pass
+
+
+@contextmanager
+def _null_lock():
+    yield
+
+
+if __name__ == "__main__":
+    unittest.main()
