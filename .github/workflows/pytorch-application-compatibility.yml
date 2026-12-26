@@ -7,6 +7,7 @@ on:
       - ".github/workflows/pytorch-family-compatibility.yml"
       - "src/sunshinecloud/manifests/**"
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
