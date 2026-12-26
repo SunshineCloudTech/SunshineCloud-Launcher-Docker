@@ -20,7 +20,7 @@ class HardwareTest(unittest.TestCase):
         smi_mock.assert_not_called()
 
     def test_cuda_13_0_requires_driver_580_65_06(self):
-        with self.assertRaisesRegex(SunshineCloudError, "driver 580.65.6 or newer"):
+        with self.assertRaisesRegex(SunshineCloudError, "driver 580.65.06 or newer"):
             validate_cuda_backend_host("cuda-13.0", {
                 "gpu_present": True,
                 "driver_version": "580.64.99",
@@ -43,7 +43,7 @@ class HardwareTest(unittest.TestCase):
         })
 
     def test_cuda_13_2_requires_driver_595_45_04(self):
-        with self.assertRaisesRegex(SunshineCloudError, "driver 595.45.4 or newer"):
+        with self.assertRaisesRegex(SunshineCloudError, "driver 595.45.04 or newer"):
             validate_cuda_backend_host("cuda-13.2", {
                 "gpu_present": True,
                 "driver_version": "595.45.03",
