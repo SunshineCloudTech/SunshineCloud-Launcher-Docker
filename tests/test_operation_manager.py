@@ -1,6 +1,8 @@
+import tempfile
 import unittest
 from contextlib import contextmanager
-from unittest.mock import call
+from pathlib import Path
+from unittest.mock import patch
 
 from sunshinecloud.operation_manager import OperationManager
 
@@ -42,8 +44,8 @@ class OperationManagerTests(unittest.TestCase):
             ("precondition",),
             ("record-start", "demo", "install", "cpu", ["install", "demo"]),
             ("execute",),
-            ("record-finished",),
             ("postcondition",),
+            ("record-finished",),
             ("unlock", "demo"),
         ])
 
@@ -89,6 +91,15 @@ class OperationManagerTests(unittest.TestCase):
             ):
                 pass
         self.assertEqual(events, ["failed"])
+
+    def test_same_application_lock_is_reentrant_without_a_second_flock(self):
+        from sunshinecloud import locks
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(locks, "LOCK_DIR", Path(directory)):
+                with locks.application_lock("demo"):
+                    with locks.application_lock("demo"):
+                        self.assertTrue((Path(directory) / "sunshinecloud-demo.lock").is_file())
 
     def test_rejects_invalid_requests_before_locking(self):
         manager = OperationManager()
