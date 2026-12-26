@@ -1,0 +1,163 @@
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from sunshinecloud.adapters import adapter_class_for, create_adapter
+from sunshinecloud.adapters.base import ApplicationAdapter
+from sunshinecloud.adapters.forge import (
+    ForgeAdapter, _application_source, _clone_at_commit, _verify_source,
+)
+from sunshinecloud.errors import SunshineCloudError
+from sunshinecloud.hardware import validate_backend, validate_cuda_backend_host
+from sunshinecloud.manifest import load_manifest
+
+
+class ForgeManifestAndRegistryTest(unittest.TestCase):
+    def test_forge_manifest_pins_independent_runtime_and_upstream_inputs(self):
+        manifest = load_manifest("forge")
+        self.assertEqual(manifest.version, "2.0.1v1.10.1")
+        self.assertEqual(manifest.commit, "dfdcbab685e57677014f05a3309b48cc87383167")
+        self.assertEqual(manifest.python, "3.10")
+        self.assertEqual(manifest.environment_manager, "micromamba")
+        self.assertEqual(manifest.package_manager, "uv")
+        self.assertEqual(manifest.application_path, "/app/stable-diffusion-webui-forge")
+        self.assertEqual(manifest.environment_path, "/opt/sunshinecloud/environments/forge")
+        self.assertEqual(manifest.data_path, "/var/lib/sunshinecloud/forge")
+        self.assertEqual(manifest.user, "forge")
+        self.assertEqual(manifest.supervisor_program, "sunshinecloud-forge")
+        self.assertEqual(manifest.port, 7861)
+        self.assertEqual(manifest.compute_backends, ("cpu", "cuda-12.1"))
+        self.assertEqual((manifest.pytorch["cpu"].torch, manifest.pytorch["cpu"].torchvision), ("2.3.1", "0.18.1"))
+        self.assertEqual(manifest.pytorch["cuda-12.1"].index_url, "https://download.pytorch.org/whl/cu121")
+        self.assertEqual({item["name"] for item in manifest.repositories}, {"stable-diffusion-webui-assets", "huggingface_guess", "BLIP"})
+        self.assertEqual(len(manifest.python_packages), 1)
+        self.assertTrue(manifest.python_packages[0]["no_dependencies"])
+        self.assertEqual(manifest.python_packages[0]["build_constraints"], ["setuptools==69.5.1"])
+        self.assertEqual(manifest.healthcheck_path, "/")
+
+    def test_forge_adapter_is_independent_concrete_adapter(self):
+        self.assertIs(adapter_class_for("forge"), ForgeAdapter)
+        self.assertIsInstance(create_adapter(load_manifest("forge")), ForgeAdapter)
+        self.assertTrue(issubclass(ForgeAdapter, ApplicationAdapter))
+        from sunshinecloud.adapters.comfyui import ComfyUIAdapter
+        from sunshinecloud.adapters.automatic1111 import Automatic1111Adapter
+        self.assertFalse(issubclass(ForgeAdapter, ComfyUIAdapter))
+        self.assertFalse(issubclass(ForgeAdapter, Automatic1111Adapter))
+
+    def test_forge_launch_contract_never_runs_upstream_bootstrap(self):
+        adapter = ForgeAdapter(load_manifest("forge"))
+        with patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}), patch.object(adapter, "_require_gpu", return_value=True):
+            command = adapter.launch_command
+        self.assertIn("--skip-prepare-environment", command)
+        self.assertIn("--disable-xformers", command)
+        self.assertIn("--always-cpu", command)
+        self.assertIn("--skip-torch-cuda-test", command)
+        self.assertIn("--data-dir", command)
+        self.assertIn("/var/lib/sunshinecloud/forge", command)
+        self.assertNotIn("pip", " ".join(command))
+
+    def test_cuda_12_1_backend_is_accepted_without_gpu_probe(self):
+        with patch("sunshinecloud.hardware.nvidia_status", side_effect=AssertionError("must not probe GPU")):
+            self.assertEqual(validate_backend("cuda-12.1"), {"backend": "cuda-12.1", "gpu": None})
+
+    def test_cuda_12_1_driver_floor(self):
+        with self.assertRaisesRegex(SunshineCloudError, "525.60.13"):
+            validate_cuda_backend_host("cuda-12.1", {"gpu_present": True, "driver_version": "525.60.12", "compute_capabilities": ["8.6"]})
+        validate_cuda_backend_host("cuda-12.1", {"gpu_present": True, "driver_version": "525.60.13", "compute_capabilities": ["6.1"]})
+        validate_cuda_backend_host("cuda-12.1", {"gpu_present": False, "driver_version": None, "compute_capabilities": []})
+
+
+class ForgeSourceSafetyTest(unittest.TestCase):
+    def test_clone_verifies_exact_remote_and_commit_before_atomic_activation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "checkout"
+            def fake_run(command, **kwargs):
+                if command[:2] == ["git", "clone"]:
+                    Path(command[-1]).mkdir()
+                    (Path(command[-1]) / ".git").mkdir()
+                elif command[1:4] == ["remote", "get-url", "origin"]:
+                    return SimpleNamespace(stdout="https://example.com/repo.git\n")
+                elif command[1:3] == ["rev-parse", "HEAD"]:
+                    return SimpleNamespace(stdout="a" * 40 + "\n")
+                return SimpleNamespace(stdout="")
+            with patch("sunshinecloud.adapters.forge.run", side_effect=fake_run):
+                _clone_at_commit("https://example.com/repo.git", "a" * 40, target)
+            self.assertTrue((target / ".git").is_dir())
+            self.assertEqual(list(root.glob(".checkout.clone-*")), [])
+
+    def test_clone_refuses_existing_unmanaged_target_without_touching_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "checkout"
+            target.mkdir()
+            marker = target / "keep.txt"
+            marker.write_text("user data", encoding="utf-8")
+            with patch("sunshinecloud.adapters.forge.run") as run:
+                with self.assertRaisesRegex(SunshineCloudError, "refusing to replace existing"):
+                    _clone_at_commit("https://example.com/repo.git", "a" * 40, target)
+            run.assert_not_called()
+            self.assertEqual(marker.read_text(encoding="utf-8"), "user data")
+
+    def test_clone_commit_mismatch_cleans_staging_and_does_not_activate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "checkout"
+            def fake_run(command, **kwargs):
+                if command[:2] == ["git", "clone"]:
+                    Path(command[-1]).mkdir()
+                    (Path(command[-1]) / ".git").mkdir()
+                elif command[1:4] == ["remote", "get-url", "origin"]:
+                    return SimpleNamespace(stdout="https://example.com/repo.git\n")
+                elif command[1:3] == ["rev-parse", "HEAD"]:
+                    return SimpleNamespace(stdout="b" * 40 + "\n")
+                return SimpleNamespace(stdout="")
+            with patch("sunshinecloud.adapters.forge.run", side_effect=fake_run):
+                with self.assertRaisesRegex(SunshineCloudError, "commit mismatch"):
+                    _clone_at_commit("https://example.com/repo.git", "a" * 40, target)
+            self.assertFalse(target.exists())
+            self.assertEqual(list(root.glob(".checkout.clone-*")), [])
+
+    def test_source_switch_failure_restores_previous_source_and_config_states(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = replace(load_manifest("forge"), application_path=str(root / "forge"))
+            old = Path(manifest.application_path)
+            (old / ".git").mkdir(parents=True)
+            (old / "config_states").mkdir()
+            (old / "config_states" / "user-state.json").write_text('{"keep":true}')
+            (old / "old-source.txt").write_text("old")
+            def clone(_repository, _commit, target):
+                target.mkdir()
+                (target / ".git").mkdir()
+                (target / "new-source.txt").write_text("new")
+            with patch("sunshinecloud.adapters.forge._clone_at_commit", side_effect=clone), patch("sunshinecloud.adapters.forge._install_pinned_repositories"), patch("sunshinecloud.adapters.forge._verify_source"):
+                with self.assertRaisesRegex(RuntimeError, "injected"):
+                    with _application_source(manifest):
+                        raise RuntimeError("injected activation failure")
+            self.assertTrue((old / "old-source.txt").is_file())
+            self.assertFalse((old / "new-source.txt").exists())
+            self.assertEqual((old / "config_states" / "user-state.json").read_text(), '{"keep":true}')
+            self.assertEqual(list(root.glob(".forge.backup-*")), [])
+
+    def test_source_verification_rejects_symlinked_repository_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "forge"
+            app.mkdir()
+            (app / ".git").mkdir()
+            outside = root / "outside"
+            outside.mkdir()
+            (app / "repositories").symlink_to(outside, target_is_directory=True)
+            with patch("sunshinecloud.adapters.forge.run", side_effect=[
+                SimpleNamespace(stdout="https://github.com/lllyasviel/stable-diffusion-webui-forge\n"),
+                SimpleNamespace(stdout=load_manifest("forge").commit + "\n"),
+            ]):
+                with self.assertRaisesRegex(SunshineCloudError, "repositories directory is missing or unsafe"):
+                    _verify_source(app, load_manifest("forge"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -501,6 +501,141 @@ jobs:
           sudo cat /var/lib/sunshinecloud/apps/comfyui.json || true
           df -h /
 
+  forge-deployment:
+    name: Forge ${{ matrix.backend }} deployment (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [cpu, cuda-12.1]
+    steps:
+      - name: Check out current SunshineCloud Platform source
+        uses: actions/checkout@v4
+
+      - name: Show runner capacity
+        run: |
+          set -euxo pipefail
+          df -h /
+          free -h
+          uname -a
+
+      - name: Install Forge through the current Platform source
+        env:
+          BACKEND: ${{ matrix.backend }}
+        run: |
+          set -euo pipefail
+          ./scripts/install-ubuntu.sh --application forge --backend "$BACKEND"
+
+      - name: Verify Forge source, auxiliary repositories, service account and Micromamba prefix
+        env:
+          BACKEND: ${{ matrix.backend }}
+        run: |
+          set -euo pipefail
+          application=/app/stable-diffusion-webui-forge
+          environment=/opt/sunshinecloud/environments/forge
+          data=/var/lib/sunshinecloud/forge
+          python="$environment/bin/python"
+          id forge
+          id -Gn forge | grep -qw micromamba
+          test "$(sudo -u forge git -c safe.directory="$application" -C "$application" rev-parse HEAD)" = "dfdcbab685e57677014f05a3309b48cc87383167"
+          test -d "$environment/conda-meta"
+          test -f "$environment/sunshinecloud-runtime.json"
+          test "$(sudo stat -c '%U:%G:%a' "$environment/sunshinecloud-runtime.json")" = "root:root:640"
+          sudo -u forge test -x "$python"
+          sudo -u forge test -w "$application/config_states"
+          for spec in \
+            "stable-diffusion-webui-assets 6f7db241d2f8ba7457bac5ca9753331f0c266917" \
+            "huggingface_guess 84826248b49bb7ca754c73293299c4d4e23a548d" \
+            "BLIP 48211a1594f1321b00f14c9f7a5b4813144b2fb9"; do
+            read -r name commit <<<"$spec"
+            actual="$(sudo -u forge git -c safe.directory="$application/repositories/$name" -C "$application/repositories/$name" rev-parse HEAD)"
+            test "$actual" = "$commit"
+          done
+          sudo -u forge env BACKEND="$BACKEND" HOME="$data" PYTHONNOUSERSITE=1 "$python" - <<'PY'
+          import json
+          import os
+          import torch
+          import torchvision
+          import clip
+          import gradio
+          import ldm
+
+          backend = os.environ["BACKEND"]
+          expected = {
+              "cpu": ("2.3.1", "0.18.1", None),
+              "cuda-12.1": ("2.3.1", "0.18.1", "12.1"),
+          }[backend]
+          actual = (torch.__version__.split("+")[0], torchvision.__version__.split("+")[0], torch.version.cuda)
+          assert actual == expected, {"expected": expected, "actual": actual}
+          print(json.dumps({
+              "backend": backend, "torch": torch.__version__,
+              "torchvision": torchvision.__version__,
+              "cuda_runtime": torch.version.cuda,
+              "cuda_device_available": torch.cuda.is_available(),
+              "imports": "passed",
+              "physical_gpu_inference": "not tested on hosted runner",
+          }, indent=2))
+          PY
+          sudo -u forge env HOME="$data" PYTHONNOUSERSITE=1 "$python" "$application/launch.py" --help >/tmp/forge-help.txt
+          grep -q -- '--skip-prepare-environment' /tmp/forge-help.txt
+          grep -q -- '--disable-xformers' /tmp/forge-help.txt
+          grep -q -- '--data-dir' /tmp/forge-help.txt
+
+      - name: Verify CPU Forge service readiness and lifecycle
+        if: matrix.backend == 'cpu'
+        run: |
+          set -euo pipefail
+          sudo sunshinecloud-start forge
+          ready=0
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent --output /dev/null http://127.0.0.1:7861/; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" -eq 1
+          pid="$(pgrep -f '[/]app/stable-diffusion-webui-forge/launch.py' | head -n1)"
+          test -n "$pid"
+          test "$(ps -o user= -p "$pid" | xargs)" = "forge"
+          for name in models extensions outputs; do
+            sudo -u forge test -d "/var/lib/sunshinecloud/forge/$name"
+          done
+          sudo sunshinecloud-stop forge
+          sudo sunshinecloud-admin reconfigure forge
+          sudo -u forge touch /var/lib/sunshinecloud/forge/p2-5-uninstall-preserves-data
+          sudo sunshinecloud-admin uninstall forge
+          sudo test ! -e /app/stable-diffusion-webui-forge
+          sudo test ! -e /opt/sunshinecloud/environments/forge
+          sudo test ! -e /var/lib/sunshinecloud/apps/forge.json
+          sudo -u forge test -f /var/lib/sunshinecloud/forge/p2-5-uninstall-preserves-data
+          echo "Forge CPU lifecycle and default uninstall data preservation passed."
+
+      - name: Verify CUDA software-only install defers service without physical GPU
+        if: matrix.backend == 'cuda-12.1'
+        run: |
+          set -euo pipefail
+          set +e
+          sudo sunshinecloud-start forge >/tmp/forge-no-gpu.log 2>&1
+          rc=$?
+          set -e
+          test "$rc" -ne 0
+          grep -q "requires a visible NVIDIA GPU" /tmp/forge-no-gpu.log
+          status="$(sudo supervisorctl status sunshinecloud-forge 2>&1 || true)"
+          printf '%s\n' "$status"
+          grep -Eq '^sunshinecloud-forge[[:space:]]+STOPPED([[:space:]]|$)' <<<"$status"
+          echo "CUDA 12.1 wheels/imports validated; GPU service execution correctly deferred."
+
+      - name: Collect Forge diagnostics on failure
+        if: failure()
+        run: |
+          sudo supervisorctl status || true
+          sudo journalctl -u supervisor --no-pager -n 200 || true
+          sudo find /var/log/sunshinecloud -maxdepth 2 -type f -print -exec tail -n 200 {} \; || true
+          sudo cat /var/lib/sunshinecloud/apps/forge.json || true
+          df -h /
+
   gpu-runtime:
     name: CUDA 12.8 real GPU deployment and tensor smoke test
     if: github.event_name == 'workflow_dispatch' && inputs.run_gpu_e2e

@@ -5,4 +5,4 @@ debian/sunshinecloud etc/sudoers.d/
 .vendor-runtime-tools/manifest.json usr/lib/sunshinecloud/runtime-tools/
 debian/third-party-runtime-licenses.md usr/share/doc/sunshinecloud-platform/
 debian/sunshinecloud.conf usr/lib/tmpfiles.d/
-src/sunshinecloud/manifests/forge.json etc/sunshinecloud/apps/\n
+src/sunshinecloud/manifests/forge.json etc/sunshinecloud/apps/
