@@ -35,7 +35,7 @@
 
 | Module | Status | Evidence and gap |
 |---|---|---|
-| F01 Platform Core | Partial | CLI, manifest, adapter base/registry, operation records, permissions, logging exist; unified orchestration and remaining contracts are incomplete. |
+| F01 Platform Core | Partial | P1 core contracts are complete: CLI, manifest, adapter registry/contracts, OperationManager and durable records, versioned configuration, typed errors, permission policy and logging. Broader platform API/UI and cross-application coverage remain incomplete in later stages. |
 | F02 Application Management | Partial | A1111 adapter/lifecycle exists; Forge and ComfyUI adapters/manifests absent. |
 | F03 Runtime Management | Partial | Micromamba and uv binaries are bundled; complete required-Micromamba ownership/policy and app-specific runtime validation remain incomplete. |
 | F04 Model Management | Not implemented | One fixed A1111 model-download command and checkpoint scan only; no shared catalog/provider/task/storage/reference subsystem. |
