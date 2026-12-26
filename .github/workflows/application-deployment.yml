@@ -324,7 +324,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        backend: [cpu, cuda-12.6, cuda-13.2]
+        backend: [cpu, cuda-12.6, cuda-13.0]
     steps:
       - name: Check out current SunshineCloud Platform source
         uses: actions/checkout@v4
@@ -371,9 +371,9 @@ jobs:
 
           backend = os.environ["BACKEND"]
           expected = {
-              "cpu": ("2.15.0", "0.29.2", None),
+              "cpu": ("2.14.1", "0.29.1", None),
               "cuda-12.6": ("2.14.1", "0.29.1", "12.6"),
-              "cuda-13.2": ("2.15.0", "0.29.2", "13.2"),
+              "cuda-13.0": ("2.14.1", "0.29.1", "13.0"),
           }[backend]
           actual = (
               torch.__version__.split("+")[0],
