@@ -585,6 +585,7 @@ class ComfyUIAdapter(ApplicationAdapter):
         if record is None:
             raise NotInstalledError("ComfyUI installation record is missing")
         self._backend_gpu_available(record.get("backend"))
+        supervisor.generate_config(self.manifest, autostart=True)
         current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
         if not _service_is_active(current):
             supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
@@ -600,6 +601,7 @@ class ComfyUIAdapter(ApplicationAdapter):
         report = self._installation_report()
         if report["state"] not in ("installed", "stopped", "running", "unhealthy"):
             raise NotInstalledError(f"ComfyUI is not installed: {report['state']}")
+        supervisor.generate_config(self.manifest, autostart=False)
         current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
         if _service_is_active(current):
             supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
@@ -613,6 +615,7 @@ class ComfyUIAdapter(ApplicationAdapter):
         if record is None:
             raise NotInstalledError("ComfyUI installation record is missing")
         self._backend_gpu_available(record.get("backend"))
+        supervisor.generate_config(self.manifest, autostart=True)
         current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
         if "RUNNING" in current:
             supervisor.control(self.manifest.supervisor_program, "restart", self.manifest.id)
