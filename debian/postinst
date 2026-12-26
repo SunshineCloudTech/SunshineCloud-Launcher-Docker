@@ -31,6 +31,8 @@ case "$1" in
         /opt/sunshinecloud/bin/micromamba shell init -s bash -r /opt/sunshinecloud
       runuser -u "$account" -- env HOME="$home" CONDARC="$home/.condarc" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
         /opt/sunshinecloud/bin/micromamba config set use_uv true
+      runuser -u "$account" -- env HOME="$home" CONDARC="$home/.condarc" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
+        /opt/sunshinecloud/bin/micromamba config set always_copy true
     done
 
     install -d -m 0755 /apps
