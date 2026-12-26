@@ -603,13 +603,12 @@ class ComfyUIAdapter(ApplicationAdapter):
                 environment_user=self.manifest.user,
                 environment_group=self.manifest.user,
             )
-            if not validate_python_environment(
+            validate_python_environment(
                 environment,
                 self.manifest.python,
                 application_id=self.manifest.id,
                 require_root_owned_metadata=True,
-            ):
-                raise SunshineCloudError("ComfyUI managed Python environment validation failed")
+            )
             if supervisor.manager_is_running():
                 try:
                     current = supervisor.control(
