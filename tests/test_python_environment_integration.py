@@ -7,7 +7,6 @@ import csv
 import hashlib
 import os
 import subprocess
-import sys
 import tempfile
 import unittest
 import zipfile
