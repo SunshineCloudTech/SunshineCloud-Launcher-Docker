@@ -66,6 +66,19 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         self.assertEqual(manifest.healthcheck_path, "/")
         self.assertEqual(manifest.python_requirements, ("joblib==1.4.2",))
 
+
+    def test_deployment_workflow_checks_forge_micromamba_and_service_user_contract(self):
+        workflow = (
+            Path(__file__).resolve().parents[1]
+            / ".github" / "workflows" / "application-deployment.yml"
+        )
+        content = workflow.read_text(encoding="utf-8")
+        self.assertNotIn("import ldm", content)
+        self.assertIn('test -d "$environment/conda-meta"', content)
+        self.assertIn('sudo -u forge mkdir -p "$data/models/ControlNetPreprocessor/clip_vision"', content)
+        self.assertIn('micromamba list --json -p "$environment"', content)
+        self.assertIn("import joblib", content)
+
     def test_forge_adapter_is_independent_concrete_adapter(self):
         self.assertIs(adapter_class_for("forge"), ForgeAdapter)
         self.assertIsInstance(create_adapter(load_manifest("forge")), ForgeAdapter)
