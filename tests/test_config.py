@@ -26,8 +26,9 @@ class PlatformConfigTests(unittest.TestCase):
             )
             write_config(config, path)
             loaded = load_config(path)
+            mode = path.stat().st_mode & 0o777
         self.assertEqual(loaded, config)
-        self.assertEqual(path.stat().st_mode & 0o777, 0o640)
+        self.assertEqual(mode, 0o640)
 
     def test_schema_version_is_required_and_strict(self):
         with self.assertRaisesRegex(ConfigurationError, "missing required field"):
