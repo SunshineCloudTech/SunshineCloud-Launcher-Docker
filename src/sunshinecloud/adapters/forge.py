@@ -623,13 +623,13 @@ class ForgeAdapter(ApplicationAdapter):
                         secure_tree(environment, group_name=self.manifest.user, owner_name=self.manifest.user)
                         secure_runtime_metadata(environment)
                         secure_tree(application)
-                        self._prepare_config_states(application, adopt=True)
-                        self._configure_git_safe_directory(application, data)
                         verify_application_permissions(
                             application, environment, data,
                             environment_user=self.manifest.user,
                             environment_group=self.manifest.user,
                         )
+                        self._prepare_config_states(application, adopt=True)
+                        self._configure_git_safe_directory(application, data)
                         validated = validate_python_environment(
                             environment, self.manifest.python,
                             application_id=self.manifest.id,

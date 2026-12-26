@@ -52,6 +52,8 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         with patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}), patch.object(adapter, "_require_gpu", return_value=True):
             command = adapter.launch_command
         self.assertIn("--skip-prepare-environment", command)
+        self.assertNotIn("--disable-xformers", command)
+        self.assertNotIn("--no-download-sd-model", command)
         self.assertIn("--use-cpu", command)
         self.assertIn("all", command)
         self.assertIn("--skip-torch-cuda-test", command)
@@ -155,6 +157,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             with patch("sunshinecloud.adapters.forge.run", side_effect=[
                 SimpleNamespace(stdout="https://github.com/lllyasviel/stable-diffusion-webui-forge\n"),
                 SimpleNamespace(stdout=load_manifest("forge").commit + "\n"),
+                SimpleNamespace(stdout=""),
             ]):
                 with self.assertRaisesRegex(SunshineCloudError, "repositories directory is missing or unsafe"):
                     _verify_source(app, load_manifest("forge"))

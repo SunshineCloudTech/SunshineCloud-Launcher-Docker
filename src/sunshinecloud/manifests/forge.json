@@ -101,8 +101,6 @@
       "{environment}/bin/python",
       "{application}/launch.py",
       "--skip-prepare-environment",
-      "--disable-xformers",
-      "--no-download-sd-model",
       "--data-dir",
       "{data}",
       "--server-name",
