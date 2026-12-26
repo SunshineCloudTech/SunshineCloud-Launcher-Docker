@@ -87,6 +87,22 @@ def _version_matches(actual: str, expected: str | None) -> bool:
     return actual == expected or actual.startswith(f"{expected}.")
 
 
+def validate_python_environment_ownership(
+    environment: str | Path,
+    *,
+    application_id: str,
+    require_root_owned_metadata: bool = False,
+) -> dict:
+    """Validate the trusted Micromamba/uv ownership record without package inventory probes."""
+    path = Path(environment)
+    metadata = validate_python_environment_ownership(
+        path,
+        application_id=application_id,
+        require_root_owned_metadata=require_root_owned_metadata,
+    )
+    return metadata
+
+
 def validate_python_environment(
     environment: str | Path,
     expected_version: str | None = None,
