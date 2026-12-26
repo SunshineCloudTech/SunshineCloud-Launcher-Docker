@@ -369,14 +369,6 @@ jobs:
           import torchvision
           import comfyui_version
 
-          args = launch_utils.args
-          assert args.skip_prepare_environment is True, args
-          assert args.disable_xformers is True, args
-          assert args.always_cpu is True, args
-          assert args.skip_torch_cuda_test is True, args
-          assert str(Path(args.data_dir).resolve()) == str(Path(os.environ["FORGE_DATA_DIR"]).resolve()), args
-          assert hasattr(args, "skip_torch_cuda_test"), args
-
           backend = os.environ["BACKEND"]
           expected = {
               "cpu": ("2.14.1", "0.29.1", None),
@@ -602,6 +594,13 @@ jobs:
           import clip
           import gradio
           import joblib
+
+          args = launch_utils.args
+          assert args.skip_prepare_environment is True, args
+          assert args.disable_xformers is True, args
+          assert args.always_cpu is True, args
+          assert args.skip_torch_cuda_test is True, args
+          assert str(Path(args.data_dir).resolve()) == str(Path(os.environ["FORGE_DATA_DIR"]).resolve()), args
 
           backend = os.environ["BACKEND"]
           expected = {

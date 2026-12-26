@@ -77,12 +77,19 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         self.assertIn('test -d "$environment/conda-meta"', content)
         self.assertIn('sudo -u forge mkdir -p "$data/models/ControlNetPreprocessor/clip_vision"', content)
         self.assertIn('PYTHONPATH="$application"', content)
-        self.assertIn("assert args.skip_prepare_environment is True", content)
-        self.assertIn("assert args.disable_xformers is True", content)
-        self.assertIn("assert args.always_cpu is True", content)
-        self.assertIn("assert args.skip_torch_cuda_test is True", content)
-        self.assertIn('sys.argv = ["forge-smoke", *shlex.split(os.environ["COMMANDLINE_ARGS"])]', content)
-        self.assertIn("args.data_dir", content)
+        forge_smoke = content.split('echo "Running Forge module import smoke as forge"', 1)[1].split(
+            'echo "Forge module imports passed"', 1
+        )[0]
+        comfyui_smoke = content.split("Verify ComfyUI account, source, Micromamba environment and inventories", 1)[1].split(
+            "Start ComfyUI and verify real HTTP readiness", 1
+        )[0]
+        self.assertIn("assert args.skip_prepare_environment is True", forge_smoke)
+        self.assertIn("assert args.disable_xformers is True", forge_smoke)
+        self.assertIn("assert args.always_cpu is True", forge_smoke)
+        self.assertIn("assert args.skip_torch_cuda_test is True", forge_smoke)
+        self.assertIn('sys.argv = ["forge-smoke", *shlex.split(os.environ["COMMANDLINE_ARGS"])]', forge_smoke)
+        self.assertIn("args.data_dir", forge_smoke)
+        self.assertNotIn("launch_utils", comfyui_smoke)
         self.assertNotIn("grep -q -- '--skip-prepare-environment' /tmp/forge-help.txt", content)
         self.assertIn('micromamba list --json -p "$environment"', content)
         self.assertIn("import joblib", content)
