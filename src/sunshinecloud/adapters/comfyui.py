@@ -609,7 +609,8 @@ class ComfyUIAdapter(ApplicationAdapter):
                 application_id=self.manifest.id,
                 require_root_owned_metadata=True,
             )
-            if supervisor.manager_is_running():
+            manager_running = supervisor.manager_is_running()
+            if manager_running:
                 try:
                     current = supervisor.control(
                         self.manifest.supervisor_program, "status", self.manifest.id
@@ -620,6 +621,8 @@ class ComfyUIAdapter(ApplicationAdapter):
             else:
                 was_running = False
             supervisor.generate_config(self.manifest, allow_inactive=True)
+            if not manager_running:
+                return True
             report = self._installation_report()
             if report["state"] in ("not-installed", "incomplete"):
                 raise SunshineCloudError(
