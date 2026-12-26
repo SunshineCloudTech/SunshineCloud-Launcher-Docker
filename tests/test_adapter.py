@@ -12,6 +12,7 @@ from sunshinecloud.adapters import AdapterRegistry, adapter_class_for, create_ad
 from sunshinecloud.adapters.base import AdapterCapabilities, ApplicationAdapter
 from sunshinecloud.adapters.automatic1111 import Automatic1111Adapter
 from sunshinecloud.adapters.comfyui import ComfyUIAdapter
+from sunshinecloud.adapters.forge import ForgeAdapter
 from sunshinecloud.adapters.automatic1111 import (
     _application_source,
     _install_pinned_repositories,
@@ -1163,7 +1164,7 @@ class AdapterRegistryAndCapabilityTest(unittest.TestCase):
     def test_builtin_registry_resolves_only_explicitly_registered_adapters(self):
         self.assertIs(adapter_class_for("automatic1111"), Automatic1111Adapter)
         self.assertIs(adapter_class_for("comfyui"), ComfyUIAdapter)
-        self.assertIsNone(adapter_class_for("forge"))
+        self.assertIs(adapter_class_for("forge"), ForgeAdapter)
 
     def test_registry_creates_adapter_from_validated_manifest(self):
         adapter = create_adapter(load_manifest("automatic1111"))

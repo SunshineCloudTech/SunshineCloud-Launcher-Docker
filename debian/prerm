@@ -39,6 +39,23 @@ case "$1" in
     else
       rm -f "$comfyui_conf"
     fi
+    forge_program=sunshinecloud-forge
+    forge_conf=/etc/supervisor/conf.d/sunshinecloud-forge.conf
+    if command -v supervisorctl >/dev/null 2>&1 && [ -f "$forge_conf" ]; then
+      status=$(supervisorctl status "$forge_program" 2>/dev/null || true)
+      case "$status" in
+        *RUNNING*) supervisorctl stop "$forge_program" ;;
+      esac
+      rm -f "$forge_conf"
+      reread_output=$(supervisorctl reread)
+      case "$reread_output" in
+        *"$forge_program: disappeared"*)
+          supervisorctl update "$forge_program" || true
+          ;;
+      esac
+    else
+      rm -f "$forge_conf"
+    fi
     ;;
 esac
 

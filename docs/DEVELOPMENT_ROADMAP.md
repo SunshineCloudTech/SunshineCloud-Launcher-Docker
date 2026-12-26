@@ -51,3 +51,8 @@ Run end-to-end acceptance across supported applications, Micromamba-managed envi
 ## Change gates
 
 Each PR states goal, scope, non-goals, design, tests, risks, rollback, and acceptance. Re-run relevant tests on the latest PR head SHA. A passing mock/unit suite does not replace real integration. CI without physical GPU cannot claim real GPU inference. Do not begin a later stage while a blocking acceptance criterion from the prior stage remains open.
+
+
+## GitHub task Issue discipline
+
+Every independently verifiable P0–P7 subtask must have a dedicated GitHub Issue linked to the project execution ledger (Issue #34). Each Issue records goal, scope, non-goals, dependencies, acceptance criteria and test evidence. Close an Issue only after the acceptance criteria are verified on the relevant final PR head; queued, in-progress, failed or skipped checks do not count as success. PRs reference their task Issues. At handoff, review all open task Issues first; closed Issues are the durable completion record. Historical completed P0/P1/P2.1–P2.4 tasks have been retroactively recorded as closed Issues #61–#81 (with duplicate records marked duplicate).

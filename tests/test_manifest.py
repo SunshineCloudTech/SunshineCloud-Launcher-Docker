@@ -21,6 +21,23 @@ class ManifestTest(unittest.TestCase):
     def setUp(self):
         self.document = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
 
+
+    def test_manifest_accepts_exact_additional_python_pins_and_rejects_torch_overrides(self):
+        forge_path = (
+            Path(__file__).resolve().parents[1]
+            / "src" / "sunshinecloud" / "manifests" / "forge.json"
+        )
+        document = json.loads(forge_path.read_text(encoding="utf-8"))
+        manifest = Manifest.from_dict(document)
+        self.assertEqual(manifest.python_requirements, ("joblib==1.4.2",))
+
+        for invalid in ("joblib>=1.4", "torch==2.3.1", "joblib==1.4.2\\n--index-url=https://example.com"):
+            with self.subTest(requirement=invalid):
+                changed = copy.deepcopy(document)
+                changed["runtime"]["dependencies"]["python_requirements"] = [invalid]
+                with self.assertRaisesRegex(ValueError, "exact non-PyTorch package pins"):
+                    Manifest.from_dict(changed)
+
     def test_manifest_schema_version_is_required(self):
         document = copy.deepcopy(self.document)
         document.pop("schema_version")
@@ -134,6 +151,27 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("{data}", manifest.launch_command)
         self.assertEqual(manifest.user, "comfyui")
 
+    def test_manifest_supports_official_cuda_12_1_wheel_index(self):
+        document = copy.deepcopy(self.document)
+        document["runtime"]["compute_backends"].append("cuda-12.1")
+        document["runtime"]["pytorch"]["cuda-12.1"] = {
+            "torch": "2.3.1",
+            "torchvision": "0.18.1",
+            "torchaudio": None,
+            "index_url": "https://download.pytorch.org/whl/cu121",
+            "cuda": "12.1",
+            "verification": "unverified",
+            "note": "Forge compatibility candidate; CI verifies software installation only.",
+        }
+        manifest = Manifest.from_dict(document)
+        self.assertEqual(manifest.pytorch["cuda-12.1"].cuda, "12.1")
+        self.assertEqual(manifest.pytorch["cuda-12.1"].index_url, "https://download.pytorch.org/whl/cu121")
+
+        invalid = copy.deepcopy(document)
+        invalid["runtime"]["pytorch"]["cuda-12.1"]["index_url"] = "https://download.pytorch.org/whl/cu126"
+        with self.assertRaisesRegex(ValueError, "unsupported official wheel index"):
+            Manifest.from_dict(invalid)
+
     def test_manifest_supports_official_cuda_13_2_wheel_index(self):
         document = copy.deepcopy(self.document)
         document["runtime"]["compute_backends"].append("cuda-13.2")
@@ -171,7 +209,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_manifest_list_is_deterministic(self):
         manifests = list_manifests()
-        self.assertEqual([item.id for item in manifests], ["automatic1111", "comfyui"])
+        self.assertEqual([item.id for item in manifests], ["automatic1111", "comfyui", "forge"])
 
     def test_manifest_rejects_root_service_user(self):
         document = copy.deepcopy(self.document)

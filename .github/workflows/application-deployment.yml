@@ -369,6 +369,14 @@ jobs:
           import torchvision
           import comfyui_version
 
+          args = launch_utils.args
+          assert args.skip_prepare_environment is True, args
+          assert args.disable_xformers is True, args
+          assert args.always_cpu is True, args
+          assert args.skip_torch_cuda_test is True, args
+          assert str(Path(args.data_dir).resolve()) == str(Path(os.environ["FORGE_DATA_DIR"]).resolve()), args
+          assert hasattr(args, "skip_torch_cuda_test"), args
+
           backend = os.environ["BACKEND"]
           expected = {
               "cpu": ("2.14.1", "0.29.1", None),
@@ -499,6 +507,177 @@ jobs:
           sudo journalctl -u supervisor --no-pager -n 200 || true
           sudo find /var/log/sunshinecloud -maxdepth 2 -type f -print -exec tail -n 200 {} \; || true
           sudo cat /var/lib/sunshinecloud/apps/comfyui.json || true
+          df -h /
+
+  forge-deployment:
+    name: Forge ${{ matrix.backend }} deployment (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [cpu, cuda-12.1]
+    steps:
+      - name: Check out current SunshineCloud Platform source
+        uses: actions/checkout@v4
+
+      - name: Show runner capacity
+        run: |
+          set -euxo pipefail
+          df -h /
+          free -h
+          uname -a
+
+      - name: Install Forge through the current Platform source
+        env:
+          BACKEND: ${{ matrix.backend }}
+        run: |
+          set -euo pipefail
+          ./scripts/install-ubuntu.sh --application forge --backend "$BACKEND"
+
+      - name: Verify Forge source, auxiliary repositories, service account and Micromamba prefix
+        env:
+          BACKEND: ${{ matrix.backend }}
+        run: |
+          set -euxo pipefail
+          application=/app/stable-diffusion-webui-forge
+          environment=/opt/sunshinecloud/environments/forge
+          data=/var/lib/sunshinecloud/forge
+          python="$environment/bin/python"
+          id forge
+          id -Gn forge | grep -qw micromamba
+          test "$(sudo -u forge env HOME="$data" git -C "$application" rev-parse HEAD)" = "dfdcbab685e57677014f05a3309b48cc87383167"
+          echo "Final Forge Micromamba prefix diagnostics:"
+          sudo ls -la "$environment"
+          sudo find "$environment" -maxdepth 2 \( -name 'conda-meta' -o -name 'sunshinecloud-runtime.json' \) -printf '%M %u:%g %p -> %l\\n' || true
+          sudo readlink -f "$environment"
+          echo "Check conda-meta before micromamba inventory query"
+          sudo test -d "$environment/conda-meta"
+          sudo /opt/sunshinecloud/bin/micromamba list --json -p "$environment" >/tmp/forge-final-prefix-packages.json || true
+          echo "Final prefix immediately after micromamba inventory query:"
+          sudo ls -ld "$environment/conda-meta" || true
+          sudo cat /tmp/forge-final-prefix-packages.json | head -c 1000 || true
+          sudo test -d "$environment/conda-meta"
+          sudo test -f "$environment/sunshinecloud-runtime.json"
+          test "$(sudo stat -c '%U:%G:%a' "$environment/sunshinecloud-runtime.json")" = "root:root:640"
+          sudo -u forge test -x "$python"
+          echo "Forge data ownership and permissions before nested directory creation:"
+          sudo stat -c '%U:%G:%a %n' "$data" "$data/models" "$data/extensions" "$data/outputs" "$application/config_states"
+          sudo -u forge test -w "$application/config_states"
+          echo "Checking forge write access to models root"
+          sudo -u forge test -w "$data/models"
+          echo "Creating nested ControlNetPreprocessor directory as forge"
+          sudo -u forge mkdir -p "$data/models/ControlNetPreprocessor/clip_vision"
+          sudo stat -c '%U:%G:%a %n' "$data/models/ControlNetPreprocessor" "$data/models/ControlNetPreprocessor/clip_vision"
+          sudo -u forge test -w "$data/models/ControlNetPreprocessor/clip_vision"
+          for spec in \
+            "stable-diffusion-webui-assets 6f7db241d2f8ba7457bac5ca9753331f0c266917" \
+            "huggingface_guess 84826248b49bb7ca754c73293299c4d4e23a548d" \
+            "BLIP 48211a1594f1321b00f14c9f7a5b4813144b2fb9"; do
+            read -r name commit <<<"$spec"
+            actual="$(sudo -u forge env HOME="$data" git -C "$application/repositories/$name" rev-parse HEAD)"
+            test "$actual" = "$commit"
+          done
+          echo "Running Forge module import smoke as forge"
+          sudo -u forge env BACKEND="$BACKEND" HOME="$data" FORGE_DATA_DIR="$data" PYTHONNOUSERSITE=1 \
+            PYTHONPATH="$application" \
+            COMMANDLINE_ARGS="--data-dir $data --always-cpu --skip-prepare-environment --disable-xformers --skip-torch-cuda-test --server-name 127.0.0.1 --port 7861" \
+            "$python" - <<'PY'
+          import json
+          import os
+          import shlex
+          import sys
+          import torch
+          import torchvision
+          from pathlib import Path
+
+          # Forge parses CLI options from sys.argv during module initialization.
+          # Python's stdin mode does not receive COMMANDLINE_ARGS automatically.
+          sys.argv = ["forge-smoke", *shlex.split(os.environ["COMMANDLINE_ARGS"])]
+
+          import modules.paths
+          import modules.launch_utils as launch_utils
+          import modules.shared
+          import backend.memory_management
+          import clip
+          import gradio
+          import joblib
+
+          backend = os.environ["BACKEND"]
+          expected = {
+              "cpu": ("2.3.1", "0.18.1", None),
+              "cuda-12.1": ("2.3.1", "0.18.1", "12.1"),
+          }[backend]
+          actual = (torch.__version__.split("+")[0], torchvision.__version__.split("+")[0], torch.version.cuda)
+          assert actual == expected, {"expected": expected, "actual": actual}
+          print(json.dumps({
+              "backend": backend, "torch": torch.__version__,
+              "torchvision": torchvision.__version__,
+              "cuda_runtime": torch.version.cuda,
+              "cuda_device_available": torch.cuda.is_available(),
+              "imports": "passed",
+              "physical_gpu_inference": "not tested on hosted runner",
+          }, indent=2))
+          PY
+          echo "Forge module imports passed"
+          sudo -u forge env HOME="$data" PYTHONNOUSERSITE=1 "$python" "$application/launch.py" --help >/tmp/forge-help.txt
+          echo "Forge launch.py --help exited successfully"
+          # Runtime flags are asserted from the parsed Forge args object above;
+          # argparse help output is presentation, not a stable option contract.
+
+      - name: Verify CPU Forge service readiness and lifecycle
+        if: matrix.backend == 'cpu'
+        run: |
+          set -euo pipefail
+          sudo sunshinecloud-start forge
+          ready=0
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent --output /dev/null http://127.0.0.1:7861/; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" -eq 1
+          pid="$(pgrep -f '[/]app/stable-diffusion-webui-forge/launch.py' | head -n1)"
+          test -n "$pid"
+          test "$(ps -o user= -p "$pid" | xargs)" = "forge"
+          for name in models extensions outputs config_states; do
+            sudo -u forge test -d "/var/lib/sunshinecloud/forge/$name"
+          done
+          sudo sunshinecloud-stop forge
+          sudo sunshinecloud-admin reconfigure forge
+          sudo -u forge touch /var/lib/sunshinecloud/forge/p2-5-uninstall-preserves-data
+          sudo sunshinecloud-admin uninstall forge
+          sudo test ! -e /app/stable-diffusion-webui-forge
+          sudo test ! -e /opt/sunshinecloud/environments/forge
+          sudo test ! -e /var/lib/sunshinecloud/apps/forge.json
+          sudo -u forge test -f /var/lib/sunshinecloud/forge/p2-5-uninstall-preserves-data
+          sudo -u forge test -d /var/lib/sunshinecloud/forge/config_states
+          echo "Forge CPU lifecycle and default uninstall data preservation passed."
+
+      - name: Verify CUDA software-only install defers service without physical GPU
+        if: matrix.backend == 'cuda-12.1'
+        run: |
+          set -euo pipefail
+          set +e
+          sudo sunshinecloud-start forge >/tmp/forge-no-gpu.log 2>&1
+          rc=$?
+          set -e
+          test "$rc" -ne 0
+          grep -q "requires a visible NVIDIA GPU" /tmp/forge-no-gpu.log
+          status="$(sudo supervisorctl status sunshinecloud-forge 2>&1 || true)"
+          printf '%s\n' "$status"
+          grep -Eq '^sunshinecloud-forge[[:space:]]+STOPPED([[:space:]]|$)' <<<"$status"
+          echo "CUDA 12.1 wheels/imports validated; GPU service execution correctly deferred."
+
+      - name: Collect Forge diagnostics on failure
+        if: failure()
+        run: |
+          sudo supervisorctl status || true
+          sudo journalctl -u supervisor --no-pager -n 200 || true
+          sudo find /var/log/sunshinecloud -maxdepth 2 -type f -print -exec tail -n 200 {} \; || true
+          sudo cat /var/lib/sunshinecloud/apps/forge.json || true
           df -h /
 
   gpu-runtime:

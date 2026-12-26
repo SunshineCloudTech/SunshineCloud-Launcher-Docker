@@ -1,4 +1,5 @@
-# SunshineCloud AI Platform — Implementation Status V1.0
+# SunshineCloud AI Platform — Implementation Status
+
 
 **Audit baseline:** `84ba1f0ec705052d31ba7cc758c604abfd3dc9d5`  
 **P1.6 implementation merge:** `13095d5ba75bf49340fd8392c5168ae6868c5994`  
@@ -10,8 +11,8 @@
 - P0 baseline audit covered source, tests, Debian packaging, CI workflows, and docs.
 - P0.8 authoritative product/architecture/roadmap/acceptance baseline was merged in PR #16.
 - PR #17 introduced manifest schema versioning; PR #19 made `schema_version` mandatory in accordance with the V1.0 clean-break policy.
-- Main branch contains the AUTOMATIC1111 and independently registered ComfyUI adapters/manifests. Forge is not yet implemented.
-- Forge remains the P2.5 adapter target.
+- Main branch contains the AUTOMATIC1111 and independently registered ComfyUI adapters/manifests. Forge implementation is in PR #37 and is not yet merged or accepted.
+- Forge P2.5 implementation and acceptance are tracked by PR #37 and child Issues #38–#46 and #56–#60; see the #34 project ledger.
 - Existing core modules include CLI, manifest validation, adapter base/registry, runtime, hardware, permissions, logging, operations, and Supervisor service/config transaction support.
 
 ## P0 completion evidence
@@ -40,7 +41,7 @@
 | P2.3 Python runtime/dependency primitives | Complete | Corrective PR #32 merged as `6ec29e4f7deafbe29cb0b84d1ed5062084476041` (final head `ae0c99efac0f510ec3574ea74d1b56849878a9b7`). Micromamba owns environment creation and lifecycle; uv installs packages only inside the managed prefix. Manifest requires explicit manager declarations; ownership metadata and package inventories are validated. Debian 12/13 and Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 real Micromamba + uv integration passed. Physical GPU inference was not tested. |
  
 | P2.4 ComfyUI adapter | Complete | PR #33 final head `59f61aa277db4a179fde4a407d647cc26948dff4` passed all required checks: Debian 12/13 package (`51921667700`), installer validation and install matrix across Debian 12/13 and Ubuntu 24.04/26.04 (`51921667641`), and Ubuntu 24.04 deployment matrix for A1111 CPU/CUDA 12.6/CUDA 12.8 plus ComfyUI CPU/CUDA 12.6/CUDA 13.0 (`51921667639`). ComfyUI CPU completed real Supervisor start/stop and `/api/system_stats` readiness. CUDA jobs verified pinned wheel versions/imports; no physical GPU inference claim. Merge commit: `9a88f15c9ba476309ba13fc9f8e955c2a9f58046`; main push CI: Debian `51922098122`, installer `51922098172`, deployment `51922098192` all success. |
-| P2.5 Forge adapter | Research complete; implementation pending | PR for the audited integration contract is in progress. See `docs/P2.5_FORGE_ADAPTER.md`: upstream pin `dfdcbab685e57677014f05a3309b48cc87383167`, Python 3.10, official PyTorch 2.3.1/torchvision 0.18.1 CPU and CUDA 12.1 candidates, three pinned auxiliary repositories, CLIP archive, `--skip-prepare-environment` requirement, loopback port 7861, and data path policy. The first implementation must add explicit `cuda-12.1` validation and must not allow Forge's own pip bootstrap to mutate the Micromamba prefix. No Forge runtime code or deployment acceptance is complete yet. |
+| P2.5 Forge adapter | Implementation PR #37 open; runtime acceptance pending | Current branch head `288c01c874c32934548478a355478a7c7786e401`; package run `51933366576`, installer run `51933366592`, and deployment run `51933366623` are in progress at documentation update. Previous head `098865affe0f367e608ab2e7f7486d48193127a5`: Debian package and installer passed, A1111 CPU/CUDA 12.6/12.8 and ComfyUI CPU/CUDA 12.6/13.0 passed, but Forge CPU/CUDA failed at the post-install assertion that the final prefix contains `conda-meta`. The install operation, uv inventory, runtime metadata validation, torch checks and Forge service-user import smoke had succeeded. Issue #82 tracks why the final Micromamba prefix metadata is absent. Current head adds final-prefix diagnostics. No Forge HTTP readiness, full CUDA defer-start acceptance, or physical GPU inference is claimed yet. See PR #37, Issues #38–#46 and #56–#60/#82. |
 | P2.6 Cross-application integration | Not started | Validate simultaneous A1111/ComfyUI/Forge operation, independent environments and service identities, locks/operation records, ports, data boundaries, rollback, upgrade/reconfigure/uninstall, and package/installer lifecycle. |
 | P2.7 V1.0 release gate | Not started | Complete user documentation, support matrix, release artifact/versioning, clean-install/upgrade/uninstall acceptance, security review, and evidence-backed final sign-off. |
 
@@ -49,8 +50,8 @@
 | Module | Status | Evidence and gap |
 |---|---|---|
 | F01 Platform Core | Partial | P1 core contracts are complete: CLI, manifest, adapter registry/contracts, OperationManager and durable records, versioned configuration, typed errors, permission policy and logging. Broader platform API/UI and cross-application coverage remain incomplete in later stages. |
-| F02 Application Management | Partial | A1111 and ComfyUI adapters are merged; Forge remains the P2.5 target. Shared cross-application lifecycle acceptance remains in P2.6. |
-| F03 Runtime Management | Partial | Micromamba-owned environments and uv package installation are established; A1111 and ComfyUI have manifest-driven runtime plans. Forge integration and physical GPU tensor/inference verification remain open. |
+| F02 Application Management | Partial | A1111 and ComfyUI adapters are merged; Forge adapter implementation is in open PR #37 and awaits real lifecycle acceptance. Shared cross-application lifecycle acceptance remains in P2.6. |
+| F03 Runtime Management | Partial | Micromamba-owned environments and uv package installation are established; A1111 and ComfyUI have manifest-driven runtime plans. Forge CPU/CUDA 12.1 software integration is under validation; physical GPU tensor/inference verification remains open. |
 | F04 Model Management | Not implemented | One fixed A1111 model-download command and checkpoint scan only; no shared catalog/provider/task/storage/reference subsystem. |
 | F05 Hardware Management | Partial | NVIDIA and CUDA/PyTorch diagnostics exist; complete CPU/RAM/disk/GPU capability model and evidence taxonomy incomplete. |
 | F06 Service Management | Partial | Supervisor integration and config transaction exist; backend-neutral service contract and multi-app validation incomplete. |

@@ -1,0 +1,566 @@
+import json
+import os
+import shutil
+import tempfile
+import unittest
+import subprocess
+from contextlib import ExitStack, nullcontext
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from sunshinecloud.adapters import adapter_class_for, create_adapter
+from sunshinecloud.adapters.base import ApplicationAdapter
+from sunshinecloud.adapters.forge import (
+    ForgeAdapter, _application_source, _clone_at_commit, _verify_source,
+)
+from sunshinecloud.errors import SunshineCloudError
+from sunshinecloud.hardware import validate_backend, validate_cuda_backend_host
+from sunshinecloud.manifest import load_manifest
+
+
+class ForgeManifestAndRegistryTest(unittest.TestCase):
+    def test_forge_manifest_pins_independent_runtime_and_upstream_inputs(self):
+        manifest = load_manifest("forge")
+        self.assertEqual(manifest.version, "2.0.1v1.10.1")
+        self.assertEqual(manifest.commit, "dfdcbab685e57677014f05a3309b48cc87383167")
+        self.assertEqual(manifest.python, "3.10")
+        self.assertEqual(manifest.environment_manager, "micromamba")
+        self.assertEqual(manifest.package_manager, "uv")
+        self.assertEqual(manifest.application_path, "/app/stable-diffusion-webui-forge")
+        self.assertEqual(manifest.environment_path, "/opt/sunshinecloud/environments/forge")
+        self.assertEqual(manifest.data_path, "/var/lib/sunshinecloud/forge")
+        self.assertEqual(manifest.user, "forge")
+        self.assertEqual(manifest.supervisor_program, "sunshinecloud-forge")
+        self.assertEqual(manifest.port, 7861)
+        self.assertEqual(manifest.compute_backends, ("cpu", "cuda-12.1"))
+        self.assertEqual((manifest.pytorch["cpu"].torch, manifest.pytorch["cpu"].torchvision), ("2.3.1", "0.18.1"))
+        self.assertEqual(manifest.pytorch["cuda-12.1"].index_url, "https://download.pytorch.org/whl/cu121")
+        expected_repositories = {
+            "stable-diffusion-webui-assets": (
+                "https://github.com/AUTOMATIC1111/stable-diffusion-webui-assets.git",
+                "6f7db241d2f8ba7457bac5ca9753331f0c266917",
+            ),
+            "huggingface_guess": (
+                "https://github.com/lllyasviel/huggingface_guess.git",
+                "84826248b49bb7ca754c73293299c4d4e23a548d",
+            ),
+            "BLIP": (
+                "https://github.com/salesforce/BLIP.git",
+                "48211a1594f1321b00f14c9f7a5b4813144b2fb9",
+            ),
+        }
+        self.assertEqual(
+            {item["name"]: (item["url"], item["commit"]) for item in manifest.repositories},
+            expected_repositories,
+        )
+        self.assertEqual(manifest.requirements, ("requirements_versions.txt",))
+        self.assertEqual(
+            manifest.python_packages[0]["url"],
+            "https://github.com/openai/CLIP/archive/d50d76daa670286dd6cacf3bcd80b5e4823fc8e1.zip",
+        )
+        self.assertEqual(len(manifest.python_packages), 1)
+        self.assertTrue(manifest.python_packages[0]["no_dependencies"])
+        self.assertEqual(manifest.python_packages[0]["build_constraints"], ["setuptools==69.5.1"])
+        self.assertEqual(manifest.healthcheck_path, "/")
+        self.assertEqual(manifest.python_requirements, ("joblib==1.4.2",))
+
+
+    def test_deployment_workflow_checks_forge_micromamba_and_service_user_contract(self):
+        workflow = (
+            Path(__file__).resolve().parents[1]
+            / ".github" / "workflows" / "application-deployment.yml"
+        )
+        content = workflow.read_text(encoding="utf-8")
+        self.assertNotIn("import ldm", content)
+        self.assertIn('test -d "$environment/conda-meta"', content)
+        self.assertIn('sudo -u forge mkdir -p "$data/models/ControlNetPreprocessor/clip_vision"', content)
+        self.assertIn('PYTHONPATH="$application"', content)
+        self.assertIn("assert args.skip_prepare_environment is True", content)
+        self.assertIn("assert args.disable_xformers is True", content)
+        self.assertIn("assert args.always_cpu is True", content)
+        self.assertIn("assert args.skip_torch_cuda_test is True", content)
+        self.assertIn('sys.argv = ["forge-smoke", *shlex.split(os.environ["COMMANDLINE_ARGS"])]', content)
+        self.assertIn("args.data_dir", content)
+        self.assertNotIn("grep -q -- '--skip-prepare-environment' /tmp/forge-help.txt", content)
+        self.assertIn('micromamba list --json -p "$environment"', content)
+        self.assertIn("import joblib", content)
+
+    def test_forge_adapter_is_independent_concrete_adapter(self):
+        self.assertIs(adapter_class_for("forge"), ForgeAdapter)
+        self.assertIsInstance(create_adapter(load_manifest("forge")), ForgeAdapter)
+        self.assertTrue(issubclass(ForgeAdapter, ApplicationAdapter))
+        from sunshinecloud.adapters.comfyui import ComfyUIAdapter
+        from sunshinecloud.adapters.automatic1111 import Automatic1111Adapter
+        self.assertFalse(issubclass(ForgeAdapter, ComfyUIAdapter))
+        self.assertFalse(issubclass(ForgeAdapter, Automatic1111Adapter))
+
+
+    def test_installation_report_returns_incomplete_for_invalid_record(self):
+        adapter = ForgeAdapter(load_manifest("forge"))
+        record = {
+            "version": "invalid version",
+            "commit": "not-a-git-sha",
+            "backend": "invalid-backend",
+            "python_requirement": "not-python",
+            "dependencies": [],
+            "conda_packages": [],
+            "repositories": {},
+            "healthcheck": {},
+            "service_state": "unknown",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = Path(directory) / "forge.json"
+            state_path.write_text("{}", encoding="utf-8")
+            with patch.object(adapter, "_state_path", return_value=state_path), patch.object(
+                adapter, "_installation_record", return_value=record
+            ):
+                report = adapter.installation_report()
+        self.assertEqual(report["state"], "incomplete")
+        self.assertTrue(any("version is invalid" in issue for issue in report["issues"]))
+        self.assertTrue(any("commit is invalid" in issue for issue in report["issues"]))
+
+    def test_forge_launch_contract_never_runs_upstream_bootstrap(self):
+        adapter = ForgeAdapter(load_manifest("forge"))
+        with patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}), patch.object(adapter, "_require_gpu", return_value=True):
+            command = adapter.launch_command
+        self.assertIn("--skip-prepare-environment", command)
+        self.assertIn("--always-cpu", command)
+        self.assertIn("--skip-torch-cuda-test", command)
+        self.assertIn("--disable-xformers", command)
+        self.assertNotIn("--no-download-sd-model", command)
+        self.assertIn("--data-dir", command)
+        self.assertIn("{data}", command)
+        self.assertNotIn("pip", " ".join(command))
+
+    def test_cuda_12_1_backend_is_accepted_without_gpu_probe(self):
+        with patch("sunshinecloud.hardware.nvidia_status", side_effect=AssertionError("must not probe GPU")):
+            self.assertEqual(validate_backend("cuda-12.1"), {"backend": "cuda-12.1", "gpu": None})
+
+    def test_cuda_12_1_driver_floor(self):
+        with self.assertRaisesRegex(SunshineCloudError, "525.60.13"):
+            validate_cuda_backend_host("cuda-12.1", {"gpu_present": True, "driver_version": "525.60.12", "compute_capabilities": ["8.6"]})
+        validate_cuda_backend_host("cuda-12.1", {"gpu_present": True, "driver_version": "525.60.13", "compute_capabilities": ["6.1"]})
+        validate_cuda_backend_host("cuda-12.1", {"gpu_present": False, "driver_version": None, "compute_capabilities": []})
+
+
+class ForgeSourceSafetyTest(unittest.TestCase):
+    def test_clone_verifies_exact_remote_and_commit_before_atomic_activation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "checkout"
+            def fake_run(command, **kwargs):
+                if command[:2] == ["git", "clone"]:
+                    Path(command[-1]).mkdir()
+                    (Path(command[-1]) / ".git").mkdir()
+                elif command[1:4] == ["remote", "get-url", "origin"]:
+                    return SimpleNamespace(stdout="https://example.com/repo.git\n")
+                elif command[1:3] == ["rev-parse", "HEAD"]:
+                    return SimpleNamespace(stdout="a" * 40 + "\n")
+                return SimpleNamespace(stdout="")
+            with patch("sunshinecloud.adapters.forge.run", side_effect=fake_run):
+                _clone_at_commit("https://example.com/repo.git", "a" * 40, target)
+            self.assertTrue((target / ".git").is_dir())
+            self.assertEqual(list(root.glob(".checkout.clone-*")), [])
+
+    def test_clone_refuses_existing_unmanaged_target_without_touching_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "checkout"
+            target.mkdir()
+            marker = target / "keep.txt"
+            marker.write_text("user data", encoding="utf-8")
+            with patch("sunshinecloud.adapters.forge.run") as run:
+                with self.assertRaisesRegex(SunshineCloudError, "refusing to replace existing"):
+                    _clone_at_commit("https://example.com/repo.git", "a" * 40, target)
+            run.assert_not_called()
+            self.assertEqual(marker.read_text(encoding="utf-8"), "user data")
+
+    def test_clone_commit_mismatch_cleans_staging_and_does_not_activate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "checkout"
+            def fake_run(command, **kwargs):
+                if command[:2] == ["git", "clone"]:
+                    Path(command[-1]).mkdir()
+                    (Path(command[-1]) / ".git").mkdir()
+                elif command[1:4] == ["remote", "get-url", "origin"]:
+                    return SimpleNamespace(stdout="https://example.com/repo.git\n")
+                elif command[1:3] == ["rev-parse", "HEAD"]:
+                    return SimpleNamespace(stdout="b" * 40 + "\n")
+                return SimpleNamespace(stdout="")
+            with patch("sunshinecloud.adapters.forge.run", side_effect=fake_run):
+                with self.assertRaisesRegex(SunshineCloudError, "commit mismatch"):
+                    _clone_at_commit("https://example.com/repo.git", "a" * 40, target)
+            self.assertFalse(target.exists())
+            self.assertEqual(list(root.glob(".checkout.clone-*")), [])
+
+    def test_source_switch_failure_restores_previous_source_and_config_states(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = replace(load_manifest("forge"), application_path=str(root / "forge"))
+            old = Path(manifest.application_path)
+            (old / ".git").mkdir(parents=True)
+            (old / "config_states").mkdir()
+            (old / "config_states" / "user-state.json").write_text('{"keep":true}')
+            (old / "old-source.txt").write_text("old")
+            def clone(_repository, _commit, target):
+                target.mkdir()
+                (target / ".git").mkdir()
+                (target / "new-source.txt").write_text("new")
+            with patch("sunshinecloud.adapters.forge._clone_at_commit", side_effect=clone), patch("sunshinecloud.adapters.forge._install_pinned_repositories"), patch("sunshinecloud.adapters.forge._verify_source"):
+                with self.assertRaisesRegex(RuntimeError, "injected"):
+                    with _application_source(manifest):
+                        raise RuntimeError("injected activation failure")
+            self.assertTrue((old / "old-source.txt").is_file())
+            self.assertFalse((old / "new-source.txt").exists())
+            self.assertEqual((old / "config_states" / "user-state.json").read_text(), '{"keep":true}')
+            self.assertEqual(list(root.glob(".forge.backup-*")), [])
+
+
+    def test_reinstall_restores_config_states_from_persistent_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = replace(load_manifest("forge"), application_path=str(root / "forge"), data_path=str(root / "data"))
+            persistent = Path(manifest.data_path) / "config_states"
+            persistent.mkdir(parents=True)
+            (persistent / "user-state.json").write_text('{"keep":true}')
+            def clone(_repository, _commit, target):
+                target.mkdir()
+                (target / ".git").mkdir()
+            with patch("sunshinecloud.adapters.forge._clone_at_commit", side_effect=clone), patch("sunshinecloud.adapters.forge._install_pinned_repositories"), patch("sunshinecloud.adapters.forge._verify_source"):
+                with _application_source(manifest) as application:
+                    self.assertEqual(
+                        (application / "config_states" / "user-state.json").read_text(),
+                        '{"keep":true}',
+                    )
+            self.assertFalse(persistent.exists())
+            self.assertTrue((Path(manifest.application_path) / "config_states" / "user-state.json").is_file())
+
+
+    def test_source_transaction_refuses_existing_unmanaged_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = replace(load_manifest("forge"), application_path=str(root / "forge"))
+            app = Path(manifest.application_path)
+            app.mkdir()
+            marker = app / "user-file.txt"
+            marker.write_text("keep")
+            with self.assertRaisesRegex(SunshineCloudError, "unmanaged Forge source directory"):
+                with _application_source(manifest):
+                    pass
+            self.assertEqual(marker.read_text(), "keep")
+
+    def test_reconfigure_recovers_a_missing_supervisor_program_from_durable_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = replace(
+                load_manifest("forge"),
+                application_path=str(root / "app"),
+                environment_path=str(root / "env"),
+                data_path=str(root / "data"),
+            )
+            adapter = ForgeAdapter(manifest)
+            data = Path(manifest.data_path)
+            data.mkdir()
+            record = {"backend": "cpu", "service_state": "running", "python_requirement": "3.10", "pytorch": {"torch": "2.3.1", "torchvision": "0.18.1", "cuda": None}}
+            calls = []
+            def control(program, action, app_id):
+                calls.append(action)
+                if action == "status" and calls.count("status") == 1:
+                    raise SunshineCloudError("ERROR (no such process)")
+                if action == "status":
+                    return "sunshinecloud-forge STOPPED"
+                return "ok"
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.forge.require_administrator"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.application_lock", return_value=nullcontext()))
+                stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
+                stack.enter_context(patch.object(adapter, "_data_root", return_value=data))
+                stack.enter_context(patch.object(adapter, "_ensure_data_directories"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.assert_no_symlink_components"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge._verify_source"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.secure_tree"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.secure_runtime_metadata"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.verify_application_permissions"))
+                stack.enter_context(patch.object(adapter, "_prepare_config_states"))
+                stack.enter_context(patch.object(adapter, "_configure_git_safe_directory"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.validate_python_environment", return_value=SimpleNamespace(python=Path("/usr/bin/python3"))))
+                stack.enter_context(patch.object(adapter, "_validate_torch"))
+                stack.enter_context(patch.object(adapter, "_require_gpu", return_value=True))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.manager_is_running", return_value=True))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.config_snapshot", return_value=None))
+                generate = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.generate_config"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.control", side_effect=control))
+                stack.enter_context(patch.object(adapter, "wait_for_healthcheck", return_value=True))
+                set_state = stack.enter_context(patch.object(adapter, "_set_service_state"))
+                self.assertTrue(adapter.reconfigure_service())
+            generate.assert_called_once_with(manifest, allow_inactive=True, autostart=True)
+            self.assertIn("start", calls)
+            set_state.assert_called_once_with("running")
+
+
+    def _make_minimal_git_source(self, root):
+        app = root / "forge"
+        app.mkdir()
+        subprocess.run(["git", "init", str(app)], check=True, capture_output=True)
+        subprocess.run(["git", "config", "user.name", "Forge Test"], cwd=app, check=True)
+        subprocess.run(["git", "config", "user.email", "forge-test@example.invalid"], cwd=app, check=True)
+        (app / ".gitignore").write_text("repositories/\nconfig_states/\n*.cache\n")
+        (app / "tracked.txt").write_text("pinned source")
+        subprocess.run(["git", "add", ".gitignore", "tracked.txt"], cwd=app, check=True)
+        subprocess.run(["git", "commit", "-m", "fixture"], cwd=app, check=True, capture_output=True)
+        subprocess.run(["git", "remote", "add", "origin", "https://github.com/lllyasviel/stable-diffusion-webui-forge"], cwd=app, check=True)
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=app, check=True, capture_output=True, text=True).stdout.strip()
+        (app / "repositories").mkdir()
+        (app / "repositories" / "assets-placeholder").write_text("runtime checkout")
+        (app / "config_states").mkdir()
+        (app / "config_states" / "state.json").write_text("{}")
+        return app, commit
+
+    def test_source_integrity_allows_only_the_two_ignored_runtime_directories(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app, commit = self._make_minimal_git_source(root)
+            manifest = replace(load_manifest("forge"), commit=commit)
+            with patch("sunshinecloud.adapters.forge._verify_repository"):
+                _verify_source(app, manifest)
+
+    def test_source_integrity_rejects_unexpected_ignored_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app, commit = self._make_minimal_git_source(root)
+            (app / "unexpected.cache").write_text("must not be ignored")
+            manifest = replace(load_manifest("forge"), commit=commit)
+            with patch("sunshinecloud.adapters.forge._verify_repository"):
+                with self.assertRaisesRegex(SunshineCloudError, "unexpected local or ignored files"):
+                    _verify_source(app, manifest)
+
+
+    def _prepare_uninstall_fixture(self, root):
+        manifest = replace(
+            load_manifest("forge"),
+            application_path=str(root / "app"),
+            environment_path=str(root / "env"),
+            data_path=str(root / "data"),
+        )
+        app = Path(manifest.application_path)
+        environment = Path(manifest.environment_path)
+        data = Path(manifest.data_path)
+        config_dir = root / "supervisor"
+        state_dir = root / "state"
+        app.mkdir()
+        environment.mkdir()
+        data.mkdir()
+        config_dir.mkdir()
+        state_dir.mkdir()
+        (app / "config_states").mkdir()
+        (app / "config_states" / "saved.json").write_text('{"saved":true}')
+        (data / "models").mkdir()
+        (data / "models" / "keep.safetensors").write_text("user model")
+        config = config_dir / "sunshinecloud-forge.conf"
+        config.write_text(
+            "[program:sunshinecloud-forge]\\n"
+            "command=/usr/bin/sunshinecloud-internal-run forge\\n"
+        )
+        state = state_dir / "forge.json"
+        state.write_text('{"application":"forge"}')
+        return manifest, app, environment, data, config_dir, state_dir, config, state
+
+    def test_default_uninstall_preserves_models_and_config_states(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest, app, environment, data, config_dir, state_dir, config, state = self._prepare_uninstall_fixture(root)
+            adapter = ForgeAdapter(manifest)
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.forge.require_administrator"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.application_lock", return_value=nullcontext()))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.STATE_DIR", state_dir))
+                stack.enter_context(patch.object(adapter, "_installation_record", return_value={"application": "forge"}))
+                stack.enter_context(patch.object(adapter, "_assert_uninstall_ownership"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.CONFIG_DIR", config_dir))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.manager_is_running", return_value=False))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.config_snapshot", return_value=None))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.remove_config", side_effect=lambda _manifest: config.unlink(missing_ok=True)))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.pwd.getpwnam", return_value=SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())))
+                adapter.uninstall()
+            self.assertFalse(app.exists())
+            self.assertFalse(environment.exists())
+            self.assertFalse(state.exists())
+            self.assertTrue((data / "models" / "keep.safetensors").is_file())
+            self.assertEqual((data / "config_states" / "saved.json").read_text(), '{"saved":true}')
+
+    def test_explicit_purge_uninstall_removes_persistent_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest, app, environment, data, config_dir, state_dir, config, state = self._prepare_uninstall_fixture(root)
+            adapter = ForgeAdapter(manifest)
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.forge.require_administrator"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.application_lock", return_value=nullcontext()))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.STATE_DIR", state_dir))
+                stack.enter_context(patch.object(adapter, "_installation_record", return_value={"application": "forge"}))
+                stack.enter_context(patch.object(adapter, "_assert_uninstall_ownership"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.CONFIG_DIR", config_dir))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.manager_is_running", return_value=False))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.config_snapshot", return_value=None))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.remove_config", side_effect=lambda _manifest: config.unlink(missing_ok=True)))
+                adapter.uninstall(purge_data=True)
+            self.assertFalse(app.exists())
+            self.assertFalse(environment.exists())
+            self.assertFalse(state.exists())
+            self.assertFalse(data.exists())
+
+
+
+    def test_torch_smoke_import_uses_forge_cli_args_and_cpu_mode(self):
+        adapter = ForgeAdapter(load_manifest("forge"))
+        torch_info = json.dumps(
+            {"torch": "2.3.1", "torchvision": "0.18.1", "cuda": None}
+        )
+        with patch(
+            "sunshinecloud.adapters.forge.run",
+            side_effect=[SimpleNamespace(stdout=torch_info), SimpleNamespace(stdout="")],
+        ) as mocked_run:
+            adapter._validate_torch("cpu", Path("/opt/sunshinecloud/environments/forge/bin/python"))
+        command = mocked_run.call_args_list[1].args[0]
+        self.assertEqual(command[:5], [
+            shutil.which("runuser"), "--user", "forge", "--", "env"
+        ])
+        self.assertIn("HOME=/var/lib/sunshinecloud/forge", command)
+        self.assertIn("PYTHONNOUSERSITE=1", command)
+        self.assertIn("PYTHONDONTWRITEBYTECODE=1", command)
+        cli_args = next(item for item in command if item.startswith("COMMANDLINE_ARGS="))
+        self.assertIn("--data-dir /var/lib/sunshinecloud/forge", cli_args)
+        self.assertIn("--always-cpu", cli_args)
+        self.assertIn("--skip-prepare-environment", cli_args)
+        self.assertEqual(command[10], "/opt/sunshinecloud/environments/forge/bin/python")
+        self.assertNotIn("import ldm", command[-1])
+
+    def test_upgrade_source_validation_uses_recorded_previous_commit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app, installed_commit = self._make_minimal_git_source(root)
+            manifest = load_manifest("forge")
+            previous_repositories = {
+                item["name"]: item["commit"] for item in manifest.repositories
+            }
+            with patch("sunshinecloud.adapters.forge._verify_repository"):
+                _verify_source(
+                    app,
+                    manifest,
+                    expected_commit=installed_commit,
+                    expected_repositories=previous_repositories,
+                )
+            with patch("sunshinecloud.adapters.forge._verify_repository"):
+                with self.assertRaisesRegex(SunshineCloudError, "source revision mismatch"):
+                    _verify_source(app, manifest)
+
+
+    def test_application_source_uses_previous_record_when_staging_an_upgrade(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = replace(load_manifest("forge"), application_path=str(root / "forge"))
+            app = Path(manifest.application_path)
+            (app / ".git").mkdir(parents=True)
+            (app / "config_states").mkdir()
+            (app / "config_states" / "state.json").write_text('{"preserve":true}')
+            previous_repositories = {
+                item["name"]: item["commit"] for item in manifest.repositories
+            }
+            previous_record = {
+                "commit": "a" * 40,
+                "repositories": previous_repositories,
+            }
+            verified = []
+            def fake_verify(source, selected_manifest, **kwargs):
+                verified.append((source, kwargs))
+            def fake_clone(_repository, _commit, target):
+                target.mkdir()
+                (target / ".git").mkdir()
+            with patch("sunshinecloud.adapters.forge._verify_source", side_effect=fake_verify), \
+                 patch("sunshinecloud.adapters.forge._clone_at_commit", side_effect=fake_clone), \
+                 patch("sunshinecloud.adapters.forge._install_pinned_repositories"):
+                with _application_source(manifest, previous_record=previous_record) as staged:
+                    self.assertEqual(staged, app)
+                    self.assertEqual(
+                        (staged / "config_states" / "state.json").read_text(),
+                        '{"preserve":true}',
+                    )
+            self.assertEqual(verified[0][1]["expected_commit"], "a" * 40)
+            self.assertEqual(
+                verified[0][1]["expected_repositories"],
+                previous_repositories,
+            )
+            self.assertEqual(verified[1][1], {})
+
+
+    def test_reconfigure_readiness_failure_restores_previous_running_service(self):
+        manifest = load_manifest("forge")
+        adapter = ForgeAdapter(manifest)
+        data = Path("/var/lib/sunshinecloud/forge")
+        record = {
+            "backend": "cpu",
+            "service_state": "running",
+            "python_requirement": "3.10",
+            "pytorch": {"torch": "2.3.1", "torchvision": "0.18.1", "cuda": None},
+        }
+        calls = []
+        def control(_program, action, _application_id):
+            calls.append(action)
+            if action == "status" and calls.count("status") == 1:
+                raise SunshineCloudError("ERROR (no such process)")
+            if action == "status":
+                return "sunshinecloud-forge STOPPED"
+            return "OK"
+        with ExitStack() as stack:
+            stack.enter_context(patch("sunshinecloud.adapters.forge.require_administrator"))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.application_lock", return_value=nullcontext()))
+            stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
+            stack.enter_context(patch.object(adapter, "_data_root", return_value=data))
+            stack.enter_context(patch.object(adapter, "_ensure_data_directories"))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.assert_no_symlink_components"))
+            stack.enter_context(patch("sunshinecloud.adapters.forge._verify_source"))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.secure_tree"))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.secure_runtime_metadata"))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.verify_application_permissions"))
+            stack.enter_context(patch.object(adapter, "_prepare_config_states"))
+            stack.enter_context(patch.object(adapter, "_configure_git_safe_directory"))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.validate_python_environment", return_value=SimpleNamespace(python=Path("/usr/bin/python3"))))
+            stack.enter_context(patch.object(adapter, "_validate_torch"))
+            stack.enter_context(patch.object(adapter, "_require_gpu", return_value=True))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.manager_is_running", return_value=True))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.config_snapshot", return_value={"old": "config"}))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.generate_config"))
+            stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.control", side_effect=control))
+            restore = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.restore_config"))
+            wait = stack.enter_context(patch.object(adapter, "wait_for_healthcheck", side_effect=[False, True]))
+            set_state = stack.enter_context(patch.object(adapter, "_set_service_state"))
+            with self.assertRaisesRegex(SunshineCloudError, "previous service state was restored"):
+                adapter.reconfigure_service()
+        self.assertEqual(calls, ["status", "status", "start", "stop", "start"])
+        self.assertEqual(wait.call_count, 2)
+        restore.assert_called_once_with(manifest, {"old": "config"})
+        set_state.assert_called_once_with("running")
+
+    def test_source_verification_rejects_symlinked_repository_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "forge"
+            app.mkdir()
+            (app / ".git").mkdir()
+            outside = root / "outside"
+            outside.mkdir()
+            (app / "repositories").symlink_to(outside, target_is_directory=True)
+            with patch("sunshinecloud.adapters.forge.run", side_effect=[
+                SimpleNamespace(stdout="https://github.com/lllyasviel/stable-diffusion-webui-forge\n"),
+                SimpleNamespace(stdout=load_manifest("forge").commit + "\n"),
+                SimpleNamespace(stdout=""),
+                SimpleNamespace(stdout=""),
+            ]):
+                with self.assertRaisesRegex(SunshineCloudError, "repositories directory is missing or unsafe"):
+                    _verify_source(app, load_manifest("forge"))
+
+
+if __name__ == "__main__":
+    unittest.main()
