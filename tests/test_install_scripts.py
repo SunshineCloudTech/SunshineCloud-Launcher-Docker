@@ -49,8 +49,10 @@ class OfficialInstallerScriptsTest(unittest.TestCase):
 
     def test_application_install_is_explicit_and_uses_admin_cli(self):
         self.assertIn('--with-automatic1111', self.common)
-        self.assertIn('--backend cpu|cuda-12.6|cuda-12.8', self.common)
-        self.assertIn('sudo sunshinecloud-admin install automatic1111 --backend "$backend"', self.common)
+        self.assertIn('--application APP', self.common)
+        self.assertIn('--backend BACKEND', self.common)
+        self.assertIn('sudo sunshinecloud-admin install "$application" --backend "$backend"', self.common)
+        self.assertIn('load_manifest(application)', self.common)
         self.assertIn('No package purge was performed', self.common)
 
     def test_platform_declares_base_runtime_dependencies_without_caddy(self):
