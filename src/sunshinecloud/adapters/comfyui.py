@@ -603,17 +603,30 @@ class ComfyUIAdapter(ApplicationAdapter):
                 environment_user=self.manifest.user,
                 environment_group=self.manifest.user,
             )
+            if not validate_python_environment(
+                environment,
+                self.manifest.python,
+                application_id=self.manifest.id,
+                require_root_owned_metadata=True,
+            ):
+                raise SunshineCloudError("ComfyUI managed Python environment validation failed")
+            if supervisor.manager_is_running():
+                try:
+                    current = supervisor.control(
+                        self.manifest.supervisor_program, "status", self.manifest.id
+                    )
+                    was_running = "RUNNING" in current
+                except SunshineCloudError:
+                    was_running = False
+            else:
+                was_running = False
+            supervisor.generate_config(self.manifest, allow_inactive=True)
             report = self._installation_report()
             if report["state"] in ("not-installed", "incomplete"):
                 raise SunshineCloudError(
                     f"cannot reconfigure incomplete ComfyUI installation: {report['state']}: "
                     + "; ".join(report["issues"])
                 )
-            current = supervisor.control(
-                self.manifest.supervisor_program, "status", self.manifest.id
-            )
-            was_running = "RUNNING" in current
-            supervisor.generate_config(self.manifest, allow_inactive=True)
             if was_running:
                 supervisor.control(self.manifest.supervisor_program, "restart", self.manifest.id)
                 if not self.wait_for_healthcheck():
@@ -638,11 +651,17 @@ class ComfyUIAdapter(ApplicationAdapter):
                 assert_no_symlink_components(path)
                 if path.is_symlink():
                     raise SunshineCloudError(f"refusing to uninstall a symlink path: {path}")
-            config_path = supervisor.CONFIG_DIR / f"{self.manifest.supervisor_program}.conf"
-            if config_path.is_file() and not config_path.is_symlink():
-                current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
-                if "RUNNING" in current:
-                    supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
+            if supervisor.manager_is_running():
+                try:
+                    current = supervisor.control(
+                        self.manifest.supervisor_program, "status", self.manifest.id
+                    )
+                    if "RUNNING" in current:
+                        supervisor.control(
+                            self.manifest.supervisor_program, "stop", self.manifest.id
+                        )
+                except SunshineCloudError:
+                    pass
             supervisor.remove_config(self.manifest)
             for path in (Path(self.manifest.application_path), Path(self.manifest.environment_path)):
                 if path.exists():
