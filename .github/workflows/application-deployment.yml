@@ -544,13 +544,13 @@ jobs:
           sudo find "$environment" -maxdepth 2 \( -name 'conda-meta' -o -name 'sunshinecloud-runtime.json' \) -printf '%M %u:%g %p -> %l\\n' || true
           sudo readlink -f "$environment"
           echo "Check conda-meta before micromamba inventory query"
-          test -d "$environment/conda-meta"
+          sudo test -d "$environment/conda-meta"
           sudo /opt/sunshinecloud/bin/micromamba list --json -p "$environment" >/tmp/forge-final-prefix-packages.json || true
           echo "Final prefix immediately after micromamba inventory query:"
           sudo ls -ld "$environment/conda-meta" || true
           sudo cat /tmp/forge-final-prefix-packages.json | head -c 1000 || true
           test -d "$environment/conda-meta"
-          test -f "$environment/sunshinecloud-runtime.json"
+          sudo test -f "$environment/sunshinecloud-runtime.json"
           test "$(sudo stat -c '%U:%G:%a' "$environment/sunshinecloud-runtime.json")" = "root:root:640"
           sudo -u forge test -x "$python"
           echo "Forge data ownership and permissions before nested directory creation:"
