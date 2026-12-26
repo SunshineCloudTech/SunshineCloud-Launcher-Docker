@@ -3,7 +3,7 @@
 **Audit baseline:** `84ba1f0ec705052d31ba7cc758c604abfd3dc9d5`  
 **P1.6 implementation merge:** `13095d5ba75bf49340fd8392c5168ae6868c5994`  
 **P1 completion-status documentation merge:** `e0aa219c8b19dd3552ac0ef7ae39c956e88d9bd2`  
-**Status:** P0.1–P0.8 and P1.1–P1.6 complete. P2 Runtime Management is the next implementation stage.
+**Status:** P0.1–P0.8 and P1.1–P1.6 complete. P2.2 shared lifecycle foundation is complete; P2.3 is under corrective implementation because the original PR #15 used a standalone uv venv creator contrary to ADR-001.
 
 ## Repository facts
 
@@ -31,6 +31,14 @@
 | P1.5 Permissions and CLI contract | Complete | PR #25 merged at `8decbeca59c81d24b356b730f337eeae8e87f6d4`. Central `authorize_command` policy covers admin, application-access, read-only and launch install-or-start decisions; unknown commands fail closed. Added typed permission errors, complete V1.0 CLI/argument/authorization/error-code documentation, README link and matrix tests. Debian 12/13 package, Ubuntu 24.04/26.04 and Debian 12/13 installer validation, plus Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment passed. |
 | P1.6 A1111 contract regression | Complete | PR #26 merged at `13095d5ba75bf49340fd8392c5168ae6868c5994`. Added explicit `ApplicationAdapter` contract regression tests for required methods, capabilities, common preconditions and postconditions, and incomplete-state rejection. Latest-head Debian 12/13 package tests and Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment passed. Physical GPU inference is not claimed because no eligible runner is available. |
 
+## P2 progress
+
+| Item | Status | Evidence and remaining work |
+|---|---|---|
+| P2.1 Architecture and delivery plan | Complete | PR #13 merged; P2.2–P2.7 exit criteria and A1111 compatibility boundaries are documented. The approved ADR and F03 runtime rule require Micromamba ownership. |
+| P2.2 Shared lifecycle foundation | Complete | PR #14 merged at \`d1126765b604b097d8eaee65b82faa7c684eb532\`. Includes explicit adapter registry/capabilities, structured operation outcomes, atomic JSON sidecars, shared argv-based command execution with timeout and separate output streams, administrative operation logging, and credential redaction. Final-head Debian package and Ubuntu deployment checks passed (runs \`51825037958\` and \`51825037902\` on PR head \`9a3fc2138c7424f3ac1fc04c4c9e43f307809b7e\`). |
+| P2.3 Python runtime/dependency primitives | Corrective implementation in progress | Original PR #15 (\`bc6a3cb76b669d8f63537053c8b5c976b0c463d5\`, merged as \`84ba1f0ec705052d31ba7cc758c604abfd3dc9d5\`) added useful interpreter inspection, uv package installation, metadata, and staged rollback, but its environment creator used standalone \`uv venv\`. That conflicts with ADR-001 and F03. The corrective PR replaces environment creation with \`runtime.create_environment\` (Micromamba), makes manager declarations explicit in Manifest, validates ownership metadata, and changes deployment integration to require real Micromamba + uv. Not complete until latest-head CI and real integration pass. |
+ 
 ## F01-F09 status
 
 | Module | Status | Evidence and gap |
