@@ -24,7 +24,7 @@ class ComfyUIAdapterTest(unittest.TestCase):
         capabilities = self.adapter.capabilities
         self.assertEqual(
             capabilities.compute_backends,
-            ("cpu", "cuda-12.6", "cuda-13.2"),
+            ("cpu", "cuda-12.6", "cuda-13.0"),
         )
         self.assertEqual(capabilities.default_compute_backend, "cpu")
         self.assertTrue(capabilities.installation_report)
@@ -83,13 +83,13 @@ class ComfyUIAdapterTest(unittest.TestCase):
     def test_torch_validation_checks_exact_wheel_versions_and_cuda(self, run_mock):
         run_mock.side_effect = [
             MagicMock(stdout=json.dumps({
-                "torch": "2.15.0",
-                "torchvision": "0.29.2",
-                "cuda": "13.2",
+                "torch": "2.14.1",
+                "torchvision": "0.29.1",
+                "cuda": "13.0",
             })),
             MagicMock(stdout=""),
         ]
-        self.adapter._validate_torch("cuda-13.2", Path("/opt/env/bin/python"))
+        self.adapter._validate_torch("cuda-13.0", Path("/opt/env/bin/python"))
         self.assertEqual(run_mock.call_count, 2)
         self.assertIn("torchvision.__version__", run_mock.call_args_list[0].args[0][-1])
         self.assertEqual(run_mock.call_args_list[1].kwargs["cwd"], Path(self.manifest.application_path))
@@ -97,9 +97,9 @@ class ComfyUIAdapterTest(unittest.TestCase):
     @patch("sunshinecloud.adapters.comfyui.run")
     def test_torch_validation_rejects_wrong_cuda_runtime(self, run_mock):
         run_mock.return_value = MagicMock(stdout=json.dumps({
-            "torch": "2.15.0",
-            "torchvision": "0.29.2",
-            "cuda": "13.0",
+            "torch": "2.14.1",
+            "torchvision": "0.29.1",
+            "cuda": "13.2",
         }))
         with self.assertRaisesRegex(Exception, "PyTorch runtime mismatch"):
             self.adapter._validate_torch("cuda-13.2", Path("/opt/env/bin/python"))
