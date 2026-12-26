@@ -378,6 +378,9 @@ jobs:
           sudo -u comfyui env HOME=/home/comfyui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/comfyui'
           sudo -u comfyui env HOME=/home/comfyui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n comfyui python --version
           test "$(sudo stat -c '%U:%G' "$environment")" = "comfyui:comfyui"
+          grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
+          grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
+          sudo -u comfyui env HOME=/home/comfyui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python --version
           grep -Eq '^use_uv:[[:space:]]*true$' /home/comfyui/.condarc
           grep -Eq '^always_copy:[[:space:]]*true$' /home/comfyui/.condarc
           if find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'ComfyUI environment contains shared hardlinks' >&2; exit 1; fi
@@ -568,6 +571,9 @@ jobs:
           sudo -u forge env HOME=/home/forge MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/forge'
           sudo -u forge env HOME=/home/forge MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n forge python --version
           test "$(sudo stat -c '%U:%G' "$environment")" = "forge:forge"
+          grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
+          grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
+          sudo -u forge env HOME=/home/forge MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python --version
           grep -Eq '^use_uv:[[:space:]]*true$' /home/forge/.condarc
           grep -Eq '^always_copy:[[:space:]]*true$' /home/forge/.condarc
           if find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'Forge environment contains shared hardlinks' >&2; exit 1; fi
