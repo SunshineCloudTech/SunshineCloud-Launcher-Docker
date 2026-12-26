@@ -76,6 +76,7 @@
     ],
     "environment": {
       "PYTHONNOUSERSITE": "1",
+      "PYTHONDONTWRITEBYTECODE": "1",
       "PIP_DISABLE_PIP_VERSION_CHECK": "1",
       "HF_HUB_DISABLE_TELEMETRY": "1",
       "DO_NOT_TRACK": "1",
