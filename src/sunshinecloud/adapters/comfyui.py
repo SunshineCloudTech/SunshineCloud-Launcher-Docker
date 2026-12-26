@@ -473,7 +473,10 @@ class ComfyUIAdapter(ApplicationAdapter):
                             require_root_owned_metadata=True,
                         )
                         self._validate_torch(backend, validated.python)
-                        supervisor.generate_config(self.manifest)
+                        gpu_available = self._backend_gpu_available(
+                            backend, allow_missing_gpu=True
+                        )
+                        defer_start = backend.startswith("cuda-") and not gpu_available
                         self._write_record({
                             "application": self.manifest.id,
                             "name": self.manifest.name,
@@ -500,12 +503,29 @@ class ComfyUIAdapter(ApplicationAdapter):
                                 "type": self.manifest.healthcheck_type,
                                 "path": self.manifest.healthcheck_path,
                             },
-                            "service_state": "running" if was_running else "installed",
+                            "service_state": (
+                                "installed" if defer_start else
+                                "running" if was_running else "installed"
+                            ),
                         })
-
+                        supervisor.generate_config(
+                            self.manifest, autostart=not defer_start
+                        )
                         current = supervisor.control(
                             self.manifest.supervisor_program, "status", self.manifest.id
                         )
+                        if defer_start:
+                            if _service_is_active(current):
+                                supervisor.control(
+                                    self.manifest.supervisor_program, "stop", self.manifest.id
+                                )
+                            self._set_service_state("installed")
+                            logging.getLogger("sunshinecloud.install").warning(
+                                "ComfyUI %s software environment installed; service start deferred "
+                                "because no NVIDIA GPU is visible on this host",
+                                backend,
+                            )
+                            return
                         if not _service_is_active(current):
                             supervisor.control(
                                 self.manifest.supervisor_program, "start", self.manifest.id
