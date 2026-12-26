@@ -101,7 +101,7 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "init-runtime":
             require_administrator()
-            with operation_log("core", "init-runtime", None, ["init-runtime"]) as log_path:
+            with _operation_manager().run("core", "init-runtime", None, ["init-runtime"]) as log_path:
                 print(f"Runtime initialization log: {log_path}", file=sys.stderr)
                 record = initialize_core_tools()
             print(json.dumps(record, indent=2, sort_keys=True))
