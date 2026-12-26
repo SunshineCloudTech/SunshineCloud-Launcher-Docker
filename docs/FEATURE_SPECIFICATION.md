@@ -12,7 +12,7 @@ Support install, validate, configure, launch/start, stop, restart, status, logs,
 
 ## F03 — Python and Runtime Management
 
-Support isolated per-application environments. Micromamba is an optional Conda-style backend; venv and uv are supported environment technologies. Runtime ownership and backend selection must be explicit in state/manifest data. The platform must not silently adopt or overwrite an environment it does not own. Validate Python executable, environment metadata, dependency installation, isolation, and rollback. PyTorch/CUDA combinations are declared and validated per application; do not infer compatibility from a CUDA label alone.
+Support isolated, per-application Python environments with Micromamba as a required platform component and the authoritative creator/manager of platform-owned environment prefixes. uv is bundled and runs inside the selected Micromamba-managed environment to install and resolve Python packages efficiently; uv is not an environment manager and must not replace Micromamba. A venv may be used only as an explicitly declared and tested implementation detail inside a Micromamba-managed prefix, never as an alternative owner/backend. Runtime ownership, Python version, environment path, and dependency policy must be explicit in manifest/state. The platform must verify ownership before modifying, replacing, or removing an environment and must never silently adopt or overwrite unmanaged environments. Validate real environment creation, interpreter/version, metadata, dependency installation/import, isolation, replacement/rollback, and supported OS behavior. PyTorch/CUDA combinations are declared and validated per application; do not infer compatibility from a CUDA label alone.
 
 ## F04 — Model Management
 
