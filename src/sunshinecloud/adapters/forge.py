@@ -148,16 +148,22 @@ def _verify_source(application: Path, manifest: Manifest) -> None:
     # directories intentionally excluded from the upstream source cleanliness
     # check. They are independently validated below.
     status = run(
-        [
-            "git", "status", "--porcelain=v1", "--untracked-files=all",
-            "--ignored=matching", "--", ".",
-            ":(exclude)repositories", ":(exclude)config_states",
-        ],
+        ["git", "status", "--porcelain=v1", "--untracked-files=all"],
         cwd=application,
     ).stdout.strip()
-    if status:
+    ignored = run(
+        ["git", "ls-files", "--others", "--ignored", "--exclude-standard"],
+        cwd=application,
+    ).stdout.splitlines()
+    unexpected_ignored = [
+        item for item in ignored
+        if not item.startswith("repositories/") and not item.startswith("config_states/")
+    ]
+    if status or unexpected_ignored:
+        details = [status] if status else []
+        details.extend(f"ignored: {item}" for item in unexpected_ignored)
         raise SunshineCloudError(
-            f"Forge source contains unexpected local or ignored files: {status}"
+            "Forge source contains unexpected local or ignored files: " + "; ".join(details)
         )
     repositories_root = application / "repositories"
     if repositories_root.is_symlink() or not repositories_root.is_dir():
@@ -737,13 +743,6 @@ class ForgeAdapter(ApplicationAdapter):
                     rollback_errors.append(f"installation record: {rollback_error}")
                 if not rollback_errors:
                     try:
-                        current = supervisor.control(
-                            self.manifest.supervisor_program, "status", self.manifest.id
-                        )
-                        if _service_is_active(current):
-                            supervisor.control(
-                                self.manifest.supervisor_program, "stop", self.manifest.id
-                            )
                         if was_running:
                             supervisor.control(
                                 self.manifest.supervisor_program, "start", self.manifest.id
@@ -752,6 +751,15 @@ class ForgeAdapter(ApplicationAdapter):
                                 rollback_errors.append(
                                     "previous Forge instance did not recover HTTP readiness"
                                 )
+                        else:
+                            try:
+                                supervisor.control(
+                                    self.manifest.supervisor_program, "stop", self.manifest.id
+                                )
+                            except SunshineCloudError as stop_error:
+                                message = str(stop_error).lower()
+                                if "no such process" not in message and "no such group" not in message:
+                                    raise
                     except Exception as rollback_error:
                         rollback_errors.append(f"previous service state: {rollback_error}")
                 if rollback_errors:
