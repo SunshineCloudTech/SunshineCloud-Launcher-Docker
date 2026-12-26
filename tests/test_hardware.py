@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from sunshinecloud.errors import SunshineCloudError
-from sunshinecloud.hardware import cuda_runtime_status, validate_backend
+from sunshinecloud.hardware import (\n    cuda_runtime_status, nvidia_status, validate_backend, validate_cuda_backend_host,\n)
 
 
 class HardwareTest(unittest.TestCase):
@@ -37,6 +37,51 @@ class HardwareTest(unittest.TestCase):
             {"backend": "cuda-13.2", "gpu": None},
         )
         smi_mock.assert_not_called()
+
+    def test_cuda_13_2_requires_driver_580(self):
+        with self.assertRaisesRegex(SunshineCloudError, "driver 580 or newer"):
+            validate_cuda_backend_host("cuda-13.2", {
+                "gpu_present": True,
+                "driver_version": "579.99.01",
+                "compute_capabilities": ["8.6"],
+            })
+
+    def test_cuda_13_2_requires_turing_or_newer(self):
+        with self.assertRaisesRegex(SunshineCloudError, "Turing"):
+            validate_cuda_backend_host("cuda-13.2", {
+                "gpu_present": True,
+                "driver_version": "580.95.05",
+                "compute_capabilities": ["6.1"],
+            })
+
+    def test_cuda_13_2_accepts_supported_driver_and_architecture(self):
+        validate_cuda_backend_host("cuda-13.2", {
+            "gpu_present": True,
+            "driver_version": "580.95.05",
+            "compute_capabilities": ["8.6", "8.9"],
+        })
+
+    def test_cuda_13_2_host_check_is_skipped_without_visible_gpu(self):
+        validate_cuda_backend_host("cuda-13.2", {
+            "gpu_present": False,
+            "driver_version": None,
+            "compute_capabilities": [],
+        })
+
+    @patch("sunshinecloud.hardware.shutil.which", return_value="/usr/bin/nvidia-smi")
+    @patch("sunshinecloud.hardware.subprocess.run")
+    def test_nvidia_status_reports_compute_capability(self, run_mock, _which):
+        run_mock.return_value = subprocess.CompletedProcess(
+            args=["nvidia-smi"],
+            returncode=0,
+            stdout="Test GPU, 580.95.05, 24576 MiB, 8.6\\n",
+            stderr="",
+        )
+        status = nvidia_status()
+        self.assertTrue(status["gpu_present"])
+        self.assertEqual(status["driver_version"], "580.95.05")
+        self.assertEqual(status["compute_capability"], "8.6")
+        self.assertEqual(status["compute_capabilities"], ["8.6"])
 
     def test_unknown_backend_is_rejected(self):
         with self.assertRaisesRegex(SunshineCloudError, "unsupported backend"):
