@@ -55,7 +55,7 @@ HELP
   done
 
   case "$backend" in
-    cpu|cuda-12.6|cuda-12.8|cuda-13.2) ;;
+    cpu|cuda-12.6|cuda-12.8|cuda-13.0|cuda-13.2) ;;
     *)
       echo "ERROR: unsupported backend '$backend'" >&2
       return 2
