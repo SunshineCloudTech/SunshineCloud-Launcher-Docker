@@ -1,58 +1,95 @@
 # SunshineCloud AI Platform — Development Roadmap V1.0
 
-**Status:** Authoritative staged roadmap. P0 planning and P1 Platform Core delivery are complete; P2 Runtime Management is next.
+**Status:** Authoritative delivery sequence.  
+**Current stage:** P2.5 Forge adapter implementation and acceptance (blocked by deployment workflow defect on PR #37).  
+**Last reconciled:** 2026-12-26; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for exact evidence.
 
-## P0 — Product and architecture baseline
+## 1. Numbering policy: sequence versus capability groups
 
-- P0.1 Repository audit: inspect current source, packaging, paths, workflows, tests, docs, open PRs, and Actions evidence. Record current SHA and gaps.
-- P0.2 Product vision: define product outcomes, supported applications, non-goals, and principles.
-- P0.3 Feature specification: define F01-F09 behavior and cross-cutting requirements.
-- P0.4 Architecture and directories: define layers, contracts, path policy, compatibility, and migration constraints.
-- P0.5 Roadmap: sequence dependencies, gates, and deliverables.
-- P0.6 Acceptance criteria: define verifiable pass/fail evidence per module and stage.
-- P0.7 Implementation status: map each requirement to existing code/tests/evidence and classify implemented/partial/not implemented.
-- P0.8 Consistency review and delivery: reconcile all authoritative docs and README/legacy docs; fix confirmed release workflow defect with regression tests; inspect latest-SHA CI and merge only when green.
+There are two historical numbering schemes. They must not be treated as competing stage sequences:
 
-## P1 — Platform Core
+- **P0 and P1** are completed baseline and Platform Core stages.
+- **P2.1–P2.7** are the active, executable Phase 2 delivery sequence. Issues and PRs use these identifiers.
+- The older **P2–P7** headings are retained as broad capability groupings from the initial roadmap. They are not additional sequential gates and do not override P2.1–P2.7.
 
-1. **P1.1 Manifest contract:** require explicit schema versions; validate supported versions and reject missing/unsupported versions.
-2. **P1.2 Application registry and adapter contract:** define shared Core interfaces, explicit adapter registration, per-application implementations, and capability declarations.
-3. **P1.3 Operation orchestration:** unify preconditions, application-scoped locks, operation records, execution outcomes, and postcondition checks. Crash recovery/resume remains deferred.
-4. **P1.4 Configuration and errors:** define versioned configuration, typed platform errors, and consistent CLI/API error mapping.
-5. **P1.5 Permissions and CLI contract:** centralize permission/path checks and establish the V1.0 CLI contract without requiring pre-V1.0 CLI compatibility.
-6. **P1.6 A1111 contract regression:** verify the A1111 adapter against the common contract while keeping its implementation application-owned.
+The active sequence is authoritative for execution, dependencies, and stage completion. The broad capability mapping below explains where the original themes are delivered.
 
-**P1 acceptance:** manifest validation, registry/adapter contracts, operation lifecycle/locking/outcome tests, strict versioned configuration, typed error mapping, CLI authorization matrix, and A1111 adapter regression. PRs #21, #22, #25, and #26 supply the implementation and CI evidence. Debian 12/13 package tests, installer validation on Debian 12/13 and Ubuntu 24.04/26.04, and Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment checks are required. Physical GPU inference is not claimed because no eligible GPU runner is available. P1 does not claim Forge/ComfyUI are implemented.
+## 2. Completed baseline
 
-## P2 — Runtime management
+### P0 — Product and architecture baseline
 
-Make Micromamba a required platform runtime component for isolated Python environment creation and ownership. Use bundled uv inside managed environments for fast dependency installation. Declare Python and PyTorch/CUDA policy per application; validate environment ownership, dependency installation, rollback, and supported OS matrix with real integration tests.
+P0.1 repository audit; P0.2 product vision; P0.3 feature specification; P0.4 architecture/path policy; P0.5 roadmap; P0.6 acceptance criteria; P0.7 evidence-based status; P0.8 consistency/release-workflow baseline. **Status: complete** (PR #16 and follow-up evidence recorded in the implementation ledger).
 
-## P3 — Application adapters
+### P1 — Platform Core
 
-Implement/complete AUTOMATIC1111, Forge, and ComfyUI as independent adapter implementations sharing only common Core contracts and reusable primitives. Audit upstream requirements and pin source/dependencies. Acceptance: install, configure, service, readiness, upgrade, rollback, uninstall, and explicit user-data lifecycle for each app on supported environments.
+P1.1 manifest schema; P1.2 registry/adapter contract; P1.3 operation orchestration; P1.4 configuration/errors; P1.5 permissions/CLI contract; P1.6 A1111 contract regression. **Status: complete** (PRs #19, #20, #21, #22, #25, #26; exact-head evidence summarized in the implementation ledger).
 
-## P4 — Model and user data
+P1 completion does not imply all V1.0 functional modules are complete. P1 establishes the shared contracts and foundation.
 
-Design and implement model metadata/providers/tasks/verification/storage/reference/path mapping; backup/restore and data lifecycle. Acceptance: real download/verification, interruption/recovery, reference-safe deletion, backup/restore, and app-specific model visibility.
+## 3. Active delivery sequence
 
-## P5 — Services and diagnostics
+| Stage | Scope and deliverables | Main dependencies | Exit gate |
+|---|---|---|---|
+| **P2.1 Architecture and delivery plan** | Multi-app architecture, scope boundaries, implementation decomposition, acceptance and delivery plan. | P0/P1 decisions | Approved architecture and complete P2.2–P2.7 issue/acceptance map. |
+| **P2.2 Shared lifecycle foundation** | Generic adapter registration/capabilities, operation records/outcomes, command execution, shared lifecycle primitives, logs/redaction and permission/path contracts. | P2.1 | Core contract and failure-path tests; real package/deployment checks for changed surfaces. |
+| **P2.3 Python runtime/dependency primitives** | Micromamba-owned prefixes, uv inside managed environments, manifest runtime policy, dependency installation/inventory and ownership/rollback validation. | P2.2 | Real Micromamba + uv integration, isolation/ownership/rollback, package and supported OS checks. |
+| **P2.4 ComfyUI adapter** | Independent ComfyUI manifest/adapter, pinned upstream/dependencies, CPU/CUDA software setup, service/readiness and data lifecycle. | P2.2, P2.3 | Exact-head package/installer/deployment matrix and app-specific lifecycle evidence; merged PR #33. |
+| **P2.5 Forge adapter** | Independent Forge manifest/adapter, CUDA 12.1 policy, pinned dependencies/auxiliary repositories, upstream bootstrap bypass, service/readiness, data/config_states safety, rollback and CPU/CUDA software acceptance. | P2.2, P2.3; P2.4 provides regression surface, not implementation inheritance | Final-head deployment workflow creates and passes all expected app jobs; CPU lifecycle and CUDA no-GPU deferred-start evidence; package/installer checks; child Issues and final gate closed. **Currently blocked by #94.** |
+| **P2.6 Cross-application integration** | Three-app isolation and simultaneous operation, independent environments/accounts/ports/data, locks, operation records, upgrade/reconfigure/uninstall and rollback interactions. | P2.4 and P2.5 accepted | Issues #47–#51 and full cross-app regression matrix pass on final head. |
+| **P2.7 V1.0 release gate** | Full F01–F09 acceptance, F04 model-management delivery, support matrix, clean install/upgrade/recovery/uninstall, security/data review, release docs/assets and sign-off. | P2.4–P2.6 and required functional modules | Issues #52–#55 plus all mandatory F01–F09 criteria pass; Release artifacts and checksums verified; known limitations published. |
 
-Complete backend-neutral service API using Supervisor; unified logs, diagnostics, redaction, and health evidence. Acceptance: service state transitions, config rollback, diagnostics for injected failures, no secret leakage.
+### Stage dependencies
 
-## P6 — Installation, updates, and delivery
+- P2.1–P2.3 establish shared architecture/runtime prerequisites.
+- P2.4 and P2.5 are independent adapters built on the shared foundation; neither may import another application's adapter implementation.
+- P2.6 begins only after both ComfyUI and Forge have passed their own acceptance gates.
+- P2.7 is the product release gate, not merely a final CI run. It includes required functionality not fully covered by the adapter sequence, notably F04 Model Management and generic F07 data lifecycle.
+- Physical GPU validation is a separate hardware-dependent evidence item. If no eligible GPU is available, report it as unverified and do not claim inference support based on software-only checks.
 
-Harden Debian packages, release idempotency, clean V1.0 install/upgrade/uninstall behavior, version checks, and release documentation. Acceptance: Debian 12/13 package install/upgrade/removal tests, Ubuntu deployment tests, checksums, stale-run protection, and explicit user-data handling.
+## 4. Mapping to the original thematic P2–P7 capability groups
 
-## P7 — Product acceptance
+| Original theme | Capability intent | Active sequence coverage |
+|---|---|---|
+| **P2 Runtime management** | Micromamba/uv ownership, per-app Python and PyTorch/CUDA policy | P2.2–P2.5; cross-app validation in P2.6 |
+| **P3 Application adapters** | Independent A1111/ComfyUI/Forge adapter lifecycle | P2.2 foundation; P2.4 ComfyUI; P2.5 Forge; P2.6 integration |
+| **P4 Model and user data** | F04 model provider/download/storage/reference domain; F07 backup/restore/retention/migration | F07 safety foundations in P2.2–P2.6; full F04 and generic F07 acceptance required by P2.7 |
+| **P5 Services and diagnostics** | F06 Supervisor-backed service API; F08 logs, health and redaction | P2.2 foundation; P2.4/P2.5 app readiness; P2.6 integration; P2.7 full acceptance |
+| **P6 Installation, updates, delivery** | F09 Debian/Release/install/upgrade/uninstall | Package and installer gates throughout P2.2–P2.7; release acceptance in P2.7 |
+| **P7 Product acceptance** | Complete end-to-end V1.0 acceptance | P2.7 |
 
-Run end-to-end acceptance across supported applications, Micromamba-managed environments, uv dependency installation, CPU/CUDA software configurations, storage, service, diagnostics, upgrade/recovery, and release install. Physical GPU inference must be separately run on a suitable GPU host. Publish a support matrix and known limitations.
+The thematic rows are cross-cutting capability domains, not an alternative phase order. For example, P2.4 means the ComfyUI adapter stage; it is not the original P4 model-management stage.
 
-## Change gates
+## 5. Functional module coverage and release obligations
 
-Each PR states goal, scope, non-goals, design, tests, risks, rollback, and acceptance. Re-run relevant tests on the latest PR head SHA. A passing mock/unit suite does not replace real integration. CI without physical GPU cannot claim real GPU inference. Do not begin a later stage while a blocking acceptance criterion from the prior stage remains open.
+F01–F09 are product requirements, not stage names. A stage may contribute to several modules, and a module may span multiple stages. The release cannot be declared V1.0-complete while a mandatory module remains unimplemented or only partially accepted.
 
+- F01/F02: shared platform contracts and application lifecycle.
+- F03/F05: runtime and hardware capabilities, with evidence levels kept distinct.
+- F04/F07: model and user-data domain; generic model-management scope is not satisfied by an A1111-only convenience download command.
+- F06/F08: service abstraction, diagnostics, logging, health and redaction.
+- F09: packages, Release assets, supported installation/upgrade/removal.
 
-## GitHub task Issue discipline
+## 6. Stage change gates
 
-Every independently verifiable P0–P7 subtask must have a dedicated GitHub Issue linked to the project execution ledger (Issue #34). Each Issue records goal, scope, non-goals, dependencies, acceptance criteria and test evidence. Close an Issue only after the acceptance criteria are verified on the relevant final PR head; queued, in-progress, failed or skipped checks do not count as success. PRs reference their task Issues. At handoff, review all open task Issues first; closed Issues are the durable completion record. Historical completed P0/P1/P2.1–P2.4 tasks have been retroactively recorded as closed Issues #61–#81 (with duplicate records marked duplicate).
+Every stage Issue and PR must state goal, scope, non-goals, design, tests, risks, rollback, dependencies, and acceptance. Each independently verifiable task gets its own Issue. Close an Issue only after all acceptance conditions are met and evidence is linked. Parent Issues summarize child work; they do not replace child evidence.
+
+A stage is complete only when:
+1. All required child Issues are closed with evidence.
+2. Implementation is merged to the intended base branch.
+3. Required CI passed on the exact final PR head; stale/intermediate results do not count.
+4. Required real integration and package/deployment tests actually executed (zero-job, skipped, or cancelled workflows do not pass).
+5. Documentation, implementation status, and known limitations agree.
+6. Any hardware-dependent criterion is either genuinely passed on appropriate hardware or explicitly remains unverified and is not represented as a completed claim.
+
+Do not begin a dependent stage while a blocking acceptance criterion from its predecessor remains open. Never weaken tests, permissions, or safety requirements merely to make a gate green.
+
+## 7. Ownership and evidence sources
+
+- Product scope: [PRODUCT_VISION.md](PRODUCT_VISION.md)
+- Normative module requirements: [FEATURE_SPECIFICATION.md](FEATURE_SPECIFICATION.md)
+- Architecture and accepted decisions: [SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md), [ADR-001](decisions/ADR-001-V1-PLATFORM-CORE.md)
+- Detailed implementation: stage design documents, e.g. [P2.5 Forge](P2.5_FORGE_ADAPTER.md)
+- Pass/fail rules: [ACCEPTANCE_CRITERIA.md](ACCEPTANCE_CRITERIA.md)
+- Test taxonomy and execution: [TESTING.md](TESTING.md)
+- Evidence-backed current state: [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md)
+- Atomic work and closure: GitHub Issues; reviewed code/doc changes: PRs; execution evidence: exact-head GitHub Actions runs.
