@@ -13,6 +13,7 @@ import zipfile
 from pathlib import Path
 
 from sunshinecloud import python_environment as python_env
+from sunshinecloud import runtime
 
 
 MICROMAMBA = Path("/opt/sunshinecloud/bin/micromamba")
@@ -64,6 +65,12 @@ class PythonEnvironmentRealRuntimeIntegrationTest(unittest.TestCase):
     def test_real_micromamba_and_uv_create_isolated_envs_install_local_wheel_and_rollback(self):
         with tempfile.TemporaryDirectory(prefix="sunshinecloud-python-env-") as raw:
             root = Path(raw)
+            previous_root = runtime.ROOT_PREFIX
+            runtime.ROOT_PREFIX = root
+            self.addCleanup(setattr, runtime, "ROOT_PREFIX", previous_root)
+            (root / "envs").mkdir()
+            (root / "pkgs").mkdir()
+            runtime._configure_micromamba_root(root)
             requirements_dir = root / "inputs"
             requirements_dir.mkdir()
             wheel = _write_probe_wheel(requirements_dir)
@@ -73,8 +80,8 @@ class PythonEnvironmentRealRuntimeIntegrationTest(unittest.TestCase):
                 "sunshinecloud-probe==1.0\n",
                 encoding="utf-8",
             )
-            first = root / "apps" / "first" / "venv"
-            second = root / "apps" / "second" / "venv"
+            first = root / "envs" / "first"
+            second = root / "envs" / "second"
             expected = "3.10"
 
             with python_env.create_python_environment(
@@ -125,8 +132,7 @@ class PythonEnvironmentRealRuntimeIntegrationTest(unittest.TestCase):
                 ):
                     raise RuntimeError("integration rollback")
             self.assertEqual(marker.read_text(), "previous environment")
-            self.assertEqual(list(first.parent.glob(".venv.staging-*")), [])
-            self.assertEqual(list(first.parent.glob(".venv.backup-*")), [])
+            self.assertEqual(list((root / ".environment-backups").glob("*")), [])
 
 
 if __name__ == "__main__":
