@@ -669,7 +669,38 @@ jobs:
           assert record["pytorch"]["cuda"] is None, record
           PY
           sudo sunshinecloud-admin status forge >/tmp/forge-status-running.txt
-          grep -qi '^running
+          grep -qi running /tmp/forge-status-running.txt
+          sudo sunshinecloud-admin logs forge --lines 20 >/tmp/forge-cli-logs.txt
+          test -s /tmp/forge-cli-logs.txt
+          sudo sunshinecloud-admin restart forge
+          restarted=0
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent --output /dev/null http://127.0.0.1:7861/; then
+              restarted=1
+              break
+            fi
+            sleep 2
+          done
+          test "$restarted" -eq 1
+          pid="$(pgrep -f '[/]app/stable-diffusion-webui-forge/launch.py' | head -n1)"
+          test -n "$pid"
+          test "$(ps -o user= -p "$pid" | xargs)" = "forge"
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          record = json.loads(Path("/var/lib/sunshinecloud/apps/forge.json").read_text())
+          assert record["service_state"] == "running", record
+          PY
+          sudo sunshinecloud-stop forge
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          record = json.loads(Path("/var/lib/sunshinecloud/apps/forge.json").read_text())
+          assert record["service_state"] == "stopped", record
+          PY
+          sudo sunshinecloud-admin status forge >/tmp/forge-status-stopped.txt
+          grep -qi stopped /tmp/forge-status-stopped.txt
+          sudo sunshinecloud-admin reconfigure forge
           sudo -u forge touch /var/lib/sunshinecloud/forge/p2-5-uninstall-preserves-data
           sudo sunshinecloud-admin uninstall forge
           sudo test ! -e /app/stable-diffusion-webui-forge
