@@ -606,7 +606,7 @@ class ForgeAdapter(ApplicationAdapter):
                 issues.append(f"Forge source validation failed: {exc}")
         try:
             python_requirement = record.get("python_requirement")
-            if not isinstance(python_requirement, str) or not re.fullmatch(r"3\.10(?:\.\d+)?", python_requirement):
+            if not isinstance(python_requirement, str) or not re.fullmatch(r"3\.\d+(?:\.\d+)?", python_requirement):
                 raise SunshineCloudError("Forge installation record Python requirement is invalid")
             env = validate_python_environment(
                 environment, python_requirement, application_id=self.manifest.id,
@@ -624,7 +624,7 @@ class ForgeAdapter(ApplicationAdapter):
                     not isinstance(expected_torch, dict)
                     or not isinstance(expected_torch.get("torch"), str)
                     or not isinstance(expected_torch.get("torchvision"), str)
-                    or expected_torch.get("cuda") not in (None, "12.1")
+                    or (expected_torch.get("cuda") is not None and not re.fullmatch(r"\d+\.\d+", str(expected_torch.get("cuda"))))
                 ):
                     issues.append("Forge PyTorch plan in installation record is invalid")
                 else:
@@ -696,7 +696,7 @@ class ForgeAdapter(ApplicationAdapter):
                 if was_running:
                     supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
                 install_system_packages(self.manifest.system_packages)
-                with _application_source(self.manifest) as application:
+                with _application_source(self.manifest, previous_record=previous_record) as application:
                     requirements = [application / name for name in self.manifest.requirements]
 
                     def configure(staging: Path) -> None:
@@ -1053,9 +1053,19 @@ class ForgeAdapter(ApplicationAdapter):
         for key, value in expected.items():
             if record.get(key) != value:
                 raise SunshineCloudError(f"refusing to uninstall: installation record {key} does not match manifest")
+        if not isinstance(record.get("version"), str) or not isinstance(record.get("commit"), str) or not re.fullmatch(r"[0-9a-f]{40}", record["commit"]):
+            raise SunshineCloudError("refusing to uninstall: installation record version or commit is invalid")
+        repository_inventory = record.get("repositories")
+        if not isinstance(repository_inventory, dict):
+            raise SunshineCloudError("refusing to uninstall: installation record repository inventory is invalid")
         application = Path(self.manifest.application_path)
         if application.exists():
-            _verify_source(application, self.manifest)
+            _verify_source(
+                application,
+                self.manifest,
+                expected_commit=record["commit"],
+                expected_repositories=repository_inventory,
+            )
             config_states = application / "config_states"
             if config_states.exists():
                 _assert_no_symlinks(config_states)
