@@ -975,6 +975,12 @@ class ForgeAdapter(ApplicationAdapter):
             self._ensure_data_directories(data)
             assert_no_symlink_components(application)
             assert_no_symlink_components(environment)
+            _verify_source(
+                application,
+                self.manifest,
+                expected_commit=record.get("commit"),
+                expected_repositories=record.get("repositories"),
+            )
             secure_tree(environment, group_name=self.manifest.user, owner_name=self.manifest.user)
             secure_runtime_metadata(environment)
             secure_tree(application)
@@ -987,16 +993,19 @@ class ForgeAdapter(ApplicationAdapter):
             )
             self._prepare_config_states(application, adopt=True)
             self._configure_git_safe_directory(application, data)
+            python_requirement = record.get("python_requirement")
+            if not isinstance(python_requirement, str):
+                raise SunshineCloudError("Forge installation record Python requirement is missing")
             validated = validate_python_environment(
                 environment,
-                self.manifest.python,
+                python_requirement,
                 application_id=self.manifest.id,
                 require_root_owned_metadata=True,
             )
             backend = record.get("backend")
             if backend not in self.manifest.compute_backends:
                 raise SunshineCloudError("Forge installation record contains an unsupported backend")
-            self._validate_torch(backend, validated.python)
+            self._validate_torch(backend, validated.python, expected_spec=record.get("pytorch"))
             gpu_available = self._require_gpu(backend, allow_missing=True)
             should_run = was_running and gpu_available
 
@@ -1044,8 +1053,7 @@ class ForgeAdapter(ApplicationAdapter):
         if metadata.st_uid != 0 or metadata.st_gid != expected_group or stat.S_IMODE(metadata.st_mode) != 0o640:
             raise SunshineCloudError(f"refusing to uninstall from an untrusted installation record: {state_path}")
         expected = {
-            "application": self.manifest.id, "version": self.manifest.version,
-            "commit": self.manifest.commit,
+            "application": self.manifest.id,
             "application_path": str(self.manifest.application_path),
             "environment_path": str(self.manifest.environment_path),
             "data_path": str(self.manifest.data_path),
