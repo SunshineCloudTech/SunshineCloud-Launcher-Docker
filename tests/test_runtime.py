@@ -550,7 +550,7 @@ class RuntimeTest(unittest.TestCase):
                 runtime.run([runtime.MICROMAMBA, "info"], env={"CUSTOM_FLAG": "preserved"})
         child_env = subprocess_mock.call_args.kwargs["env"]
         self.assertEqual(child_env["MAMBA_ROOT_PREFIX"], str(root))
-        self.assertTrue(child_env["PATH"].startswith(str(root / "bin") + ":"))
+        self.assertEqual(child_env["PATH"], os.environ["PATH"])
         self.assertEqual(child_env["CUSTOM_FLAG"], "preserved")
 
 
