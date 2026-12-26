@@ -83,7 +83,7 @@ class PythonEnvironmentTest(unittest.TestCase):
             target.mkdir()
             (target / "unmanaged.marker").write_text("preserve")
             with patch.object(python_env, "create_managed_environment") as create:
-                with self.assertRaisesRegex(SunshineCloudError, "metadata is missing or unsafe"):
+                with self.assertRaisesRegex(SunshineCloudError, "not a Micromamba-managed"):
                     with python_env.create_python_environment(
                         target, "3.10", application_id="example"
                     ):
