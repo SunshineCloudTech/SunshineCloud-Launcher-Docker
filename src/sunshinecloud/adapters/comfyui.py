@@ -114,6 +114,10 @@ def _application_source(manifest: Manifest) -> Iterator[Path]:
             shutil.rmtree(staging, ignore_errors=True)
 
 
+def _service_is_active(status: str) -> bool:
+    return "RUNNING" in status or "STARTING" in status
+
+
 class ComfyUIAdapter(ApplicationAdapter):
     @property
     def capabilities(self) -> AdapterCapabilities:
@@ -469,7 +473,7 @@ class ComfyUIAdapter(ApplicationAdapter):
                         current = supervisor.control(
                             self.manifest.supervisor_program, "status", self.manifest.id
                         )
-                        if "RUNNING" not in current:
+                        if not _service_is_active(current):
                             supervisor.control(
                                 self.manifest.supervisor_program, "start", self.manifest.id
                             )
@@ -525,7 +529,7 @@ class ComfyUIAdapter(ApplicationAdapter):
                 + "; ".join(report["issues"])
             )
         current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
-        if "RUNNING" not in current:
+        if not _service_is_active(current):
             supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
         if not self.wait_for_healthcheck():
             try:
@@ -540,7 +544,7 @@ class ComfyUIAdapter(ApplicationAdapter):
         if report["state"] not in ("installed", "stopped", "running", "unhealthy"):
             raise NotInstalledError(f"ComfyUI is not installed: {report['state']}")
         current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
-        if "RUNNING" in current:
+        if _service_is_active(current):
             supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
         self._set_service_state("stopped")
 
@@ -549,8 +553,10 @@ class ComfyUIAdapter(ApplicationAdapter):
         if report["state"] not in ("installed", "stopped", "running", "unhealthy"):
             raise NotInstalledError(f"ComfyUI is not installed: {report['state']}")
         current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
-        action = "restart" if "RUNNING" in current else "start"
-        supervisor.control(self.manifest.supervisor_program, action, self.manifest.id)
+        if "RUNNING" in current:
+            supervisor.control(self.manifest.supervisor_program, "restart", self.manifest.id)
+        elif not _service_is_active(current):
+            supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
         if not self.wait_for_healthcheck():
             raise SunshineCloudError("ComfyUI failed its /system_stats health check after restart")
         self._set_service_state("running")
@@ -649,14 +655,18 @@ class ComfyUIAdapter(ApplicationAdapter):
                     f"cannot reconfigure incomplete ComfyUI installation: {report['state']}: "
                     + "; ".join(report["issues"])
                 )
+            current = supervisor.control(
+                self.manifest.supervisor_program, "status", self.manifest.id
+            )
             if was_running:
-                supervisor.control(self.manifest.supervisor_program, "restart", self.manifest.id)
+                if "RUNNING" in current:
+                    supervisor.control(self.manifest.supervisor_program, "restart", self.manifest.id)
+                elif not _service_is_active(current):
+                    supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
                 if not self.wait_for_healthcheck():
                     raise SunshineCloudError("ComfyUI failed health check after service reconfiguration")
-            elif supervisor.manager_is_running():
-                current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
-                if "RUNNING" in current:
-                    supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
+            elif _service_is_active(current):
+                supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
             return True
 
     def uninstall(self, purge_data: bool = False) -> None:
@@ -678,7 +688,7 @@ class ComfyUIAdapter(ApplicationAdapter):
                     current = supervisor.control(
                         self.manifest.supervisor_program, "status", self.manifest.id
                     )
-                    if "RUNNING" in current:
+                    if _service_is_active(current):
                         supervisor.control(
                             self.manifest.supervisor_program, "stop", self.manifest.id
                         )
