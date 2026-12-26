@@ -668,11 +668,11 @@ jobs:
           assert record["pytorch"]["torchvision"] == "0.18.1", record
           assert record["pytorch"]["cuda"] is None, record
           PY
-          sudo sunshinecloud-admin status forge >/tmp/forge-status-running.txt
+          sudo sunshinecloud-status forge >/tmp/forge-status-running.txt
           grep -qi running /tmp/forge-status-running.txt
-          sudo sunshinecloud-admin logs forge --lines 20 >/tmp/forge-cli-logs.txt
+          sudo sunshinecloud-logs forge --lines 20 >/tmp/forge-cli-logs.txt
           test -s /tmp/forge-cli-logs.txt
-          sudo sunshinecloud-admin restart forge
+          sudo sunshinecloud-restart forge
           restarted=0
           for attempt in $(seq 1 90); do
             if curl --fail --silent --output /dev/null http://127.0.0.1:7861/; then
