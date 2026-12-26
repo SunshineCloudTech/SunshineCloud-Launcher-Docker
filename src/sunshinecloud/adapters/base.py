@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from ..errors import SunshineCloudError
+from ..errors import NotInstalledError, SunshineCloudError, UnsupportedApplicationError
 from ..manifest import Manifest
 
 
@@ -72,6 +72,24 @@ class ApplicationAdapter(ABC):
 
     @abstractmethod
     def uninstall(self, purge_data: bool = False) -> None: ...
+
+
+    def validate_operation(self, operation: str, backend: str | None = None) -> None:
+        """Run shared precondition checks before an operation record is opened."""
+        if operation in ("install", "launch", "upgrade"):
+            self.validate(backend)
+        if operation == "reconfigure" and not self.capabilities.service_reconfiguration:
+            raise UnsupportedApplicationError(
+                f"{self.manifest.id} does not support service reconfiguration"
+            )
+        if operation in ("start", "stop", "restart", "uninstall"):
+            if self.capabilities.installation_report:
+                report = self.installation_report()
+                if report.get("state") in ("not-installed", "incomplete"):
+                    raise NotInstalledError(
+                        f"{self.manifest.id} cannot perform {operation} from "
+                        f"installation state {report.get('state')!r}"
+                    )
 
     def verify_operation(self, operation: str) -> None:
         """Verify the observable postcondition of a completed lifecycle operation."""
