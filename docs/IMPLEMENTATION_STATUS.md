@@ -56,19 +56,18 @@
 
 ## CI evidence
 
-### PR #17 / P1.1
+The following results are from the exact final PR head SHA for each P1 implementation PR, not an earlier intermediate commit.
 
-- Debian package run `51829774595`: Debian 12 and Debian 13 build, unit tests, package installation, and runtime-tool verification passed.
-- Deployment run `51829774707`: Ubuntu CPU, CUDA 12.6, and CUDA 12.8 software deployment integrations passed, including real uv environment/dependency integration and PyTorch/A1111 checks.
-- CUDA 12.8 physical GPU tensor job was skipped because no eligible self-hosted GPU runner was available. This is not GPU inference evidence.
+| Stage | Final PR head | Debian package | Deployment integration | Installer validation |
+|---|---|---|---|---|
+| P1.1 / PR #19 | `831d65516438886f829ebd011069ede437672b69` | `51831000319` — success (Debian 12/13) | `51831000359` — success (Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment) | Not required for manifest-only change |
+| P1.2 / PR #20 | `22f1eafec04b2d5cb2c07efc2c37fd9467ed0867` | `51881510210` — success (Debian 12/13) | `51881510215` — success (Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment) | Not required for registry-only change |
+| P1.3 / PR #21 | `4061d727713e769c0d25363ab51020237e865a28` | `51885941884` — success (Debian 12/13) | `51885941892` — success (Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment) | Not required for orchestration change |
+| P1.4 / PR #22 | `e235eb56fff7a88d6401909f20f674258585a44c` | `51886839198` — success (Debian 12/13) | `51886839120` — success (Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment) | Not required for configuration/error change |
+| P1.5 / PR #25 | `90edd1a0120e908e5cc2bac68f7afef2095306cb` | `51886846399` — success (Debian 12/13) | `51886846356` — success (Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment) | `51886846406` — success (Debian 12/13 and Ubuntu 24.04/26.04) |
+| P1.6 / PR #26 | `2d5458d4a80dd1c81b23166ff6b839670aadb381` | `51887997939` — success (Debian 12/13) | `51887997956` — success (Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment) | P1.5 installer matrix remained green |
 
-### PR #20 / P1.2
-
-- Head: `5c8f0c9a58375ef95d35dec7226038213e6cb867`.
-- Debian package run `51831644720`: completed successfully.
-- Deployment integration run `51831644743`: completed successfully.
-- These results apply to the recorded head only. The status-document update requires fresh checks on the new PR head.
-- No physical GPU inference claim is made.
+All listed workflow runs completed successfully. The CUDA software deployment jobs validate installation and CPU-side runtime/package behavior for the selected CUDA wheel stacks; they do not establish physical GPU execution. The dedicated physical GPU job was skipped because no eligible self-hosted GPU runner was available. Crash recovery/resume and physical GPU inference remain outside the P1 completion claim.
 
 ## Known risks and constraints
 
