@@ -1,9 +1,9 @@
 # SunshineCloud AI Platform — Implementation Status V1.0
 
-**Status as of:** 2026-12-26  
+**Status as of:** 2026-12-27  
 **Authoritative branch for shipped implementation:** `main`  
 **Active implementation PR:** #37 (Forge; Draft/open; not merged)  
-**Current P2.5 blocker:** Issue #94 — deployment workflow YAML repaired on PR #37 head `cdcbf1fb20cde45facabbe6f5cd5dcb61cf0a218`; fresh exact-head Actions evidence is pending.  
+**Current P2.5 blockers:** exact-head CI for current PR #37 head `222eb12dddd6a32ae3bd3be206bef8066c0ddd13`; PyTorch 2.11 ComfyUI CPU import harness correction; and Issue #102 named-environment/native-uv implementation and acceptance.  
 **Physical GPU tensor execution / model inference:** not established by the current hosted CI evidence.
 
 > This document is an evidence ledger, not a plan. A feature is marked complete only when implementation is merged and its applicable acceptance evidence is available. Open PR work is not shipped functionality. CI is evidence only for checks that actually ran on the exact commit.
@@ -14,7 +14,7 @@
 - P1.1–P1.6 Platform Core: complete.
 - P2.1 Architecture and delivery plan: complete.
 - P2.2 Shared lifecycle foundation: complete.
-- P2.3 Python runtime/dependency primitives: complete.
+- P2.3 Python runtime/dependency primitives: baseline PR #32 complete; ADR-002 runtime-layout/native-uv follow-up is being implemented in PR #37 under Issue #102 and is not yet accepted.
 - P2.4 ComfyUI adapter: merged and accepted.
 - P2.5 Forge adapter: implementation is in open PR #37; acceptance is blocked by #94. Do not describe Forge as merged/released.
 - P2.6 Cross-application integration: not started; depends on accepted P2.5.
@@ -22,6 +22,10 @@
 - V1.0 is not yet complete.
 
 ## 2. Evidence-backed stage ledger
+
+### 2026-12-27 runtime architecture decision
+
+ADR-002 / Issue #102 selects `/opt/sunshinecloud` as the Micromamba root prefix, initializes Base with Python 3.13, uses `/opt/sunshinecloud/pkgs` and `/opt/sunshinecloud/envs/<app>`, creates app environments with `micromamba create -n`, and enables Micromamba's native `use_uv: true` pip integration. Each app has a dedicated `/home/<account>` and remains a non-login service identity. Existing environments are explicitly not migrated. Implementation is in PR #37 and is not yet accepted. See `docs/decisions/ADR-002-MICROMAMBA-NAMED-ENVIRONMENTS-UV.md`.
 
 | Stage | State | Implementation and evidence | Remaining work |
 |---|---|---|---|
@@ -36,7 +40,7 @@
 | P2.2 | Complete | Shared lifecycle foundation PR #14. | Broader cross-app acceptance is P2.6. |
 | P2.3 | Complete | Corrected Micromamba-owned runtime and uv-in-prefix model, PR #32; final head `ae0c99efac0f510ec3574ea74d1b56849878a9b7`; package run `51892605958` and deployment run `51892605902` succeeded. | Physical GPU tensor/inference evidence remains separate. |
 | P2.4 | Complete | ComfyUI PR #33 merged as `9a88f15c9ba476309ba13fc9f8e955c2a9f58046`; final PR head `59f61aa277db4a179fde4a407d647cc26948dff4`; package `51921667700`, deployment `51921667639`, installer `51921667641` all succeeded on that exact head. Main push package `51922098122`, deployment `51922098192`, installer `51922098172` also succeeded. | Three-app simultaneous operation and full integration remain P2.6. No physical GPU inference claim. |
-| P2.5 | In progress / blocked | PR #37 Draft/open; current head `cdcbf1fb20cde45facabbe6f5cd5dcb61cf0a218`. Previous deployment run `51943980656` on head `2a9acddb800c60ebf353eb38331d653aa5ca9119` failed with zero jobs; package `51943986247` and installer `51943986216` passed only on that previous head. Issue #94 root cause was duplicate `gpu-runtime` job keys plus an appended truncated shell fragment. Workflow and regression-test fixes are committed on the current head; no fresh Actions runs have yet been recorded for it. | Trigger and pass the full deployment matrix, plus package/installer checks, on the exact current head; close remaining child Issues and #46 only with evidence. |
+| P2.5 | In progress / blocked | PR #37 remains Draft/open and unmerged; latest branch head at this update is `222eb12dddd6a32ae3bd3be206bef8066c0ddd13`. On prior head `5fbc3c5ccdab30aa19d7b23e4158cd31ec162548`, package `51975656333`, installer `51975656340`, and application deployment `51975656337` succeeded; PyTorch compatibility `51975656328` failed only in ComfyUI import because its CPU-only smoke did not pass `--cpu` before importing `comfy.model_management`. The failure was diagnosed from job `160700310009`; a CPU-mode workflow correction and regression test were committed (`a2948e5`, `4617d2e`). ADR-002 and Issue #102 record the approved Micromamba root-prefix/Base-Python/named-env/native-uv/per-user-home design. Code changes are in progress on the current head; no exact-head Actions runs have yet been observed for `222eb12`. | Reconcile unit tests with named-prefix creation/backup semantics; complete root-prefix and `use_uv` installer behavior; verify environment ownership/home/init; run full exact-head CI and application deployment; close remaining Forge child Issues and #46 only with evidence. |
 | P2.6 | Not started | Issues #47–#51 define isolation, concurrency, locking, rollback and integration work. | Wait for P2.5 acceptance. |
 | P2.7 | Not started | Issues #52–#55 define support matrix, install/upgrade/recovery/uninstall, docs/release, security/sign-off. | Wait for P2.6 and mandatory F04/F07 work. |
 
