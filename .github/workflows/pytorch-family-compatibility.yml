@@ -6,6 +6,7 @@ on:
       - ".github/workflows/pytorch-family-compatibility.yml"
       - "src/sunshinecloud/manifests/**"
       - "tests/test_manifest.py"
+      - ".github/workflows/pytorch-application-compatibility.yml"
   workflow_dispatch:
 
 permissions:
@@ -86,3 +87,7 @@ jobs:
         run: |
           echo "This hosted runner validates wheel installation, Python ABI, imports and CUDA build metadata only."
           echo "No physical GPU tensor execution or model inference is claimed."
+
+  application-dependency-compatibility:
+    name: Pinned application dependency and import compatibility
+    uses: ./.github/workflows/pytorch-application-compatibility.yml
