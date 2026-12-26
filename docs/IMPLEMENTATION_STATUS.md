@@ -1,4 +1,4 @@
-# SunshineCloud AI Platform — Implementation Status V1.0
+| P2.5 Forge adapter | Implementation PR #37 open; final runtime acceptance pending | Current head `742ab179bce8f44208ea141f2ae967aa2f0b1e69`; deployment `51928645792` in progress, package `51928645806` and installer `51928645804` queued. Previous head `6dced557d54513ebebdcd2d5e3160b3cbd23e5cf` Debian 12/13 package builds and unit tests passed, including upgrade/reconfigure/uninstall tests; installer ShellCheck/safety and Debian 12 installation passed, remaining installer jobs were still running. Current runtime import smoke initializes Forge CLI/data-dir args before backend imports and forces CPU mode for software-only validation, including CUDA wheel jobs. No final-head deployment acceptance or GPU inference claim yet. |nshineCloud AI Platform — Implementation Status V1.0
 
 **Audit baseline:** `84ba1f0ec705052d31ba7cc758c604abfd3dc9d5`  
 **P1.6 implementation merge:** `13095d5ba75bf49340fd8392c5168ae6868c5994`  
