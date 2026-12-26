@@ -102,7 +102,7 @@ class ComfyUIAdapterTest(unittest.TestCase):
             "cuda": "13.2",
         }))
         with self.assertRaisesRegex(Exception, "PyTorch runtime mismatch"):
-            self.adapter._validate_torch("cuda-13.2", Path("/opt/env/bin/python"))
+            self.adapter._validate_torch("cuda-13.0", Path("/opt/env/bin/python"))
 
 
 if __name__ == "__main__":
