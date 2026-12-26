@@ -360,6 +360,44 @@ class ForgeSourceSafetyTest(unittest.TestCase):
                 with self.assertRaisesRegex(SunshineCloudError, "source revision mismatch"):
                     _verify_source(app, manifest)
 
+
+    def test_application_source_uses_previous_record_when_staging_an_upgrade(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = replace(load_manifest("forge"), application_path=str(root / "forge"))
+            app = Path(manifest.application_path)
+            (app / ".git").mkdir(parents=True)
+            (app / "config_states").mkdir()
+            (app / "config_states" / "state.json").write_text('{"preserve":true}')
+            previous_repositories = {
+                item["name"]: item["commit"] for item in manifest.repositories
+            }
+            previous_record = {
+                "commit": "a" * 40,
+                "repositories": previous_repositories,
+            }
+            verified = []
+            def fake_verify(source, selected_manifest, **kwargs):
+                verified.append((source, kwargs))
+            def fake_clone(_repository, _commit, target):
+                target.mkdir()
+                (target / ".git").mkdir()
+            with patch("sunshinecloud.adapters.forge._verify_source", side_effect=fake_verify), \
+                 patch("sunshinecloud.adapters.forge._clone_at_commit", side_effect=fake_clone), \
+                 patch("sunshinecloud.adapters.forge._install_pinned_repositories"):
+                with _application_source(manifest, previous_record=previous_record) as staged:
+                    self.assertEqual(staged, app)
+                    self.assertEqual(
+                        (staged / "config_states" / "state.json").read_text(),
+                        '{"preserve":true}',
+                    )
+            self.assertEqual(verified[0][1]["expected_commit"], "a" * 40)
+            self.assertEqual(
+                verified[0][1]["expected_repositories"],
+                previous_repositories,
+            )
+            self.assertEqual(verified[1][1], {})
+
     def test_source_verification_rejects_symlinked_repository_directory(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
