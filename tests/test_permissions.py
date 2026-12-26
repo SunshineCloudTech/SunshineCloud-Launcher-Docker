@@ -81,7 +81,7 @@ class PermissionTest(unittest.TestCase):
             data = root / "data"
             app.mkdir()
             environment.mkdir()
-            environment.chmod(0o2770)
+            environment.chmod(0o750)
             data.mkdir()
             original_stat = Path.stat
 
@@ -442,8 +442,8 @@ class PermissionTest(unittest.TestCase):
             executable.write_text("#!/bin/sh\n", encoding="utf-8")
             executable.chmod(0o755)
             secure_tree(root, group_name="comfyui", owner_name="comfyui")
-            self.assertEqual(root.stat().st_mode & 0o7777, 0o2770)
-            self.assertEqual(executable.stat().st_mode & 0o777, 0o770)
+            self.assertEqual(root.stat().st_mode & 0o7777, 0o750)
+            self.assertEqual(executable.stat().st_mode & 0o777, 0o750)
             self.assertIn(call(root, 1234, 120), chown_mock.call_args_list)
 
     @patch("sunshinecloud.permissions.os.geteuid", return_value=0)
@@ -480,7 +480,7 @@ class PermissionTest(unittest.TestCase):
     @patch("sunshinecloud.permissions.pwd.getpwnam")
     @patch("sunshinecloud.permissions.os.chown")
     @patch("sunshinecloud.permissions.grp.getgrnam")
-    def test_secure_tree_uses_setgid_service_group_for_mutable_venv(
+    def test_secure_tree_uses_private_service_group_permissions(
         self, group_mock, chown_mock, user_mock
     ):
         group_mock.return_value.gr_gid = 120
@@ -494,10 +494,10 @@ class PermissionTest(unittest.TestCase):
             package = root / "module.py"
             package.write_text("value = 1\n", encoding="utf-8")
             secure_tree(root, group_name="sdwebui", owner_name="sdwebui")
-            self.assertEqual(root.stat().st_mode & 0o7777, 0o2770)
-            self.assertEqual((root / "bin").stat().st_mode & 0o7777, 0o2770)
-            self.assertEqual(executable.stat().st_mode & 0o777, 0o770)
-            self.assertEqual(package.stat().st_mode & 0o777, 0o660)
+            self.assertEqual(root.stat().st_mode & 0o7777, 0o750)
+            self.assertEqual((root / "bin").stat().st_mode & 0o7777, 0o750)
+            self.assertEqual(executable.stat().st_mode & 0o777, 0o750)
+            self.assertEqual(package.stat().st_mode & 0o777, 0o640)
             self.assertIn(call(root, 1234, 120), chown_mock.call_args_list)
 
 
