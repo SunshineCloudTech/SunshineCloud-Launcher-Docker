@@ -75,9 +75,12 @@ def validate_cuda_backend_host(backend: str, status: dict) -> None:
         raise SunshineCloudError(
             f"cannot determine NVIDIA driver version for {backend}: {driver_text!r}"
         ) from exc
-    if driver < (580, 0):
+    if driver < minimum_driver:
+        minimum_driver_text = (
+            f"{minimum_driver[0]}.{minimum_driver[1]}.{minimum_driver[2]:02d}"
+        )
         raise SunshineCloudError(
-            f"{backend} requires NVIDIA driver {'.'.join(str(part) for part in minimum_driver)} or newer; detected {driver_text}"
+            f"{backend} requires NVIDIA driver {minimum_driver_text} or newer; detected {driver_text}"
         )
     capabilities = status.get("compute_capabilities") or (
         [status.get("compute_capability")] if status.get("compute_capability") else []
