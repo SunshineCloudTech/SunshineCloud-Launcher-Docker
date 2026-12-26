@@ -128,7 +128,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(manifest.environment_path, "/opt/sunshinecloud/environments/comfyui")
         self.assertEqual(manifest.data_path, "/var/lib/sunshinecloud/comfyui")
         self.assertEqual(manifest.compute_backends, ("cpu", "cuda-12.6", "cuda-13.0"))
-        self.assertEqual(manifest.healthcheck_path, "/system_stats")
+        self.assertEqual(manifest.healthcheck_path, "/api/system_stats")
         self.assertEqual(manifest.pytorch["cuda-13.0"].index_url, "https://download.pytorch.org/whl/cu130")
         self.assertIn("--base-directory", manifest.launch_command)
         self.assertIn("{data}", manifest.launch_command)
