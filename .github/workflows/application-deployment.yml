@@ -539,6 +539,11 @@ jobs:
           id forge
           id -Gn forge | grep -qw micromamba
           test "$(sudo -u forge env HOME="$data" git -C "$application" rev-parse HEAD)" = "dfdcbab685e57677014f05a3309b48cc87383167"
+          echo "Final Forge Micromamba prefix diagnostics:"
+          sudo ls -la "$environment"
+          sudo find "$environment" -maxdepth 2 \( -name 'conda-meta' -o -name 'sunshinecloud-runtime.json' \) -printf '%M %u:%g %p -> %l\\n' || true
+          sudo readlink -f "$environment"
+          sudo /opt/sunshinecloud/bin/micromamba list --json -p "$environment" >/tmp/forge-final-prefix-packages.json || true
           test -d "$environment/conda-meta"
           test -f "$environment/sunshinecloud-runtime.json"
           test "$(sudo stat -c '%U:%G:%a' "$environment/sunshinecloud-runtime.json")" = "root:root:640"
