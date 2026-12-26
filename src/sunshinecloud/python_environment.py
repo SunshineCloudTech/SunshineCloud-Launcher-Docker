@@ -113,13 +113,24 @@ def validate_python_environment(
         raise SunshineCloudError("runtime metadata uv package inventory does not match the environment")
     conda_result = run([MICROMAMBA, "list", "--json", "-p", str(path)])
     try:
-        conda_packages = json.loads(conda_result.stdout)
+        inventory = json.loads(conda_result.stdout)
     except json.JSONDecodeError as exc:
         raise SunshineCloudError(
             f"micromamba returned invalid package inventory for {path}: {exc}"
         ) from exc
-    if not isinstance(conda_packages, list) or any(not isinstance(item, dict) for item in conda_packages):
-        raise SunshineCloudError(f"micromamba returned an invalid package inventory for {path}")
+    if not isinstance(inventory, dict):
+        raise SunshineCloudError(f"micromamba returned an invalid package inventory object for {path}")
+    conda_packages = inventory.get("packages")
+    if (
+        not isinstance(conda_packages, list)
+        or any(
+            not isinstance(item, dict)
+            or not isinstance(item.get("name"), str)
+            or not isinstance(item.get("version"), str)
+            for item in conda_packages
+        )
+    ):
+        raise SunshineCloudError(f"micromamba returned an invalid package list for {path}")
     if json.dumps(metadata["conda_packages"], sort_keys=True) != json.dumps(
         conda_packages, sort_keys=True
     ):
