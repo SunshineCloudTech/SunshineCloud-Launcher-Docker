@@ -146,7 +146,7 @@ class PythonEnvironmentTest(unittest.TestCase):
             }))
             def fake_run(command, **_kwargs):
                 if command[0] == python_env.MICROMAMBA:
-                    return subprocess.CompletedProcess(command, 0, "[]")
+                    return subprocess.CompletedProcess(command, 0, json.dumps({"log_history": [], "packages": []}))
                 return subprocess.CompletedProcess(command, 0, "numpy==2.0\n")
 
             with patch.object(
