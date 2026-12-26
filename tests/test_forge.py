@@ -339,6 +339,26 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             self.assertFalse(state.exists())
             self.assertFalse(data.exists())
 
+
+    def test_upgrade_source_validation_uses_recorded_previous_commit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app, installed_commit = self._make_minimal_git_source(root)
+            manifest = load_manifest("forge")
+            previous_repositories = {
+                item["name"]: item["commit"] for item in manifest.repositories
+            }
+            with patch("sunshinecloud.adapters.forge._verify_repository"):
+                _verify_source(
+                    app,
+                    manifest,
+                    expected_commit=installed_commit,
+                    expected_repositories=previous_repositories,
+                )
+            with patch("sunshinecloud.adapters.forge._verify_repository"):
+                with self.assertRaisesRegex(SunshineCloudError, "source revision mismatch"):
+                    _verify_source(app, manifest)
+
     def test_source_verification_rejects_symlinked_repository_directory(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
