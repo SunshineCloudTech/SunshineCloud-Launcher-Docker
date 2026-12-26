@@ -1,15 +1,15 @@
 # SunshineCloud AI Platform — Implementation Status V1.0
 
 **Audit baseline:** `84ba1f0ec705052d31ba7cc758c604abfd3dc9d5`  
-**Current main after P1.1:** `d3367f0606d0a33fec99055028d3b76d8409ca25`  
-**Status:** P0.1–P0.8 complete. P1.1 manifest schema version field introduced; enforcement of mandatory V1.0 schema version is the next alignment change. Update after every accepted stage.
+**Current main after P1.1:** `23b524a1fdb82e56dbf7534400b5107483732349`  
+**Status:** P0.1–P0.8 and P1.1 complete. P1.2 implementation is submitted in PR #20; final acceptance is pending the documentation update and fresh CI on the updated PR head.
 
 ## Repository facts
 
 - P0 baseline audit covered source, tests, Debian packaging, CI workflows, and docs.
 - P0.8 authoritative product/architecture/roadmap/acceptance baseline was merged in PR #16.
-- PR #17 merged P1.1 initial manifest schema versioning at `d3367f0606d0a33fec99055028d3b76d8409ca25`.
-- One registered application adapter and one packaged application manifest: AUTOMATIC1111.
+- PR #17 introduced manifest schema versioning; PR #19 made `schema_version` mandatory in accordance with the V1.0 clean-break policy.
+- AUTOMATIC1111 is the only implemented and registered application adapter and the only packaged application manifest.
 - Forge and ComfyUI adapters/manifests are not implemented yet.
 - Existing core modules include CLI, manifest validation, adapter base/registry, runtime, hardware, permissions, logging, operations, and Supervisor service/config transaction support.
 
@@ -23,8 +23,8 @@
 
 | Item | Status | Evidence and remaining work |
 |---|---|---|
-| P1.1 Manifest schema versioning | Partial | PR #17 adds schema_version and explicit v1 in the packaged A1111 manifest. The initial compatibility default for missing versions conflicts with the approved V1.0 clean-break policy; next change makes schema_version mandatory and updates tests. |
-| P1.2 Registry and adapter contract | Partial | Adapter base, capability declaration, and explicit registry already exist. Need verify/complete contract boundaries and per-application extension model. |
+| P1.1 Manifest schema versioning | Complete | PR #19 merged at `23b524a1fdb82e56dbf7534400b5107483732349`. Missing and unsupported schema versions are rejected; the packaged A1111 manifest declares schema version 1. |
+| P1.2 Registry and adapter contract | In review | PR #20 introduces an explicit `AdapterRegistry`, concrete adapter registration checks, validated Manifest construction, immutable/type-checked capability declarations, and tests for independent adapter registration. Latest PR-head Debian and Ubuntu deployment workflows passed before the required status-document update; fresh CI on the updated head is still required. |
 | P1.3 Operation orchestration | Partial | Structured operation outcome/log records and A1111 installation lock exist. Need a shared orchestration contract covering preconditions, locks, execution, postconditions, and consistent terminal records. |
 | P1.4 Configuration and errors | Partial | Manifest validation and platform exceptions exist; versioned configuration and consistent error mapping need completion. |
 | P1.5 Permissions and CLI contract | Partial | Permission helpers and CLI exist; common boundaries and V1.0 CLI contract need validation. |
@@ -34,7 +34,7 @@
 
 | Module | Status | Evidence and gap |
 |---|---|---|
-| F01 Platform Core | Partial | CLI, manifest, adapter base/registry, operation records, permissions, logging exist; unified orchestration and contracts remain incomplete. |
+| F01 Platform Core | Partial | CLI, manifest, adapter base/registry, operation records, permissions, logging exist; unified orchestration and remaining contracts are incomplete. |
 | F02 Application Management | Partial | A1111 adapter/lifecycle exists; Forge and ComfyUI adapters/manifests absent. |
 | F03 Runtime Management | Partial | Micromamba and uv binaries are bundled; complete required-Micromamba ownership/policy and app-specific runtime validation remain incomplete. |
 | F04 Model Management | Not implemented | One fixed A1111 model-download command and checkpoint scan only; no shared catalog/provider/task/storage/reference subsystem. |
@@ -53,11 +53,21 @@
 - Configuration: `/etc/sunshinecloud/`; manifests: `/etc/sunshinecloud/apps/`.
 - Platform code: `/usr/lib/sunshinecloud/`; Supervisor remains a service backend.
 
-## PR #17 CI evidence
+## CI evidence
+
+### PR #17 / P1.1
 
 - Debian package run `51829774595`: Debian 12 and Debian 13 build, unit tests, package installation, and runtime-tool verification passed.
 - Deployment run `51829774707`: Ubuntu CPU, CUDA 12.6, and CUDA 12.8 software deployment integrations passed, including real uv environment/dependency integration and PyTorch/A1111 checks.
 - CUDA 12.8 physical GPU tensor job was skipped because no eligible self-hosted GPU runner was available. This is not GPU inference evidence.
+
+### PR #20 / P1.2 — pre-documentation-update head
+
+- Head: `5c8f0c9a58375ef95d35dec7226038213e6cb867`.
+- Debian package run `51831644720`: completed successfully.
+- Deployment integration run `51831644743`: completed successfully.
+- These results apply to the recorded head only. The status-document update requires fresh checks on the new PR head.
+- No physical GPU inference claim is made.
 
 ## Known risks and constraints
 
