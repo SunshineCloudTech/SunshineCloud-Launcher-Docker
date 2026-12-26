@@ -145,6 +145,26 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             self.assertEqual((old / "config_states" / "user-state.json").read_text(), '{"keep":true}')
             self.assertEqual(list(root.glob(".forge.backup-*")), [])
 
+
+    def test_reinstall_restores_config_states_from_persistent_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = replace(load_manifest("forge"), application_path=str(root / "forge"), data_path=str(root / "data"))
+            persistent = Path(manifest.data_path) / "config_states"
+            persistent.mkdir(parents=True)
+            (persistent / "user-state.json").write_text('{"keep":true}')
+            def clone(_repository, _commit, target):
+                target.mkdir()
+                (target / ".git").mkdir()
+            with patch("sunshinecloud.adapters.forge._clone_at_commit", side_effect=clone), patch("sunshinecloud.adapters.forge._install_pinned_repositories"), patch("sunshinecloud.adapters.forge._verify_source"):
+                with _application_source(manifest) as application:
+                    self.assertEqual(
+                        (application / "config_states" / "user-state.json").read_text(),
+                        '{"keep":true}',
+                    )
+            self.assertFalse(persistent.exists())
+            self.assertTrue((Path(manifest.application_path) / "config_states" / "user-state.json").is_file())
+
     def test_source_verification_rejects_symlinked_repository_directory(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -50,7 +50,7 @@ from .base import AdapterCapabilities, ApplicationAdapter
 
 
 STATE_DIR = Path("/var/lib/sunshinecloud/apps")
-_PERSISTENT_DATA_DIRS = ("models", "extensions", "outputs", "config_states")
+_PERSISTENT_DATA_DIRS = ("models", "extensions", "outputs")
 
 
 def _service_is_active(status: str) -> bool:
@@ -197,6 +197,14 @@ def _application_source(manifest: Manifest) -> Iterator[Path]:
         _install_pinned_repositories(staging, manifest)
         old_config_states = application / "config_states"
         persistent_config_states = Path(manifest.data_path) / "config_states"
+        if old_config_states.exists() and persistent_config_states.exists():
+            raise SunshineCloudError(
+                f"both source and persistent Forge config_states exist; refusing ambiguous recovery: "
+                f"{old_config_states}, {persistent_config_states}"
+            )
+        restore_persistent_config_states = (
+            not old_config_states.exists() and persistent_config_states.exists()
+        )
         preserved_config_states = old_config_states if old_config_states.exists() else persistent_config_states
         if preserved_config_states.exists():
             _assert_no_symlinks(preserved_config_states)
@@ -227,6 +235,8 @@ def _application_source(manifest: Manifest) -> Iterator[Path]:
             if backup is not None:
                 shutil.rmtree(backup)
                 backup = None
+            if restore_persistent_config_states and persistent_config_states.exists():
+                shutil.rmtree(persistent_config_states)
     finally:
         if staging.exists():
             shutil.rmtree(staging, ignore_errors=True)
