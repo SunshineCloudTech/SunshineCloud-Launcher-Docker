@@ -166,13 +166,13 @@ def application_lifecycle(argv: list[str]) -> int:
                         adapter.start()
                         print(f"{args.application}: {adapter.status()}")
             else:
-                with _operation_manager().run(args.application, "start", None, ["start", args.application], precondition=lambda: adapter.validate_operation("start"), postcondition=lambda: _verify_operation(adapter, "start")):
+                with _operation_manager().run(args.application, "start", None, ["start", args.application], precondition=lambda: _validate_operation(adapter, "start"), postcondition=lambda: _verify_operation(adapter, "start")):
                     adapter.start()
                 print(f"{args.application}: {adapter.status()}")
             return 0
         if args.command == "install":
             authorize_command("install")
-            with _operation_manager().run(args.application, "install", backend, ["install", args.application] + (["--backend", backend] if backend else []), precondition=lambda: adapter.validate_operation("install", backend), postcondition=lambda: _verify_operation(adapter, "install")) as log_path:
+            with _operation_manager().run(args.application, "install", backend, ["install", args.application] + (["--backend", backend] if backend else []), precondition=lambda: _validate_operation(adapter, "install", backend), postcondition=lambda: _verify_operation(adapter, "install")) as log_path:
                 print(f"Deployment log: {log_path}", file=sys.stderr)
                 adapter.install(backend)
             print(f"{args.application}: installed")
@@ -185,13 +185,13 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "stop":
             authorize_command("stop")
-            with _operation_manager().run(args.application, "stop", None, ["stop", args.application], precondition=lambda: adapter.validate_operation("stop"), postcondition=lambda: _verify_operation(adapter, "stop")):
+            with _operation_manager().run(args.application, "stop", None, ["stop", args.application], precondition=lambda: _validate_operation(adapter, "stop"), postcondition=lambda: _verify_operation(adapter, "stop")):
                 adapter.stop()
             print(f"{args.application}: stopped")
             return 0
         if args.command == "restart":
             authorize_command("restart")
-            with _operation_manager().run(args.application, "restart", None, ["restart", args.application], precondition=lambda: adapter.validate_operation("restart"), postcondition=lambda: _verify_operation(adapter, "restart")):
+            with _operation_manager().run(args.application, "restart", None, ["restart", args.application], precondition=lambda: _validate_operation(adapter, "restart"), postcondition=lambda: _verify_operation(adapter, "restart")):
                 adapter.restart()
             print(f"{args.application}: restarted")
             return 0
@@ -210,14 +210,14 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "upgrade":
             authorize_command("upgrade")
-            with _operation_manager().run(args.application, "upgrade", backend, ["upgrade", args.application] + (["--backend", backend] if backend else []), precondition=lambda: adapter.validate_operation("upgrade", backend), postcondition=lambda: _verify_operation(adapter, "upgrade")) as log_path:
+            with _operation_manager().run(args.application, "upgrade", backend, ["upgrade", args.application] + (["--backend", backend] if backend else []), precondition=lambda: _validate_operation(adapter, "upgrade", backend), postcondition=lambda: _verify_operation(adapter, "upgrade")) as log_path:
                 print(f"Upgrade log: {log_path}", file=sys.stderr)
                 adapter.upgrade(backend)
             print(f"{args.application}: upgraded")
             return 0
         if args.command == "reconfigure":
             authorize_command("reconfigure")
-            with _operation_manager().run(args.application, "reconfigure", None, ["reconfigure", args.application], precondition=lambda: adapter.validate_operation("reconfigure"), postcondition=lambda: _verify_operation(adapter, "reconfigure")) as log_path:
+            with _operation_manager().run(args.application, "reconfigure", None, ["reconfigure", args.application], precondition=lambda: _validate_operation(adapter, "reconfigure"), postcondition=lambda: _verify_operation(adapter, "reconfigure")) as log_path:
                 print(f"Reconfiguration log: {log_path}", file=sys.stderr)
                 if not adapter.capabilities.service_reconfiguration:
                     raise UnsupportedApplicationError(
@@ -238,7 +238,7 @@ def application_lifecycle(argv: list[str]) -> int:
                 if confirm != args.application:
                     print("uninstall cancelled", file=sys.stderr)
                     return 2
-            with _operation_manager().run(args.application, "uninstall", None, ["uninstall", args.application] + (["--purge-data"] if args.purge_data else []), precondition=lambda: adapter.validate_operation("uninstall"), postcondition=lambda: _verify_operation(adapter, "uninstall")) as log_path:
+            with _operation_manager().run(args.application, "uninstall", None, ["uninstall", args.application] + (["--purge-data"] if args.purge_data else []), precondition=lambda: _validate_operation(adapter, "uninstall"), postcondition=lambda: _verify_operation(adapter, "uninstall")) as log_path:
                 print(f"Uninstall log: {log_path}", file=sys.stderr)
                 adapter.uninstall(args.purge_data)
             print(f"{args.application}: uninstalled")
