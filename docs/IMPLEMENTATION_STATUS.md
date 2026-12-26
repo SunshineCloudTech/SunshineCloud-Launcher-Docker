@@ -1,106 +1,101 @@
 # SunshineCloud AI Platform — Implementation Status V1.0
 
-**Audit baseline:** `84ba1f0ec705052d31ba7cc758c604abfd3dc9d5`  
-**P1.6 implementation merge:** `13095d5ba75bf49340fd8392c5168ae6868c5994`  
-**P1 completion-status documentation merge:** `e0aa219c8b19dd3552ac0ef7ae39c956e88d9bd2`  
-**Status:** P0.1–P0.8, P1.1–P1.6, and P2.1–P2.4 complete after PR #33 merge. P2.5 Forge, P2.6 cross-application integration, and P2.7 V1.0 release gate remain open. Physical GPU inference remains unverified because no eligible GPU runner is available.
+**Status as of:** 2026-12-26  
+**Authoritative branch for shipped implementation:** `main`  
+**Active implementation PR:** #37 (Forge; Draft/open; not merged)  
+**Current P2.5 blocker:** Issue #94 — deployment workflow run has zero jobs.  
+**Physical GPU tensor execution / model inference:** not established by the current hosted CI evidence.
 
-## Repository facts
+> This document is an evidence ledger, not a plan. A feature is marked complete only when implementation is merged and its applicable acceptance evidence is available. Open PR work is not shipped functionality. CI is evidence only for checks that actually ran on the exact commit.
 
-- P0 baseline audit covered source, tests, Debian packaging, CI workflows, and docs.
-- P0.8 authoritative product/architecture/roadmap/acceptance baseline was merged in PR #16.
-- PR #17 introduced manifest schema versioning; PR #19 made `schema_version` mandatory in accordance with the V1.0 clean-break policy.
-- Main branch contains the AUTOMATIC1111 and independently registered ComfyUI adapters/manifests. Forge is not yet implemented.
-- Forge remains the P2.5 adapter target.
-- Existing core modules include CLI, manifest validation, adapter base/registry, runtime, hardware, permissions, logging, operations, and Supervisor service/config transaction support.
+## 1. Current project state
 
-## P0 completion evidence
+- P0.1–P0.8: complete.
+- P1.1–P1.6 Platform Core: complete.
+- P2.1 Architecture and delivery plan: complete.
+- P2.2 Shared lifecycle foundation: complete.
+- P2.3 Python runtime/dependency primitives: complete.
+- P2.4 ComfyUI adapter: merged and accepted.
+- P2.5 Forge adapter: implementation is in open PR #37; acceptance is blocked by #94. Do not describe Forge as merged/released.
+- P2.6 Cross-application integration: not started; depends on accepted P2.5.
+- P2.7 V1.0 release gate: not started; depends on P2.6 and remaining F01–F09 acceptance, notably F04 and generic F07.
+- V1.0 is not yet complete.
 
-- PR #16 merged after the required latest-head CI passed.
-- Main push CI after merge passed: Debian package, deployment integration, and installer validation.
-- P0.8 is complete. Physical GPU tensor/inference validation remains unverified because no eligible self-hosted GPU runner was available.
+## 2. Evidence-backed stage ledger
 
-## P1 progress
+| Stage | State | Implementation and evidence | Remaining work |
+|---|---|---|---|
+| P0.1–P0.8 | Complete | Product/feature/architecture/roadmap/acceptance baseline delivered in PR #16; historical task Issues #61–#70 record decomposition. | Keep docs synchronized through the governance in roadmap. |
+| P1.1 | Complete | Manifest schema versioning, PR #19. | None for P1 exit. |
+| P1.2 | Complete | Registry and adapter contract, PR #20. | Cross-app acceptance remains later work. |
+| P1.3 | Complete | Operation orchestration and durable records, PR #21. | Crash recovery/resume remains deferred. |
+| P1.4 | Complete | Versioned config and typed errors, PR #22. | None for P1 exit. |
+| P1.5 | Complete | Permission policy and CLI contract, PR #25. | None for P1 exit. |
+| P1.6 | Complete | A1111 adapter contract regression, PR #26. | Later cross-app integration remains. |
+| P2.1 | Complete | Architecture/delivery plan PR #13; detailed P2.2–P2.7 issue map. | This document governance update formalizes numbering and evidence ownership. |
+| P2.2 | Complete | Shared lifecycle foundation PR #14. | Broader cross-app acceptance is P2.6. |
+| P2.3 | Complete | Corrected Micromamba-owned runtime and uv-in-prefix model, PR #32; final head `ae0c99efac0f510ec3574ea74d1b56849878a9b7`; package run `51892605958` and deployment run `51892605902` succeeded. | Physical GPU tensor/inference evidence remains separate. |
+| P2.4 | Complete | ComfyUI PR #33 merged as `9a88f15c9ba476309ba13fc9f8e955c2a9f58046`; final PR head `59f61aa277db4a179fde4a407d647cc26948dff4`; package `51921667700`, deployment `51921667639`, installer `51921667641` all succeeded on that exact head. Main push package `51922098122`, deployment `51922098192`, installer `51922098172` also succeeded. | Three-app simultaneous operation and full integration remain P2.6. No physical GPU inference claim. |
+| P2.5 | In progress / blocked | PR #37 Draft/open; current head `2a9acddb800c60ebf353eb38331d653aa5ca9119`. Package `51943986247` success; installer `51943986216` success. Deployment run `51943980656` completed failure with **zero jobs**; previous run `51943533706` also had zero jobs. Issue #94 tracks workflow diagnosis/restoration. | No deployment assertions ran on the latest head. Restore YAML/workflow execution, then pass every expected app job on exact final head; close remaining child Issues and #46 only with evidence. |
+| P2.6 | Not started | Issues #47–#51 define isolation, concurrency, locking, rollback and integration work. | Wait for P2.5 acceptance. |
+| P2.7 | Not started | Issues #52–#55 define support matrix, install/upgrade/recovery/uninstall, docs/release, security/sign-off. | Wait for P2.6 and mandatory F04/F07 work. |
 
-| Item | Status | Evidence and remaining work |
+### P2.5 live issue map
+
+**Closed with scoped evidence:** #38, #39, #56, #57, #59, #60, #82, #83, #93. These closures resolve individual defects/contracts; they do not complete P2.5.
+
+**Open / not accepted:** #40–#46, #58, #91, #92, #94. Issue #94 blocks deployment acceptance because latest workflow runs create zero jobs. Check live GitHub Issues before acting; this ledger is a dated snapshot.
+
+### Exact-head evidence interpretation
+
+- The last fully successful application deployment matrix recorded for Forge was on earlier head `f63b410c389efce316095aea6b85ebb3dfced291`, deployment run `51942825504`; package `51942825510` and installer `51942825528` also succeeded on that earlier head.
+- Later commits expanded soft-inpainting imports, CLI lifecycle, and install-record assertions. On head `36f9b8daf5cb650b4d4051946ad6160e08265e57` and then `2a9acddb800c60ebf353eb38331d653aa5ca9119`, deployment workflow runs `51943533706` and `51943980656` produced zero jobs. Earlier success is useful historical evidence but cannot be substituted for final-head acceptance.
+- Package and installer success do not substitute for deployment acceptance.
+- The root cause of the zero-job workflow failure is not asserted here; Issue #94 requires YAML/embedded-shell validation and a successful job matrix before closure.
+- Do not merge PR #37 until its exact latest head has fresh required CI and all acceptance gates pass. No merge is authorized by this document.
+
+## 3. F01–F09 implementation status
+
+| Module | Current state | Evidence and remaining gap |
 |---|---|---|
-| P1.1 Manifest schema versioning | Complete | PR #19 merged at `23b524a1fdb82e56dbf7534400b5107483732349`. Missing and unsupported schema versions are rejected; the packaged A1111 manifest declares schema version 1. |
-| P1.2 Registry and adapter contract | Complete | PR #20 merged at `18ace30e7ccba9789c84c7cf1116417c293351bd`. Explicit registry, concrete adapter registration checks, validated Manifest construction, immutable/type-checked capability declarations, and independent adapter registration tests are merged. Main push Debian package and Ubuntu deployment workflows passed (runs `51882923081` and `51882923065`). |
-| P1.3 Operation orchestration | Complete | PR #21 merged at `456ead15e8a548f4b36f8a58c229ab3983696ad8`. Shared `OperationManager` now applies request validation, adapter preconditions, root:micromamba app locks under `/run/lock/sunshinecloud`, durable operation records, execution and postcondition checks. Debian 12/13 and Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment passed on the latest PR head. Physical GPU job skipped; crash recovery/resume remains deferred. |
-| P1.4 Configuration and errors | Complete | PR #22 merged at `e084537ad0dd3739b601225fa6402d08c353bd2e`. Added strict schema-v1 `/etc/sunshinecloud/platform.json`, safe defaults when absent, validation/rejection of unknown versions and fields, atomic writes, symlink-path rejection, app-readable non-secret config mode, typed errors and CLI error-code logging. Latest-head Debian 12/13 and Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment passed. |
-| P1.5 Permissions and CLI contract | Complete | PR #25 merged at `8decbeca59c81d24b356b730f337eeae8e87f6d4`. Central `authorize_command` policy covers admin, application-access, read-only and launch install-or-start decisions; unknown commands fail closed. Added typed permission errors, complete V1.0 CLI/argument/authorization/error-code documentation, README link and matrix tests. Debian 12/13 package, Ubuntu 24.04/26.04 and Debian 12/13 installer validation, plus Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment passed. |
-| P1.6 A1111 contract regression | Complete | PR #26 merged at `13095d5ba75bf49340fd8392c5168ae6868c5994`. Added explicit `ApplicationAdapter` contract regression tests for required methods, capabilities, common preconditions and postconditions, and incomplete-state rejection. Latest-head Debian 12/13 package tests and Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment passed. Physical GPU inference is not claimed because no eligible runner is available. |
+| F01 Platform Core | Partial-to-foundation complete | P1 contracts, CLI, registry, operations, config, permissions and typed errors are merged. Broader cross-app/recovery acceptance remains. |
+| F02 Application Management | Partial | A1111 and ComfyUI adapters are merged; Forge remains unmerged in PR #37. P2.6 three-app integration remains. |
+| F03 Runtime Management | Partial | Micromamba ownership and uv-in-prefix model are merged; A1111/ComfyUI accepted; Forge exact-head deployment remains blocked. |
+| F04 Model Management | Not implemented as a platform subsystem | Existing A1111 convenience download/scan behavior is not a provider/catalog/task/storage/reference subsystem. Full F04 is a P2.7 release obligation. |
+| F05 Hardware Management | Partial | Hardware and CUDA/software diagnostics exist; complete capability model and physical GPU evidence taxonomy/validation remain incomplete. |
+| F06 Service Management | Partial | Supervisor integration and configuration transaction exist; full backend-neutral service acceptance across all apps remains. |
+| F07 User Data Management | Partial | App-specific data separation and safety controls exist; generic backup/restore and cross-app lifecycle remain. |
+| F08 Logs and Diagnostics | Partial | Structured logs, redaction, doctor/health and operation records exist; unified completeness and all-app coverage remain. |
+| F09 Delivery and Updates | Partial | Debian package, installer, and Release workflows exist; complete V1.0 upgrade/recovery/release acceptance remains. |
 
-## P2 progress
+## 4. Shipped application baseline
 
-| Item | Status | Evidence and remaining work |
-|---|---|---|
-| P2.1 Architecture and delivery plan | Complete | PR #13 merged; P2.2–P2.7 exit criteria and A1111 compatibility boundaries are documented. The approved ADR and F03 runtime rule require Micromamba ownership. |
-| P2.2 Shared lifecycle foundation | Complete | PR #14 merged at `d1126765b604b097d8eaee65b82faa7c684eb532`. Includes explicit adapter registry/capabilities, structured operation outcomes, atomic JSON sidecars, shared argv-based command execution with timeout and separate output streams, administrative operation logging, and credential redaction. Final-head Debian package and Ubuntu deployment checks passed (runs `51825037958` and `51825037902` on PR head `9a3fc2138c7424f3ac1fc04c4c9e43f307809b7e`). |
-| P2.3 Python runtime/dependency primitives | Complete | Corrective PR #32 merged as `6ec29e4f7deafbe29cb0b84d1ed5062084476041` (final head `ae0c99efac0f510ec3574ea74d1b56849878a9b7`). Micromamba owns environment creation and lifecycle; uv installs packages only inside the managed prefix. Manifest requires explicit manager declarations; ownership metadata and package inventories are validated. Debian 12/13 and Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 real Micromamba + uv integration passed. Physical GPU inference was not tested. |
- 
-| P2.4 ComfyUI adapter | Complete | PR #33 final head `59f61aa277db4a179fde4a407d647cc26948dff4` passed all required checks: Debian 12/13 package (`51921667700`), installer validation and install matrix across Debian 12/13 and Ubuntu 24.04/26.04 (`51921667641`), and Ubuntu 24.04 deployment matrix for A1111 CPU/CUDA 12.6/CUDA 12.8 plus ComfyUI CPU/CUDA 12.6/CUDA 13.0 (`51921667639`). ComfyUI CPU completed real Supervisor start/stop and `/api/system_stats` readiness. CUDA jobs verified pinned wheel versions/imports; no physical GPU inference claim. Merge commit: `9a88f15c9ba476309ba13fc9f8e955c2a9f58046`; main push CI: Debian `51922098122`, installer `51922098172`, deployment `51922098192` all success. |
-| P2.5 Forge adapter | Research complete; implementation pending | PR for the audited integration contract is in progress. See `docs/P2.5_FORGE_ADAPTER.md`: upstream pin `dfdcbab685e57677014f05a3309b48cc87383167`, Python 3.10, official PyTorch 2.3.1/torchvision 0.18.1 CPU and CUDA 12.1 candidates, three pinned auxiliary repositories, CLIP archive, `--skip-prepare-environment` requirement, loopback port 7861, and data path policy. The first implementation must add explicit `cuda-12.1` validation and must not allow Forge's own pip bootstrap to mutate the Micromamba prefix. No Forge runtime code or deployment acceptance is complete yet. |
-| P2.6 Cross-application integration | Not started | Validate simultaneous A1111/ComfyUI/Forge operation, independent environments and service identities, locks/operation records, ports, data boundaries, rollback, upgrade/reconfigure/uninstall, and package/installer lifecycle. |
-| P2.7 V1.0 release gate | Not started | Complete user documentation, support matrix, release artifact/versioning, clean-install/upgrade/uninstall acceptance, security review, and evidence-backed final sign-off. |
+- **AUTOMATIC1111:** existing implementation and compatibility baseline on `/apps/automatic1111`, environment `/opt/sunshinecloud/runtimes/environments/automatic1111`.
+- **ComfyUI:** independent adapter merged in PR #33. Its accepted CPU deployment included real Supervisor lifecycle and HTTP readiness; CUDA jobs established software package/import and no-GPU defer behavior, not physical GPU inference.
+- **Forge:** implementation work exists in PR #37 but is not merged. Earlier deployment matrix success on an intermediate head does not satisfy the latest-head gate after subsequent test/workflow changes.
 
-## F01-F09 status
+## 5. Hardware evidence status
 
-| Module | Status | Evidence and gap |
-|---|---|---|
-| F01 Platform Core | Partial | P1 core contracts are complete: CLI, manifest, adapter registry/contracts, OperationManager and durable records, versioned configuration, typed errors, permission policy and logging. Broader platform API/UI and cross-application coverage remain incomplete in later stages. |
-| F02 Application Management | Partial | A1111 and ComfyUI adapters are merged; Forge remains the P2.5 target. Shared cross-application lifecycle acceptance remains in P2.6. |
-| F03 Runtime Management | Partial | Micromamba-owned environments and uv package installation are established; A1111 and ComfyUI have manifest-driven runtime plans. Forge integration and physical GPU tensor/inference verification remain open. |
-| F04 Model Management | Not implemented | One fixed A1111 model-download command and checkpoint scan only; no shared catalog/provider/task/storage/reference subsystem. |
-| F05 Hardware Management | Partial | NVIDIA and CUDA/PyTorch diagnostics exist; complete CPU/RAM/disk/GPU capability model and evidence taxonomy incomplete. |
-| F06 Service Management | Partial | Supervisor integration and config transaction exist; backend-neutral service contract and multi-app validation incomplete. |
-| F07 User Data Management | Partial | A1111 data separation and guarded migration primitives exist; generic backup/restore and multi-app data lifecycle incomplete. |
-| F08 Logs and Diagnostics | Partial | Structured logs, redaction, doctor/health and operation records exist; unified report completeness and app coverage incomplete. |
-| F09 Delivery and Updates | Partial | Debian package build/install and Release workflow exist; lifecycle matrix needs expansion. |
+- H1 hardware discovery: capabilities vary by host; do not infer from CI.
+- H2 driver/CUDA software stack and wheel/import validation: demonstrated for selected app/backend CI configurations.
+- H3 physical GPU PyTorch CUDA tensor execution: not demonstrated by the current hosted CI runs in this snapshot.
+- H4 real model inference: not demonstrated by the current hosted CI runs in this snapshot.
 
-## P2.3 exact-head CI evidence
+See [TESTING.md](TESTING.md) for the test taxonomy and the separate historical local-hardware evidence notes. Do not conflate an earlier user-owned GPU result with current hosted CI evidence.
 
-| PR | Final head | Debian package | Ubuntu deployment | Merge commit |
-|---|---|---|---|---|
-| #32 | `ae0c99efac0f510ec3574ea74d1b56849878a9b7` | `51892605958` — success (Debian 12/13) | `51892605902` — success (Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment and real Micromamba + uv environment integration) | `6ec29e4f7deafbe29cb0b84d1ed5062084476041` |
+## 6. Next actions
 
-The CUDA jobs validate software wheel installation and application-side imports on CPU-only hosted runners. They do not establish physical GPU inference.
+1. Resolve #94 on PR #37: validate complete workflow YAML and shell/heredoc blocks; restore expected deployment jobs; run the exact final head and inspect every job.
+2. Complete remaining Forge lifecycle/data/dependency/CPU/CUDA/rollback tasks (#40–#46, #58, #91, #92) only when their own acceptance evidence exists.
+3. Reconcile #34/#35 and this file after each material PR #37 change; do not close parent Issues prematurely.
+4. After P2.5 acceptance, execute P2.6 Issues #47–#51.
+5. Execute P2.7 Issues #52–#55 and deliver remaining F04/F07 requirements before V1.0 release sign-off.
 
-## P2.4 exact-head CI evidence
+## 7. Evidence ownership and update policy
 
-| PR | Final head | Debian package | Deployment integration | Installer validation |
-|---|---|---|---|---|
-| #33 | `59f61aa277db4a179fde4a407d647cc26948dff4` | `51921667700` — success (Debian 12/13) | `51921667639` — success (A1111 CPU/CUDA 12.6/CUDA 12.8; ComfyUI CPU/CUDA 12.6/CUDA 13.0 on Ubuntu 24.04) | `51921667641` — success (Debian 12/13 and Ubuntu 24.04/26.04) |
-
-All required jobs on the exact final PR head completed successfully. ComfyUI CPU deployment verified the real Supervisor service lifecycle and HTTP readiness at `/api/system_stats`; the three ComfyUI backend jobs verified pinned Python/PyTorch/torchvision packages and imports. CUDA service startup was deferred on hosted runners without physical NVIDIA devices. The dedicated physical GPU tensor smoke test was skipped because no eligible GPU runner was available; GPU inference is not claimed.
-
-PR #33 merged as `9a88f15c9ba476309ba13fc9f8e955c2a9f58046`. Main push workflows all completed successfully: deployment `51922098192` (A1111 CPU/CUDA 12.6/CUDA 12.8 and ComfyUI CPU/CUDA 12.6/CUDA 13.0), Debian package `51922098122` (Debian 12/13 and Release job), and installer `51922098172` (ShellCheck/safety plus Debian 12/13 and Ubuntu 24.04/26.04). Physical GPU job was skipped; no GPU inference claim. The exact P2.4 PR final head was `59f61aa277db4a179fde4a407d647cc26948dff4`; its required package/deployment/installer runs were `51921667700`, `51921667639`, and `51921667641`, respectively, all successful.
-
-- Application source, runtime environment, configuration, and user data have separate lifecycles.
-- Target source roots: `/app/stable-diffusion-webui/`, `/app/stable-diffusion-webui-forge/`, `/app/stable-diffusion-comfyui/`.
-- Target environments: `/opt/sunshinecloud/environments/<app>/`.
-- Target user data: `/var/lib/sunshinecloud/<app>/`.
-- Configuration: `/etc/sunshinecloud/`; manifests: `/etc/sunshinecloud/apps/`.
-- Platform code: `/usr/lib/sunshinecloud/`; Supervisor remains a service backend.
-
-## CI evidence
-
-The following results are from the exact final PR head SHA for each P1 implementation PR, not an earlier intermediate commit.
-
-| Stage | Final PR head | Debian package | Deployment integration | Installer validation |
-|---|---|---|---|---|
-| P1.1 / PR #19 | `831d65516438886f829ebd011069ede437672b69` | `51831000319` — success (Debian 12/13) | `51831000359` — success (Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment) | Not required for manifest-only change |
-| P1.2 / PR #20 | `22f1eafec04b2d5cb2c07efc2c37fd9467ed0867` | `51881510210` — success (Debian 12/13) | `51881510215` — success (Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment) | Not required for registry-only change |
-| P1.3 / PR #21 | `4061d727713e769c0d25363ab51020237e865a28` | `51885941884` — success (Debian 12/13) | `51885941892` — success (Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment) | Not required for orchestration change |
-| P1.4 / PR #22 | `e235eb56fff7a88d6401909f20f674258585a44c` | `51886839198` — success (Debian 12/13) | `51886839120` — success (Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment) | Not required for configuration/error change |
-| P1.5 / PR #25 | `90edd1a0120e908e5cc2bac68f7afef2095306cb` | `51886846399` — success (Debian 12/13) | `51886846356` — success (Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment) | `51886846406` — success (Debian 12/13 and Ubuntu 24.04/26.04) |
-| P1.6 / PR #26 | `2d5458d4a80dd1c81b23166ff6b839670aadb381` | `51887997939` — success (Debian 12/13) | `51887997956` — success (Ubuntu 24.04 CPU/CUDA 12.6/CUDA 12.8 software deployment) | P1.5 installer matrix remained green |
-
-All listed workflow runs completed successfully. The CUDA software deployment jobs validate installation and CPU-side runtime/package behavior for the selected CUDA wheel stacks; they do not establish physical GPU execution. The dedicated physical GPU job was skipped because no eligible self-hosted GPU runner was available. Crash recovery/resume and physical GPU inference remain outside the P1 completion claim.
-
-## Known risks and constraints
-
-- Micromamba is the required owner/creator of platform Python environments; uv is used only inside those prefixes for Python package installation. The original uv-only PR #15 implementation was corrected and superseded by PR #32.
-- Pre-V1.0 CLI/configuration/manifest compatibility is not a V1.0 requirement. Missing or unsupported schema versions must be rejected.
-- A clean-break architecture does not authorize silent deletion of user-owned models, prompts, outputs, credentials, or other data. Destructive changes require explicit scope and tests.
-- Debian maintainer scripts have begun to provision the ComfyUI service identity in the P2.4 branch; complete multi-application maintainer-script generalization remains part of P2.6.
+- GitHub Issues are the atomic task and closure ledger.
+- PRs contain reviewed code/documentation changes and reference their Issues.
+- GitHub Actions runs provide exact-commit evidence only for jobs that actually executed.
+- This file summarizes the current state and links evidence; it does not replace live issue/PR/run inspection.
+- Update this file in the same PR as a material stage-state change or immediately after the corresponding acceptance/merge evidence is available.
+- When evidence changes, replace stale status rather than appending contradictory claims. Preserve historical failure/root-cause details only when useful and label them as historical.
