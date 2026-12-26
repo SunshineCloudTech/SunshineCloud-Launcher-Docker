@@ -227,19 +227,20 @@ def initialize_core_tools(base: Path = Path("/opt/sunshinecloud")) -> dict:
 
 
 def _configure_micromamba_root(base: Path) -> None:
-    """Persist the native Micromamba uv policy at root-prefix scope."""
+    """Persist root-prefix uv and package-cache isolation policy."""
     config = Path(base) / ".condarc"
     if config.is_symlink():
         raise SunshineCloudError(f"refusing to follow Micromamba config symlink: {config}")
     existing = config.read_text(encoding="utf-8") if config.exists() else ""
-    matches = list(re.finditer(r"(?m)^\s*use_uv\s*:\s*(?:true|false)\s*$", existing))
-    if len(matches) > 1:
-        raise SunshineCloudError(f"Micromamba config contains duplicate use_uv settings: {config}")
-    if matches:
-        match = matches[0]
-        existing = existing[:match.start()] + "use_uv: true" + existing[match.end():]
-    else:
-        existing = existing.rstrip() + ("\n" if existing.strip() else "") + "use_uv: true\n"
+    for key in ("use_uv", "always_copy"):
+        matches = list(re.finditer(rf"(?m)^\s*{re.escape(key)}\s*:\s*.*$", existing))
+        if len(matches) > 1:
+            raise SunshineCloudError(f"Micromamba config contains duplicate {key} settings: {config}")
+        if matches:
+            match = matches[0]
+            existing = existing[:match.start()] + f"{key}: true" + existing[match.end():]
+        else:
+            existing = existing.rstrip() + ("\n" if existing.strip() else "") + f"{key}: true\n"
     temporary = config.with_name(f".{config.name}.tmp-{uuid.uuid4().hex}")
     temporary.write_text(existing, encoding="utf-8")
     os.chmod(temporary, 0o644)
