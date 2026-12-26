@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from sunshinecloud.adapters import create_adapter
 from sunshinecloud.adapters.base import ApplicationAdapter, AdapterCapabilities
-from sunshinecloud.errors import SunshineCloudError
+from sunshinecloud.errors import NotInstalledError, SunshineCloudError
 from sunshinecloud.manifest import load_manifest
 
 
@@ -61,6 +61,18 @@ class Automatic1111AdapterContractTests(unittest.TestCase):
         ):
             self.adapter.verify_operation("future-operation")
 
+
+    def test_common_operation_preconditions_validate_install_and_installed_state(self):
+        with patch.object(self.adapter, "validate") as validate:
+            self.adapter.validate_operation("install", "cpu")
+            validate.assert_called_once_with("cpu")
+
+        with patch.object(
+            self.adapter, "installation_report",
+            return_value={"state": "not-installed", "issues": []},
+        ):
+            with self.assertRaisesRegex(NotInstalledError, "cannot perform start"):
+                self.adapter.validate_operation("start")
 
 if __name__ == "__main__":
     unittest.main()
