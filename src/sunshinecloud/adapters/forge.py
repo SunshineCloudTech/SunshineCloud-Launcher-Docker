@@ -505,8 +505,8 @@ class ForgeAdapter(ApplicationAdapter):
                 str(python),
                 "-B",
                 "-c",
-                "import clip; import gradio; import backend.memory_management; "
-                "import modules.paths; import modules.launch_utils; import modules.shared",
+                "import modules.paths; import modules.launch_utils; import modules.shared; "
+                "import backend.memory_management; import clip; import gradio",
             ],
             cwd=Path(self.manifest.application_path),
         )
