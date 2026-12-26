@@ -892,7 +892,7 @@ class ComfyUIAdapter(ApplicationAdapter):
                     raise SunshineCloudError(
                         f"refusing to remove a Supervisor configuration not owned by ComfyUI: {config_path}"
                     )
-            if supervisor.manager_is_running() and config_path.is_file():
+            if supervisor.manager_is_running():
                 current = supervisor.control(
                     self.manifest.supervisor_program, "status", self.manifest.id
                 )
