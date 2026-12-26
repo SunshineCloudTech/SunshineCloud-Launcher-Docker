@@ -59,7 +59,7 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         self.assertIn("--disable-xformers", command)
         self.assertNotIn("--no-download-sd-model", command)
         self.assertIn("--data-dir", command)
-        self.assertIn("/var/lib/sunshinecloud/forge", command)
+        self.assertIn("{data}", command)
         self.assertNotIn("pip", " ".join(command))
 
     def test_cuda_12_1_backend_is_accepted_without_gpu_probe(self):
