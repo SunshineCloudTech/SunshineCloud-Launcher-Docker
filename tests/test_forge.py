@@ -195,7 +195,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             def control(program, action, app_id):
                 calls.append(action)
                 if action == "status" and calls.count("status") == 1:
-                    raise SunshineCloudError("program missing after package prerm")
+                    raise SunshineCloudError("ERROR (no such process)")
                 if action == "status":
                     return "sunshinecloud-forge STOPPED"
                 return "ok"

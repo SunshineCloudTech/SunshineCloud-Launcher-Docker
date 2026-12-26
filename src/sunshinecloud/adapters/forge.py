@@ -898,8 +898,9 @@ class ForgeAdapter(ApplicationAdapter):
                             )
                 except SunshineCloudError as exc:
                     # The Debian prerm may already have removed the program
-                    # from Supervisor. Preserve the last durable desired state.
-                    if "did not stop before reconfiguration" in str(exc):
+                    # from Supervisor. Do not swallow unrelated RPC/permission errors.
+                    message = str(exc).lower()
+                    if "no such process" not in message and "no such group" not in message:
                         raise
 
             application = Path(self.manifest.application_path)
