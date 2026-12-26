@@ -476,6 +476,7 @@ def verify_application_permissions(
                 if service_environment and entry == Path(environment) / "sunshinecloud-runtime.json":
                     if (
                         entry_stat.st_uid != 0
+                        or entry_stat.st_gid != 0
                         or (entry_stat.st_mode & 0o777) != 0o640
                         or (entry_stat.st_mode & 0o022)
                     ):
