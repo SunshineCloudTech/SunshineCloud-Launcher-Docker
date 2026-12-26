@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Iterator
 
 from ..errors import NotInstalledError, SunshineCloudError
-from ..hardware import validate_backend
+from ..hardware import nvidia_status, validate_backend, validate_cuda_backend_host
 from ..locks import application_lock
 from ..manifest import Manifest
 from ..permissions import (
@@ -208,6 +208,8 @@ class ComfyUIAdapter(ApplicationAdapter):
                 f"ComfyUI requires one of these compute backends: {', '.join(self.manifest.compute_backends)}"
             )
         validate_backend(backend)
+        if backend == "cuda-13.2":
+            validate_cuda_backend_host(backend, nvidia_status())
         if shutil.which("git") is None:
             raise SunshineCloudError("git is required to install ComfyUI")
         ensure_core_tools()
