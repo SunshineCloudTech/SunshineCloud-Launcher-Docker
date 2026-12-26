@@ -199,8 +199,8 @@ class PythonEnvironmentTest(unittest.TestCase):
     def test_install_requirements_uses_uv_for_the_owned_staging_prefix(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            target = root / "environment"
-            staging = root / ".environment.staging-unit"
+            target = root / "envs" / "example"
+            staging = target
             (staging / "bin").mkdir(parents=True)
             (staging / "bin" / "python").touch()
             (staging / "conda-meta").mkdir()
@@ -219,9 +219,12 @@ class PythonEnvironmentTest(unittest.TestCase):
                 "conda_packages": [{"name": "python", "version": "3.10.14"}],
             }))
             commands = []
+            yaml_inputs = []
 
             def fake_run(command, **_kwargs):
                 commands.append(command)
+                if command[1:3] == ["env", "update"]:
+                    yaml_inputs.append(Path(command[-1]).read_text(encoding="utf-8"))
                 if command[1:3] == ["pip", "freeze"]:
                     return subprocess.CompletedProcess(command, 0, "numpy==2.1.0\n")
                 return subprocess.CompletedProcess(command, 0, "")
@@ -237,10 +240,10 @@ class PythonEnvironmentTest(unittest.TestCase):
                     dependency_input="requirements.txt@abc123",
                 )
 
-            self.assertEqual(commands[0][:4], [
-                "/opt/sunshinecloud/bin/uv", "pip", "install", "--python"
-            ])
-            self.assertEqual(commands[0][4], str(staging / "bin" / "python"))
+            self.assertEqual(commands[0][1:3], ["env", "update"])
+            self.assertEqual(len(yaml_inputs), 1)
+            self.assertIn("pip:", yaml_inputs[0])
+            self.assertIn("numpy==2.1.0", yaml_inputs[0])
             updated = json.loads(metadata_path.read_text())
             self.assertEqual(updated["packages"], ["numpy==2.1.0"])
             self.assertEqual(updated["dependency_input"], "requirements.txt@abc123")
@@ -265,7 +268,7 @@ class PythonEnvironmentTest(unittest.TestCase):
             }))
             requirements = root / "requirements.txt"
             requirements.write_text("numpy==2.1.0\n")
-            with self.assertRaisesRegex(SunshineCloudError, "restricted to a staged"):
+            with self.assertRaisesRegex(SunshineCloudError, "named envs"):
                 python_env.install_requirements(
                     target, requirements, application_id="example"
                 )
