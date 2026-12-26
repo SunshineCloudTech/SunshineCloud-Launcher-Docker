@@ -34,7 +34,7 @@
         "index_url": "https://download.pytorch.org/whl/cu126",
         "cuda": "12.6",
         "verification": "unverified",
-        "note": "Legacy CUDA 12.6 wheel pair retained for Maxwell/Pascal/Volta-class GPUs that are not supported by CUDA 13.x. PyTorch 2.14.1 is the last release line with published CUDA 12.6 wheels; physical-device inference is not claimed."
+        "note": "Legacy CUDA 12.6 wheel pair retained for Pascal-class GPUs that are not supported by CUDA 13.x. PyTorch 2.14.1 is the last release line with published CUDA 12.6 wheels; physical-device inference is not claimed."
       },
       "cuda-13.2": {
         "torch": "2.15.0",
