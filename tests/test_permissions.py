@@ -430,9 +430,6 @@ class PermissionTest(unittest.TestCase):
     @patch("sunshinecloud.permissions.pwd.getpwnam")
     @patch("sunshinecloud.permissions.os.chown")
     @patch("sunshinecloud.permissions.grp.getgrnam")
-    @patch("sunshinecloud.permissions.pwd.getpwnam")
-    @patch("sunshinecloud.permissions.os.chown")
-    @patch("sunshinecloud.permissions.grp.getgrnam")
     def test_secure_tree_supports_application_specific_service_group(
         self, group_mock, chown_mock, user_mock
     ):
@@ -480,6 +477,9 @@ class PermissionTest(unittest.TestCase):
             with self.assertRaisesRegex(SunshineCloudError, "symlink escapes"):
                 verify_application_permissions(app, environment, data)
 
+    @patch("sunshinecloud.permissions.pwd.getpwnam")
+    @patch("sunshinecloud.permissions.os.chown")
+    @patch("sunshinecloud.permissions.grp.getgrnam")
     def test_secure_tree_uses_setgid_service_group_for_mutable_venv(
         self, group_mock, chown_mock, user_mock
     ):
