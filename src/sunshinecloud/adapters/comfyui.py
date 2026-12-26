@@ -201,7 +201,7 @@ class ComfyUIAdapter(ApplicationAdapter):
 
     def _ensure_data_directories(self, data_path: Path) -> None:
         service_uid = pwd.getpwnam(self.manifest.user).pw_uid
-        service_gid = grp.getgrnam(self.manifest.group).gr_gid
+        service_gid = grp.getgrnam(self.manifest.user).gr_gid
         for name in ("models", "custom_nodes", "input", "output", "user", "temp"):
             directory = data_path / name
             assert_no_symlink_components(directory)
