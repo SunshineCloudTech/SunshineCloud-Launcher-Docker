@@ -51,5 +51,5 @@ Use one root prefix:
 
 ## Evidence and implementation tracking
 
-- Implementation task: [Issue #102](../..//issues/102)
-- PyTorch application compatibility harness correction is separately tracked under [Issue #101](../../issues/101).
+- Implementation task: [Issue #102](https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker/issues/102)
+- PyTorch application compatibility harness correction is separately tracked under [Issue #101](https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker/issues/101).
