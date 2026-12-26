@@ -455,7 +455,13 @@ def create_environment(
             transaction.backup = None
 
 
-def _install_uv_specs(environment: Path, specs: Iterable[str]) -> None:
+def _install_uv_specs(
+    environment: Path,
+    specs: Iterable[str],
+    *,
+    cwd: Path | None = None,
+    timeout: float | None = None,
+) -> None:
     """Install Python packages through Micromamba's native use_uv pip-section support."""
     environment = Path(environment)
     name = _environment_name(environment)
@@ -473,10 +479,17 @@ def _install_uv_specs(environment: Path, specs: Iterable[str]) -> None:
         "  - pip:",
     ]
     lines.extend(f"      - {json.dumps(item)}" for item in values)
-    with tempfile.TemporaryDirectory(prefix="sunshinecloud-mamba-uv-") as temporary:
+    with tempfile.TemporaryDirectory(
+        prefix=".sunshinecloud-mamba-uv-",
+        dir=str(cwd) if cwd is not None else None,
+    ) as temporary:
         spec_file = Path(temporary) / "environment.yml"
         spec_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        run([MICROMAMBA, "env", "update", "--name", name, "--file", str(spec_file)])
+        run(
+            [MICROMAMBA, "env", "update", "--name", name, "--file", str(spec_file)],
+            cwd=spec_file.parent,
+            timeout=timeout,
+        )
 
 
 def install_python_requirements(
