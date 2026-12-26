@@ -117,5 +117,14 @@ class DebianMaintainerScriptTest(unittest.TestCase):
     def test_postinst_is_valid_shell(self):
         subprocess.run(["sh", "-n", str(REPOSITORY / "debian/postinst")], check=True)
 
+
+    def test_tmpfiles_policy_provisions_sticky_group_shared_operation_lock(self):
+        install_manifest = (REPOSITORY / "debian/sunshinecloud-platform.install").read_text(encoding="utf-8")
+        tmpfiles = (REPOSITORY / "debian/sunshinecloud.conf").read_text(encoding="utf-8")
+        postinst = (REPOSITORY / "debian/postinst").read_text(encoding="utf-8")
+        self.assertIn("debian/sunshinecloud.conf usr/lib/tmpfiles.d/", install_manifest)
+        self.assertEqual(tmpfiles, "d /run/lock/sunshinecloud 3770 root micromamba -\n")
+        self.assertIn("install -d -m 3770 -o root -g micromamba /run/lock/sunshinecloud", postinst)
+
 if __name__ == "__main__":
     unittest.main()

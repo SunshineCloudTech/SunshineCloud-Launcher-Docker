@@ -1,3 +1,4 @@
+import os
 import unittest
 import tempfile
 from contextlib import nullcontext
@@ -15,6 +16,38 @@ from sunshinecloud.manifest import load_manifest
 
 
 class CliTest(unittest.TestCase):
+    def setUp(self):
+        from sunshinecloud import locks
+
+        self._lock_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self._lock_directory.cleanup)
+        lock_dir = Path(self._lock_directory.name)
+        lock_dir.chmod(0o3770)
+        self._lock_root_patch = patch.object(locks, "LOCK_DIR", lock_dir)
+        self._lock_root_patch.start()
+        self.addCleanup(self._lock_root_patch.stop)
+        self._lock_group_patch = patch(
+            "sunshinecloud.locks.grp.getgrnam",
+            return_value=SimpleNamespace(gr_gid=os.getgid()),
+        )
+        self._lock_group_patch.start()
+        self.addCleanup(self._lock_group_patch.stop)
+        original_stat = Path.stat
+
+        def safe_lock_directory_stat(path, *args, **kwargs):
+            result = original_stat(path, *args, **kwargs)
+            if path == lock_dir:
+                return SimpleNamespace(
+                    st_uid=0, st_gid=os.getgid(), st_mode=result.st_mode,
+                )
+            return result
+
+        self._lock_stat_patch = patch.object(
+            Path, "stat", autospec=True, side_effect=safe_lock_directory_stat
+        )
+        self._lock_stat_patch.start()
+        self.addCleanup(self._lock_stat_patch.stop)
+
     def test_download_model_command_is_registered(self):
         args = cli.build_parser().parse_args(["download-model", "automatic1111", "meinamix-v11"])
         self.assertEqual(args.command, "download-model")

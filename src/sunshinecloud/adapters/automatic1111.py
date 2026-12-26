@@ -16,6 +16,7 @@ from typing import Iterator
 from ..errors import NotInstalledError, SunshineCloudError
 from ..hardware import validate_backend
 from ..manifest import Manifest
+from ..locks import application_lock
 from ..permissions import (
     PERSISTENT_ENTRIES,
     assert_no_symlink_components,
@@ -43,15 +44,9 @@ STATE_DIR = Path("/var/lib/sunshinecloud/apps")
 LOCK_DIR = Path("/run/lock")
 
 
-@contextmanager
 def _installation_lock(application_id: str) -> Iterator[None]:
-    import fcntl
-
-    LOCK_DIR.mkdir(parents=True, exist_ok=True)
-    lock_path = LOCK_DIR / f"sunshinecloud-{application_id}.lock"
-    with lock_path.open("a", encoding="utf-8") as lock_file:
-        fcntl.flock(lock_file, fcntl.LOCK_EX)
-        yield
+    """Use the same re-entrant lock as Platform Core orchestration."""
+    return application_lock(application_id)
 
 
 def _clone_at_commit(
