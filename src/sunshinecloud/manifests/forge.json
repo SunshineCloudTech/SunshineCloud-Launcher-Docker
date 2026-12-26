@@ -9,7 +9,7 @@
   },
   "paths": {
     "application": "/app/stable-diffusion-webui-forge",
-    "environment": "/opt/sunshinecloud/environments/forge",
+    "environment": "/opt/sunshinecloud/envs/forge",
     "data": "/var/lib/sunshinecloud/forge"
   },
   "runtime": {
