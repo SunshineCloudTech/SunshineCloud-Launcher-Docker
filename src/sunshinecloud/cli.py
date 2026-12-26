@@ -291,7 +291,7 @@ def doctor() -> int:
             except SunshineCloudError as exc:
                 record = None
                 print(f"  GPU runtime diagnostic: unavailable ({exc})")
-        if record and record.get("backend") in ("cuda-12.6", "cuda-12.8", "cuda-13.0", "cuda-13.2"):
+        if record and record.get("backend") in ("cuda-12.1", "cuda-12.6", "cuda-12.8", "cuda-13.0", "cuda-13.2"):
             if not gpu.get("gpu_present"):
                 print("  CUDA runtime: skipped (no NVIDIA GPU visible; real-device test deferred)")
                 continue
