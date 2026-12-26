@@ -1,0 +1,103 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+from sunshinecloud.adapters import create_adapter
+from sunshinecloud.adapters.comfyui import ComfyUIAdapter
+from sunshinecloud.manifest import load_manifest
+
+
+class ComfyUIAdapterTest(unittest.TestCase):
+    def setUp(self):
+        self.manifest = load_manifest("comfyui")
+        self.adapter = ComfyUIAdapter(self.manifest)
+
+    def test_registry_creates_independent_comfyui_adapter(self):
+        adapter = create_adapter(self.manifest)
+        self.assertIsInstance(adapter, ComfyUIAdapter)
+        self.assertEqual(adapter.manifest.id, "comfyui")
+
+    def test_capabilities_are_manifest_driven(self):
+        capabilities = self.adapter.capabilities
+        self.assertEqual(
+            capabilities.compute_backends,
+            ("cpu", "cuda-12.6", "cuda-13.2"),
+        )
+        self.assertEqual(capabilities.default_compute_backend, "cpu")
+        self.assertTrue(capabilities.installation_report)
+        self.assertTrue(capabilities.service_reconfiguration)
+
+    def test_healthcheck_requires_comfyui_system_stats_payload(self):
+        response = MagicMock()
+        response.status = 200
+        response.read.return_value = json.dumps(
+            {"system": {"comfyui_version": "0.50.0"}, "devices": []}
+        ).encode()
+        response.__enter__.return_value = response
+        with patch(
+            "sunshinecloud.adapters.comfyui.urllib.request.urlopen",
+            return_value=response,
+        ) as urlopen:
+            self.assertTrue(self.adapter.healthcheck())
+        urlopen.assert_called_once_with("http://127.0.0.1:8188/system_stats", timeout=4)
+
+    def test_healthcheck_rejects_non_comfyui_json(self):
+        response = MagicMock()
+        response.status = 200
+        response.read.return_value = b'{"status":"ok"}'
+        response.__enter__.return_value = response
+        with patch(
+            "sunshinecloud.adapters.comfyui.urllib.request.urlopen",
+            return_value=response,
+        ):
+            self.assertFalse(self.adapter.healthcheck())
+
+    def test_healthcheck_rejects_http_failure(self):
+        with patch(
+            "sunshinecloud.adapters.comfyui.urllib.request.urlopen",
+            side_effect=OSError("connection refused"),
+        ):
+            self.assertFalse(self.adapter.healthcheck())
+
+    def test_installation_report_detects_clean_not_installed_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with (
+                patch.object(self.adapter, "_state_path", return_value=root / "comfyui.json"),
+                patch.object(self.adapter.manifest, "application_path", str(root / "source")),
+                patch.object(self.adapter.manifest, "environment_path", str(root / "environment")),
+                patch("sunshinecloud.adapters.comfyui.supervisor.CONFIG_DIR", root / "supervisor"),
+            ):
+                report = self.adapter.installation_report()
+        self.assertEqual(report, {"state": "not-installed", "issues": []})
+
+    @patch("sunshinecloud.adapters.comfyui.run")
+    def test_torch_validation_checks_exact_wheel_versions_and_cuda(self, run_mock):
+        run_mock.side_effect = [
+            MagicMock(stdout=json.dumps({
+                "torch": "2.15.0",
+                "torchvision": "0.29.2",
+                "cuda": "13.2",
+            })),
+            MagicMock(stdout=""),
+        ]
+        self.adapter._validate_torch("cuda-13.2", Path("/opt/env/bin/python"))
+        self.assertEqual(run_mock.call_count, 2)
+        self.assertIn("torchvision.__version__", run_mock.call_args_list[0].args[0][-1])
+        self.assertEqual(run_mock.call_args_list[1].kwargs["cwd"], Path(self.manifest.application_path))
+
+    @patch("sunshinecloud.adapters.comfyui.run")
+    def test_torch_validation_rejects_wrong_cuda_runtime(self, run_mock):
+        run_mock.return_value = MagicMock(stdout=json.dumps({
+            "torch": "2.15.0",
+            "torchvision": "0.29.2",
+            "cuda": "13.0",
+        }))
+        with self.assertRaisesRegex(Exception, "PyTorch runtime mismatch"):
+            self.adapter._validate_torch("cuda-13.2", Path("/opt/env/bin/python"))
+
+
+if __name__ == "__main__":
+    unittest.main()
