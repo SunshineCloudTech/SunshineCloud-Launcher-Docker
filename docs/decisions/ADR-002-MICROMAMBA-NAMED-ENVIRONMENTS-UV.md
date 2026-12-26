@@ -32,7 +32,7 @@ Use one root prefix:
 4. Enable native uv-backed pip installation through root-prefix configuration `use_uv: true`. Python requirements are submitted through Micromamba environment YAML `pip:` sections; do not bypass this with a separate `uv pip install` implementation.
 5. Continue to use uv's read-only package inspection where useful, while recognizing that uv-installed distributions are not Conda package records. Verify Python package metadata separately from `micromamba list`.
 6. Each application has a dedicated Linux service identity and home directory under `/home/<account>`. Service identities remain non-login by default. Shell initialization is generated for controlled interactive administrator sessions. App-owned environment directories/executables are mode 0750 and regular files 0640; group write, world access, and setgid are prohibited.
-7. Each named application environment is owned by its application service account with restrictive permissions. The root prefix and shared package cache remain platform-managed; application service accounts do not get arbitrary write access to shared cache.
+7. Each named application environment is owned by its application service account with restrictive permissions. The root prefix and shared package cache remain platform-managed; application service accounts do not get arbitrary write access to shared cache. `always_copy: true` prevents environment files from sharing hardlinked inodes with the root-owned cache before ownership is changed.
 8. Core and Supervisor must not depend on interactive shell initialization files; they set the root prefix explicitly.
 
 ## Transaction and safety constraints
