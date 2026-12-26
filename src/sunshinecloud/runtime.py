@@ -284,7 +284,6 @@ def run(
         child_env = dict(os.environ) if env is None else {**os.environ, **env}
         if command[0] == MICROMAMBA:
             child_env["MAMBA_ROOT_PREFIX"] = str(ROOT_PREFIX)
-            child_env["PATH"] = f"{ROOT_PREFIX / 'bin'}:{child_env.get('PATH', '')}"
         result = subprocess.run(
             command, cwd=str(cwd) if cwd else None, env=child_env, text=True,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
