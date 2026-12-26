@@ -86,7 +86,7 @@ def secure_tree(
     except KeyError as exc:
         raise SunshineCloudError(f"required system user does not exist: {owner_name}") from exc
 
-    service_group = owner_name is not None
+    service_group = owner_name is not None and group_name == owner_name
     directory_mode = 0o2770 if service_group else 0o750
     for current, directories, files in os.walk(path, topdown=True, followlinks=False):
         current_path = Path(current)
