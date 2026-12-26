@@ -15,6 +15,17 @@ from sunshinecloud.manifest import load_manifest
 
 
 class CliTest(unittest.TestCase):
+    def setUp(self):
+        from sunshinecloud import locks
+
+        self._lock_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self._lock_directory.cleanup)
+        root = Path(self._lock_directory.name)
+        (root / "automatic1111").mkdir()
+        self._lock_root_patch = patch.object(locks, "APPLICATION_DATA_ROOT", root)
+        self._lock_root_patch.start()
+        self.addCleanup(self._lock_root_patch.stop)
+
     def test_download_model_command_is_registered(self):
         args = cli.build_parser().parse_args(["download-model", "automatic1111", "meinamix-v11"])
         self.assertEqual(args.command, "download-model")
