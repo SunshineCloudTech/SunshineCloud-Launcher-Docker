@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import fcntl
+import os
+import re
+import stat
 import threading
 from contextlib import contextmanager
 from pathlib import Path
@@ -9,6 +12,7 @@ from typing import Iterator
 
 
 LOCK_DIR = Path("/run/lock")
+_APPLICATION_ID = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
 _registry_guard = threading.Lock()
 _locks: dict[str, threading.RLock] = {}
 _local = threading.local()
@@ -27,8 +31,8 @@ def application_lock(application_id: str) -> Iterator[None]:
     Platform Core orchestrates an operation whose adapter still protects an
     internal critical section with the same application lock.
     """
-    if not isinstance(application_id, str) or not application_id:
-        raise ValueError("application_id must be a non-empty string")
+    if not isinstance(application_id, str) or not _APPLICATION_ID.fullmatch(application_id):
+        raise ValueError("application_id must be a valid lowercase application identifier")
     lock = _thread_lock(application_id)
     with lock:
         depths = getattr(_local, "depths", None)
@@ -45,12 +49,21 @@ def application_lock(application_id: str) -> Iterator[None]:
             return
 
         LOCK_DIR.mkdir(parents=True, exist_ok=True)
+        if LOCK_DIR.is_symlink() or not LOCK_DIR.is_dir():
+            raise RuntimeError(f"unsafe application lock directory: {LOCK_DIR}")
         lock_path = LOCK_DIR / f"sunshinecloud-{application_id}.lock"
-        with lock_path.open("a", encoding="utf-8") as stream:
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+        flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(lock_path, flags, 0o600)
+        try:
+            metadata = os.fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode):
+                raise RuntimeError(f"application lock is not a regular file: {lock_path}")
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
             depths[application_id] = 1
             try:
                 yield
             finally:
                 depths.pop(application_id, None)
-                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+                fcntl.flock(descriptor, fcntl.LOCK_UN)
+        finally:
+            os.close(descriptor)
