@@ -6,7 +6,7 @@
 
 - `/opt/sunshinecloud/bin/micromamba` and `uv`: persistent shared framework tools, installed from package-bundled, checksum-pinned payloads.
 - Existing AUTOMATIC1111 source remains at `/apps/automatic1111`; new application source roots follow `/app/stable-diffusion-webui/`, `/app/stable-diffusion-webui-forge/`, and `/app/stable-diffusion-comfyui/`.
-- Existing AUTOMATIC1111 environment remains at `/opt/sunshinecloud/runtimes/environments/automatic1111`; new application environments use `/opt/sunshinecloud/environments/<app>/`.
+- Existing AUTOMATIC1111 environment remains at `/opt/sunshinecloud/envs/automatic1111`; new application environments use `/opt/sunshinecloud/environments/<app>/`.
 - `/var/lib/sunshinecloud/<app>`: persistent application data.
 - `/etc/supervisor/conf.d/sunshinecloud-<app>.conf`: Supervisor service configuration.
 
