@@ -29,6 +29,12 @@ def _operation_manager() -> OperationManager:
     return OperationManager(operation_log)
 
 
+def _validate_operation(adapter, operation: str, backend: str | None = None) -> None:
+    validator = getattr(adapter, "validate_operation", None)
+    if validator is not None:
+        validator(operation, backend)
+
+
 def _verify_operation(adapter, operation: str) -> None:
     verifier = getattr(adapter, "verify_operation", None)
     if verifier is not None:
@@ -145,7 +151,7 @@ def application_lifecycle(argv: list[str]) -> int:
             state = Path("/var/lib/sunshinecloud/apps") / f"{args.application}.json"
             authorize_command("launch", application_installed=state.is_file())
             if not state.is_file():
-                with _operation_manager().run(args.application, "launch", backend, ["launch", args.application] + (["--backend", backend] if backend else []), precondition=lambda: adapter.validate_operation("launch", backend), postcondition=lambda: _verify_operation(adapter, "launch")) as log_path:
+                with _operation_manager().run(args.application, "launch", backend, ["launch", args.application] + (["--backend", backend] if backend else []), precondition=lambda: _validate_operation(adapter, "launch", backend), postcondition=lambda: _verify_operation(adapter, "launch")) as log_path:
                     print(f"Deployment log: {log_path}", file=sys.stderr)
                     adapter.install(backend)
                     report = adapter.installation_report() if adapter.capabilities.installation_report else {}
