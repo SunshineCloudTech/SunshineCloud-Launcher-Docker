@@ -1071,15 +1071,14 @@ class Automatic1111Adapter(ApplicationAdapter):
         except (OSError, urllib.error.URLError):
             return False
 
-    def wait_for_healthcheck(self, timeout: float = 120, interval: float = 2) -> bool:
-        deadline = time.monotonic() + timeout
-        while True:
-            if self.healthcheck():
-                return True
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                return False
-            time.sleep(min(interval, remaining))
+    def wait_for_healthcheck(self, timeout: float = 180, interval: float = 2) -> bool:
+        return supervisor.wait_for_running_healthcheck(
+            self.manifest.supervisor_program,
+            self.manifest.id,
+            self.healthcheck,
+            timeout=timeout,
+            interval=interval,
+        )
 
     def upgrade(self, backend: str, *, defer_start: bool = False) -> None:
         report = self._installation_report()
