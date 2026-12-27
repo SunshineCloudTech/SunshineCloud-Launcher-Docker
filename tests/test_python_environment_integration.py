@@ -66,8 +66,24 @@ class PythonEnvironmentRealRuntimeIntegrationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="sunshinecloud-python-env-") as raw:
             root = Path(raw)
             previous_root = runtime.ROOT_PREFIX
+            previous_mamba_root = os.environ.get("MAMBA_ROOT_PREFIX")
+            previous_path = os.environ.get("PATH", "")
             runtime.ROOT_PREFIX = root
-            self.addCleanup(setattr, runtime, "ROOT_PREFIX", previous_root)
+            os.environ["MAMBA_ROOT_PREFIX"] = str(root)
+            bundled_bin = str(UV.parent)
+            path_entries = previous_path.split(os.pathsep)
+            if bundled_bin not in path_entries:
+                os.environ["PATH"] = os.pathsep.join([bundled_bin, *filter(None, path_entries)])
+
+            def restore_runtime_environment():
+                runtime.ROOT_PREFIX = previous_root
+                if previous_mamba_root is None:
+                    os.environ.pop("MAMBA_ROOT_PREFIX", None)
+                else:
+                    os.environ["MAMBA_ROOT_PREFIX"] = previous_mamba_root
+                os.environ["PATH"] = previous_path
+
+            self.addCleanup(restore_runtime_environment)
             (root / "envs").mkdir()
             (root / "pkgs").mkdir()
             runtime._configure_micromamba_root(root)
