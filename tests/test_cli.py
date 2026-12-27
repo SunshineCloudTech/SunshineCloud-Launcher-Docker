@@ -128,6 +128,32 @@ class CliTest(unittest.TestCase):
         self.assertIn("automatic1111: unhealthy", output.getvalue())
         self.assertIn("process is running but HTTP health check failed", output.getvalue())
 
+    def test_upgrade_preserves_and_revalidates_recorded_model_preset(self):
+        upgrade = unittest.mock.Mock()
+        adapter = SimpleNamespace(
+            manifest=SimpleNamespace(id="automatic1111", default_model="meinamix-v11"),
+            capabilities=AdapterCapabilities(
+                compute_backends=("cpu", "cuda-12.6", "cuda-12.8", "cuda-13.0"),
+                default_compute_backend="cpu",
+            ),
+            upgrade=upgrade,
+        )
+        output = io.StringIO()
+        with (
+            patch("sunshinecloud.cli.configure_logging"),
+            patch("sunshinecloud.cli.adapter_for", return_value=adapter),
+            patch("sunshinecloud.cli.authorize_command"),
+            patch("sunshinecloud.cli.verify_preloaded_model", return_value={"id": "meinamix-v11"}) as verify_model,
+            patch("sunshinecloud.cli.ensure_preloaded_model", return_value={"id": "meinamix-v11"}) as ensure_model,
+            patch("sunshinecloud.cli.operation_log", return_value=nullcontext(Path("/tmp/operation.log"))),
+            redirect_stdout(output),
+        ):
+            result = application_lifecycle(["upgrade", "automatic1111", "--backend", "cpu"])
+        self.assertEqual(result, 0)
+        verify_model.assert_called_once_with(adapter.manifest)
+        upgrade.assert_called_once_with("cpu")
+        ensure_model.assert_called_once_with(adapter.manifest, "meinamix-v11")
+
     def test_cuda_install_can_be_prepared_without_gpu_but_start_is_deferred(self):
         status = {
             "gpu_present": False,
