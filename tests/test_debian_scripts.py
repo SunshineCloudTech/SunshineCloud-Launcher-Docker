@@ -126,6 +126,13 @@ class DebianMaintainerScriptTest(unittest.TestCase):
         self.assertIn("adduser --system --group --home /home/forge", contents)
         self.assertIn("usermod -a -G micromamba forge", contents)
         self.assertIn("install -d -m 0750 -o forge -g forge /var/lib/sunshinecloud/forge", contents)
+        self.assertIn("install -d -m 0755 -o root -g root /opt/sunshinecloud/etc/profile.d", contents)
+        self.assertIn('install -m 0640 -o "$account" -g "$account" /dev/null "$home/.condarc"', contents)
+        self.assertIn('env HOME="$home" MAMBA_ROOT_PREFIX=/opt/sunshinecloud', contents)
+        self.assertIn('/opt/sunshinecloud/bin/micromamba shell init -s bash -r /opt/sunshinecloud', contents)
+        self.assertIn('chown "$account:$account" "$home/.bashrc"', contents)
+        self.assertIn('micromamba config set use_uv true', contents)
+        self.assertIn('micromamba config set always_copy true', contents)
 
     def test_postinst_is_valid_shell(self):
         subprocess.run(["sh", "-n", str(REPOSITORY / "debian/postinst")], check=True)
