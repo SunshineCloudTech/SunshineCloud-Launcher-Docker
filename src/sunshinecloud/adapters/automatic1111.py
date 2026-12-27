@@ -429,8 +429,10 @@ def _validate_environment(environment: Path, manifest: Manifest, backend: str) -
         # not need a physical GPU; Pascal support is proven by the wheel's
         # architecture list rather than torch.cuda.is_available().
         code += f"; assert torch.version.cuda == {spec.cuda!r}, torch.version.cuda"
-        if backend == "cuda-12.6":
+        if backend in ("cuda-12.6", "cuda-12.8"):
             code += "; assert 'sm_60' in (torch._C._cuda_getArchFlags() or '').split(), torch._C._cuda_getArchFlags()"
+        elif backend == "cuda-13.0":
+            code += "; assert 'sm_75' in (torch._C._cuda_getArchFlags() or '').split(), torch._C._cuda_getArchFlags()
     run([str(python), "-c", code])
 
 
