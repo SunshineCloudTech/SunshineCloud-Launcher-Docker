@@ -83,13 +83,11 @@ jobs:
           print("Platform:", platform.platform())
           print("torch.version.cuda:", actual_cuda)
           print("torch.cuda.is_available():", torch.cuda.is_available())
+          # PyTorch 2.11's get_arch_list() may return [] on headless runners
+          # even when the installed wheel has a CUDA build. Do not treat that
+          # API as wheel-architecture evidence without a physical GPU.
           arch_list = torch.cuda.get_arch_list()
-          print("torch.cuda.get_arch_list():", arch_list)
-          if expected_cuda in ("12.6", "12.8"):
-              assert "sm_60" in arch_list, (expected_cuda, arch_list)
-          elif expected_cuda == "13.0":
-              assert "sm_75" in arch_list, (expected_cuda, arch_list)
-              assert not any(arch in arch_list for arch in ("sm_50", "sm_52", "sm_60", "sm_61", "sm_70", "sm_72")), arch_list
+          print("torch.cuda.get_arch_list() (informational only):", arch_list)
           print("torchvision:", torchvision.__version__)
           print("torchaudio:", torchaudio.__version__)
           print("Complete PyTorch family import and metadata validation passed.")
