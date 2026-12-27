@@ -42,16 +42,25 @@ def _verify_operation(adapter, operation: str) -> None:
         verifier(operation)
 
 
-def _validate_host_backend(backend: str | None, status: dict | None = None) -> dict | None:
+def _validate_host_backend(
+    backend: str | None,
+    status: dict | None = None,
+    *,
+    require_gpu: bool = False,
+) -> dict | None:
     if backend is None or backend == "cpu":
         return None
     result = validate_cuda_backend_host(backend, status or nvidia_status())
     for warning in result.get("warnings", []):
         print(f"WARNING: {warning}", file=sys.stderr)
+    if require_gpu and result.get("status") == "deferred":
+        raise SunshineCloudError(
+            f"{backend} software is installed, but service start is deferred because no NVIDIA GPU is visible"
+        )
     return result
 
 
-def _validate_installed_host_backend(adapter) -> dict | None:
+def _validate_installed_host_backend(adapter, *, require_gpu: bool = True) -> dict | None:
     record_path = Path("/var/lib/sunshinecloud/apps") / f"{adapter.manifest.id}.json"
     if record_path.is_symlink():
         raise SunshineCloudError(f"refusing symlink installation record: {record_path}")
@@ -63,7 +72,7 @@ def _validate_installed_host_backend(adapter) -> dict | None:
         raise SunshineCloudError(f"cannot read installation record {record_path}: {exc}") from exc
     if not isinstance(record, dict):
         raise SunshineCloudError(f"invalid installation record: {record_path}")
-    return _validate_host_backend(record.get("backend"))
+    return _validate_host_backend(record.get("backend"), require_gpu=require_gpu)
 
 
 def _resolve_backend(adapter, requested_backend: str | None, config=None) -> str | None:
@@ -171,6 +180,7 @@ def application_lifecycle(argv: list[str]) -> int:
                     _validate_host_backend(backend)
                     adapter.install(backend)
                     model = ensure_preloaded_model(adapter.manifest, install_model_id)
+                    _validate_host_backend(backend, require_gpu=True)
                     adapter.start()
                 print(f"{args.application}: {adapter.status()} (model {model['id']} ready)")
             else:
