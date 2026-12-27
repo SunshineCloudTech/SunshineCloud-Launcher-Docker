@@ -108,7 +108,7 @@ Evidence levels:
 3. CUDA tensor operations and synchronization on physical NVIDIA hardware.
 4. Real application/model inference on physical hardware.
 
-Hosted CI can establish wheel availability, Python ABI, import, CUDA build metadata and compiled architecture flags. It cannot establish levels 3 or 4. PyTorch 2.11: cu126 includes Maxwell/Pascal/Volta (minimum SM 5.0); cu128 drops Volta and requires Pascal (SM 6.0+) or newer; cu130 requires Turing (SM 7.5+) or newer. Headless CI reads compile-time CUDA flags only for CUDA wheels; CPU wheels skip that CUDA-only symbol. Driver floors/recommended drivers and all-visible-GPUs policy are declared in each adapter manifest and consumed by hardware preflight.
+Hosted CI can establish wheel availability, Python ABI, import, CUDA build metadata and compiled architecture flags. It cannot establish levels 3 or 4. PyTorch 2.11: cu126 includes Maxwell/Pascal/Volta (minimum SM 5.0); cu128 wheel flags start at Turing (SM 7.5); Pascal/Volta are absent; cu130 requires Turing (SM 7.5+) or newer. Headless CI reads compile-time CUDA flags only for CUDA wheels; CPU wheels skip that CUDA-only symbol. Driver floors/recommended drivers and all-visible-GPUs policy are declared in each adapter manifest and consumed by hardware preflight.
 
 ## 6. V1.0 functional blockers outside P2.5
 
