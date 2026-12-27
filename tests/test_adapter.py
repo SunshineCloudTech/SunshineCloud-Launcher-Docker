@@ -667,7 +667,7 @@ class AdapterLifecycleTest(unittest.TestCase):
             with patch.object(adapter, "_installation_report", return_value={"state": "running", "issues": []}), \
                     patch.object(adapter, "install") as install:
                 adapter.upgrade("cpu")
-            install.assert_called_once_with("cpu", force=True)
+            install.assert_called_once_with("cpu", force=True, defer_start=False)
 
     def test_running_upgrade_failure_restarts_the_previous_service(self):
         with tempfile.TemporaryDirectory() as directory:
