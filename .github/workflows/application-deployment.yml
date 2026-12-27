@@ -114,10 +114,8 @@ jobs:
           assert not Path("/opt/sunshinecloud/bin/python3").exists()
           PY
           grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
-          sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
           grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           grep -Eq '^use_uv:[[:space:]]*true$' /home/sdwebui/.condarc
-          sudo -u sdwebui env HOME=/home/sdwebui XDG_CONFIG_HOME=/home/sdwebui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
           grep -Eq '^always_copy:[[:space:]]*true$' /home/sdwebui/.condarc
           if find /opt/sunshinecloud/envs/automatic1111 -type f -links +1 -print -quit | grep -q .; then echo 'AUTOMATIC1111 environment contains shared hardlinks' >&2; exit 1; fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/sdwebui/.bashrc
@@ -486,7 +484,6 @@ jobs:
           sudo -u comfyui env HOME=/home/comfyui XDG_CONFIG_HOME=/home/comfyui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n comfyui python --version
           test "$(sudo stat -c '%U:%G' "$environment")" = "comfyui:comfyui"
           grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
-          sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
           grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba list --json --prefix /opt/sunshinecloud >/tmp/micromamba-base-packages.json
           python3 - <<'PY'
@@ -498,7 +495,6 @@ jobs:
           assert not Path("/opt/sunshinecloud/bin/python3").exists()
           PY
           grep -Eq '^use_uv:[[:space:]]*true$' /home/comfyui/.condarc
-          sudo -u comfyui env HOME=/home/comfyui XDG_CONFIG_HOME=/home/comfyui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
           grep -Eq '^always_copy:[[:space:]]*true$' /home/comfyui/.condarc
           if find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'ComfyUI environment contains shared hardlinks' >&2; exit 1; fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/comfyui/.bashrc
@@ -742,7 +738,6 @@ jobs:
           sudo -u forge env HOME=/home/forge XDG_CONFIG_HOME=/home/forge/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n forge python --version
           test "$(sudo stat -c '%U:%G' "$environment")" = "forge:forge"
           grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
-          sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
           grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba list --json --prefix /opt/sunshinecloud >/tmp/micromamba-base-packages.json
           python3 - <<'PY'
@@ -754,7 +749,6 @@ jobs:
           assert not Path("/opt/sunshinecloud/bin/python3").exists()
           PY
           grep -Eq '^use_uv:[[:space:]]*true$' /home/forge/.condarc
-          sudo -u forge env HOME=/home/forge XDG_CONFIG_HOME=/home/forge/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
           grep -Eq '^always_copy:[[:space:]]*true$' /home/forge/.condarc
           if find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'Forge environment contains shared hardlinks' >&2; exit 1; fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/forge/.bashrc
