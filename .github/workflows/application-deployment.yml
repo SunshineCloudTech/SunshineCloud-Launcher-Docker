@@ -74,6 +74,7 @@ jobs:
           sudo -u sdwebui env HOME=/home/sdwebui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/automatic1111'
           sudo -u sdwebui env HOME=/home/sdwebui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n automatic1111 python --version
           sudo -u sdwebui env HOME=/home/sdwebui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python --version
+          sudo -u sdwebui env HOME=/home/sdwebui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python -c 'import sys; assert sys.version_info[:2] == (3, 13), sys.version'
           grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           grep -Eq '^use_uv:[[:space:]]*true$' /home/sdwebui/.condarc
@@ -405,6 +406,7 @@ jobs:
           grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           sudo -u comfyui env HOME=/home/comfyui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python --version
+          sudo -u comfyui env HOME=/home/comfyui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python -c 'import sys; assert sys.version_info[:2] == (3, 13), sys.version'
           grep -Eq '^use_uv:[[:space:]]*true$' /home/comfyui/.condarc
           grep -Eq '^always_copy:[[:space:]]*true$' /home/comfyui/.condarc
           if find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'ComfyUI environment contains shared hardlinks' >&2; exit 1; fi
@@ -598,6 +600,7 @@ jobs:
           grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           sudo -u forge env HOME=/home/forge MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python --version
+          sudo -u forge env HOME=/home/forge MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python -c 'import sys; assert sys.version_info[:2] == (3, 13), sys.version'
           grep -Eq '^use_uv:[[:space:]]*true$' /home/forge/.condarc
           grep -Eq '^always_copy:[[:space:]]*true$' /home/forge/.condarc
           if find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'Forge environment contains shared hardlinks' >&2; exit 1; fi
