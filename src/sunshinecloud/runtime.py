@@ -290,6 +290,14 @@ def run(
         if command[0] == MICROMAMBA:
             child_env = dict(os.environ) if env is None else {**os.environ, **env}
             child_env["MAMBA_ROOT_PREFIX"] = str(ROOT_PREFIX)
+            # Micromamba's native use_uv integration resolves the uv executable
+            # through PATH. The release-bundled uv intentionally lives beside
+            # micromamba in the managed root-prefix bin directory, which is not
+            # guaranteed to be present in a non-interactive service PATH.
+            root_bin = str(ROOT_PREFIX / "bin")
+            path_entries = child_env.get("PATH", "").split(os.pathsep)
+            if root_bin not in path_entries:
+                child_env["PATH"] = os.pathsep.join([root_bin, *filter(None, path_entries)])
         result = subprocess.run(
             command, cwd=str(cwd) if cwd else None, env=child_env, text=True,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
