@@ -42,6 +42,30 @@ def _verify_operation(adapter, operation: str) -> None:
         verifier(operation)
 
 
+def _validate_host_backend(backend: str | None, status: dict | None = None) -> dict | None:
+    if backend is None or backend == "cpu":
+        return None
+    result = validate_cuda_backend_host(backend, status or nvidia_status())
+    for warning in result.get("warnings", []):
+        print(f"WARNING: {warning}", file=sys.stderr)
+    return result
+
+
+def _validate_installed_host_backend(adapter) -> dict | None:
+    record_path = Path("/var/lib/sunshinecloud/apps") / f"{adapter.manifest.id}.json"
+    if record_path.is_symlink():
+        raise SunshineCloudError(f"refusing symlink installation record: {record_path}")
+    if not record_path.is_file():
+        return None
+    try:
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SunshineCloudError(f"cannot read installation record {record_path}: {exc}") from exc
+    if not isinstance(record, dict):
+        raise SunshineCloudError(f"invalid installation record: {record_path}")
+    return _validate_host_backend(record.get("backend"))
+
+
 def _resolve_backend(adapter, requested_backend: str | None, config=None) -> str | None:
     capabilities = adapter.capabilities
     supported = capabilities.compute_backends
@@ -143,6 +167,7 @@ def application_lifecycle(argv: list[str]) -> int:
                     postcondition=lambda: _verify_operation(adapter, "launch"),
                 ) as log_path:
                     print(f"Deployment log: {log_path}", file=sys.stderr)
+                    _validate_host_backend(backend)
                     adapter.install(backend)
                     model = ensure_preloaded_model(adapter.manifest, install_model_id)
                     adapter.start()
@@ -156,6 +181,7 @@ def application_lifecycle(argv: list[str]) -> int:
                     precondition=lambda: _validate_operation(adapter, "start"),
                     postcondition=lambda: _verify_operation(adapter, "start"),
                 ):
+                    _validate_installed_host_backend(adapter)
                     model = (
                         ensure_preloaded_model(adapter.manifest, model_id)
                         if model_id
@@ -180,6 +206,7 @@ def application_lifecycle(argv: list[str]) -> int:
                 postcondition=lambda: _verify_operation(adapter, "install"),
             ) as log_path:
                 print(f"Deployment log: {log_path}", file=sys.stderr)
+                _validate_host_backend(backend)
                 adapter.install(backend)
                 model = ensure_preloaded_model(adapter.manifest, model_id)
             print(f"{args.application}: installed (model {model['id']} ready)")
@@ -187,6 +214,7 @@ def application_lifecycle(argv: list[str]) -> int:
         if args.command == "start":
             authorize_command("start")
             with _operation_manager().run(args.application, "start", None, ["start", args.application], precondition=lambda: _validate_operation(adapter, "start"), postcondition=lambda: _verify_operation(adapter, "start")):
+                _validate_installed_host_backend(adapter)
                 verify_preloaded_model(adapter.manifest)
                 adapter.start()
             print(f"{args.application}: started")
@@ -200,6 +228,7 @@ def application_lifecycle(argv: list[str]) -> int:
         if args.command == "restart":
             authorize_command("restart")
             with _operation_manager().run(args.application, "restart", None, ["restart", args.application], precondition=lambda: _validate_operation(adapter, "restart"), postcondition=lambda: _verify_operation(adapter, "restart")):
+                _validate_installed_host_backend(adapter)
                 verify_preloaded_model(adapter.manifest)
                 adapter.restart()
             print(f"{args.application}: restarted")
@@ -221,6 +250,7 @@ def application_lifecycle(argv: list[str]) -> int:
             authorize_command("upgrade")
             with _operation_manager().run(args.application, "upgrade", backend, ["upgrade", args.application] + (["--backend", backend] if backend else []), precondition=lambda: _validate_operation(adapter, "upgrade", backend), postcondition=lambda: _verify_operation(adapter, "upgrade")) as log_path:
                 print(f"Upgrade log: {log_path}", file=sys.stderr)
+                _validate_host_backend(backend)
                 adapter.upgrade(backend)
                 verify_preloaded_model(adapter.manifest)
             print(f"{args.application}: upgraded")
@@ -316,13 +346,14 @@ def doctor() -> int:
             if not gpu.get("gpu_present"):
                 print("  CUDA runtime: skipped (no NVIDIA GPU visible; real-device test deferred)")
                 continue
-            if record.get("backend") in ("cuda-13.0", "cuda-13.2"):
-                try:
-                    validate_cuda_backend_host(record.get("backend"), gpu)
-                except SunshineCloudError as exc:
-                    print(f"  CUDA hardware compatibility: unsupported ({exc})")
-                    failed = True
-                    continue
+            try:
+                host_result = validate_cuda_backend_host(record.get("backend"), gpu)
+                for warning in host_result.get("warnings", []):
+                    print(f"  CUDA hardware compatibility warning: {warning}")
+            except SunshineCloudError as exc:
+                print(f"  CUDA hardware compatibility: unsupported ({exc})")
+                failed = True
+                continue
             runtime = cuda_runtime_status(
                 Path(manifest.environment_path) / "bin" / "python"
             )
