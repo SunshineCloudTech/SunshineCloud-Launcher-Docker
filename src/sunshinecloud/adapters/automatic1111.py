@@ -446,6 +446,14 @@ class Automatic1111Adapter(ApplicationAdapter):
             service_reconfiguration=True,
         )
 
+    @property
+    def launch_command(self) -> tuple[str, ...]:
+        command = list(super().launch_command)
+        record = self._installation_record()
+        if record and record.get("backend") == "cpu":
+            command.extend(("--use-cpu", "all"))
+        return tuple(command)
+
     def _state_path(self) -> Path:
         return STATE_DIR / f"{self.manifest.id}.json"
 

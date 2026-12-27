@@ -33,6 +33,19 @@ class AdapterLifecycleTest(unittest.TestCase):
             data_path=str(root / "data" / "automatic1111"),
         )
 
+    def test_automatic1111_cpu_launch_command_forces_all_components_to_cpu(self):
+        adapter = Automatic1111Adapter(load_manifest("automatic1111"))
+        with patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}):
+            command = adapter.launch_command
+        self.assertEqual(command[-2:], ("--use-cpu", "all"))
+        self.assertIn("--skip-torch-cuda-test", command)
+
+    def test_automatic1111_cuda_launch_command_does_not_force_cpu(self):
+        adapter = Automatic1111Adapter(load_manifest("automatic1111"))
+        with patch.object(adapter, "_installation_record", return_value={"backend": "cuda-12.8"}):
+            command = adapter.launch_command
+        self.assertNotIn("--use-cpu", command)
+
     def test_cuda_environment_validation_does_not_require_a_visible_gpu(self):
         manifest = load_manifest("automatic1111")
         with tempfile.TemporaryDirectory() as directory:
