@@ -132,6 +132,35 @@ class ModelManagerTest(unittest.TestCase):
             with self.assertRaisesRegex(OperationError, "points outside"):
                 models.ensure_preloaded_model(self.manifest)
 
+    def test_shared_model_is_reused_and_referenced_by_multiple_adapters(self):
+        comfy_data = Path(self.temporary.name) / "data" / "comfyui"
+        comfy_data.mkdir(parents=True)
+        comfy_spec = ModelSpec(
+            **{
+                **self.spec.__dict__,
+                "target_directory": "models/checkpoints",
+            }
+        )
+        comfy = SimpleNamespace(
+            id="comfyui",
+            user="comfyui",
+            data_path=str(comfy_data),
+            default_model="meinamix-v11",
+            models={"meinamix-v11": comfy_spec},
+        )
+        with patch("sunshinecloud.models.run", side_effect=self._fake_download()) as download:
+            models.ensure_preloaded_model(self.manifest)
+            models.ensure_preloaded_model(comfy)
+        download.assert_called_once()
+        registry = json.loads((self.store_root / "registry.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            registry["models"]["meinamix-v11"]["references"],
+            ["automatic1111", "comfyui"],
+        )
+        self.assertTrue(
+            (comfy_data / "models" / "checkpoints" / self.spec.filename).is_symlink()
+        )
+
     def test_shared_model_reference_is_removed_only_after_purge(self):
         with patch("sunshinecloud.models.run", side_effect=self._fake_download()):
             models.ensure_preloaded_model(self.manifest)
