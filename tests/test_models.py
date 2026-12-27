@@ -47,7 +47,16 @@ class ModelManagerTest(unittest.TestCase):
             json.dumps({"state": "installed", "backend": "cpu"}),
             encoding="utf-8",
         )
+        real_file_metadata = models._file_metadata
+
+        def simulated_root_file_metadata(path):
+            metadata = real_file_metadata(path)
+            metadata["uid"] = 0
+            metadata["gid"] = 0
+            return metadata
+
         patches = (
+            patch.object(models, "_file_metadata", side_effect=simulated_root_file_metadata),
             patch.object(models, "MODEL_STORE_ROOT", self.store_root),
             patch.object(models, "MODEL_REGISTRY", self.store_root / "registry.json"),
             patch.object(models, "MODEL_LOCK", self.store_root / ".model-manager.lock"),
