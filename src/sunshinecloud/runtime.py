@@ -517,6 +517,9 @@ def _install_uv_specs(
         "  - conda-forge",
         "dependencies:",
         "  - pip",
+        # An explicit uv dependency makes Micromamba route the pip: section
+        # through uv even when the use_uv toggle is not propagated by a CLI path.
+        "  - uv",
         "  - pip:",
     ]
     lines.extend(f"      - {json.dumps(item)}" for item in values)

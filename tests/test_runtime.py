@@ -282,6 +282,7 @@ class RuntimeTest(unittest.TestCase):
         self.assertIn("--use-uv", observed["command"])
         self.assertIn("--yes", observed["command"])
         self.assertIn("torch==2.11.0", observed["yaml"])
+        self.assertIn("  - uv", observed["yaml"])
         self.assertIn("torchvision==0.26.0", observed["yaml"])
         self.assertNotIn("--index-url", observed["yaml"])
         self.assertNotIn("https://download.pytorch.org/whl/cu128", observed["yaml"])
