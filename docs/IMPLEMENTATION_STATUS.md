@@ -12,7 +12,7 @@ V1.0 is **not complete**. P2.5 remains unaccepted; P2.6 and P2.7 have not starte
 
 The current branch contains:
 - independent A1111, Forge and ComfyUI adapter implementations;
-- Micromamba-owned Base and named application environments;
+- standalone Micromamba with intentionally empty Base and named application environments;
 - native Micromamba uv integration and documented uv environment/config handling;
 - complete PyTorch candidate family torch 2.11.0 / torchvision 0.26.0 / torchaudio 2.11.0 across CPU/cu126/cu128/cu130 in all three manifests;
 - 12 application/backend deployment combinations;
@@ -29,7 +29,7 @@ The family pins remain unverified until exact-head CI passes. A prior physical A
 |---|---|---|
 | P2.1 Architecture and delivery plan | Complete | PR #13 and approved architecture/roadmap. |
 | P2.2 Shared lifecycle foundation | Complete | PR #14; broader three-app integration remains P2.6. |
-| P2.3 Python runtime/dependency primitives | Baseline complete; native uv follow-up pending | PR #32 baseline accepted. ADR-002 native Micromamba uv follow-up is in PR #37 under #102/#108 and requires exact-head package/deployment acceptance. |
+| P2.3 Python runtime/dependency primitives | Baseline complete; empty-Base/native-uv correction in PR #37 | PR #32 baseline accepted. PR #37 removes Base Python/pip installation, keeps Base empty, and uses native Micromamba uv for named app environments (#108/#114); exact-head acceptance pending. |
 | P2.4 ComfyUI adapter | Complete | PR #33 merged; its exact-head package/installer/deployment evidence remains historical and valid for that accepted head. |
 | P2.5 Forge adapter | In progress / not accepted | PR #37 remains Draft/Open. See current live PR head and run statuses. |
 | P2.6 Cross-application integration | Not started | Issues #47–#51; requires P2.5 acceptance. |
@@ -40,7 +40,7 @@ The family pins remain unverified until exact-head CI passes. A prior physical A
 ### Implemented on PR #37
 
 - Forge remains an independent adapter; Core has no Forge-specific implementation branch.
-- Micromamba root prefix: /opt/sunshinecloud. Named environments: /opt/sunshinecloud/envs/automatic1111, /forge, and /comfyui.
+- Micromamba root prefix: /opt/sunshinecloud. Base is intentionally empty; named environments /opt/sunshinecloud/envs/automatic1111, /forge, and /comfyui contain each app's Python/pip.
 - Each application has a dedicated non-login service identity, home, environment, data, lock and lifecycle state.
 - Micromamba Base is intentionally empty: initialization provisions only the standalone Micromamba/uv binaries, writes root-prefix configuration, and verifies Micromamba info; it does not install Python or pip into Base. Existing legacy Base Python is detected and preserved without use (#114). Python exists only in named app environments.
 - Native Micromamba `use_uv` is selected in the managed `.condarc` and explicitly with `--use-uv`. YAML pip entries contain requirements only; manifest-declared package build constraints use the documented `UV_BUILD_CONSTRAINT`, package-scoped no-deps uses `UV_CONFIG_FILE` with `[pip] no-deps = true`. Upstream requirements files now reject CLI options instead of forwarding them as package names. Exact-head deployment acceptance is still required.
@@ -53,7 +53,7 @@ The family pins remain unverified until exact-head CI passes. A prior physical A
 
 ### Last code-validation head and runs
 
-The previously recorded runs on head `5d2895dd0b9c61ed449f886569e3e528a8aff845` are historical and are not final-head evidence. Subsequent commits changed runtime/uv option handling, model preload, hardware policy, A1111 path resolution, and deployment assertions. The current head is `80523a271c43d0948f5a2c2e8f61a77f32e44d59`. Exact-head runs are queued: Debian Package `52053169728`, Installer `52053169672`, PyTorch family/ABI `52053169660`, and 12-job Deployment Integration `52053169665`. These are not acceptance evidence until all jobs finish and logs are inspected. Physical GPU validation remains hardware-dependent and cannot be claimed from hosted runners.
+The previously recorded runs on head `5d2895dd0b9c61ed449f886569e3e528a8aff845` are historical and are not final-head evidence. Subsequent commits changed runtime/uv option handling, model preload, hardware policy, A1111 path resolution, and deployment assertions. The current PR head is `119effe7289851228eddef50812cb9281eaae706`; last code-bearing commit is `2ae1d47a9ab3408349b9fcfae4551e7a0776d438`. Code-bearing exact-head runs are queued: Debian Package `52053718061`, Installer `52053717997`, PyTorch family/ABI `52053718046`, and 12-job Deployment Integration `52053717983`. Latest docs-head runs are also queued: Installer `52053814146`, PyTorch family/ABI `52053814153`, and Deployment Integration `52053814096`. These are not acceptance evidence until all jobs finish and logs are inspected. Physical GPU validation remains hardware-dependent and cannot be claimed from hosted runners.
 
 ### Remaining P2.5 blockers
 
@@ -75,7 +75,7 @@ Do not close P2.5 or merge PR #37 until all child criteria and current exact-hea
 |---|---|---|
 | F01 Platform Core | Partial/implemented baseline | Shared CLI, registry, operation contracts, locks, permissions and errors exist; full cross-app integration remains. |
 | F02 AI Application Management | Partial | A1111 and ComfyUI accepted; Forge remains unmerged in PR #37; P2.6 lifecycle interactions remain. |
-| F03 Python and Runtime Management | Partial | Micromamba baseline accepted; native uv integration, full four-backend family and exact-head acceptance remain in PR #37. |
+| F03 Python and Runtime Management | Partial implementation in PR #37 | Base remains empty; Python is created only in named app environments. Native uv integration, exact ABI checks, complete four-backend family and exact-head acceptance remain. |
 | F04 Model Management | Partial bootstrap slice; full subsystem incomplete | PR #37 adds manifest-driven verified install-time preload, shared read-only store, registry references, and native app path mapping (#112). Provider/catalog/task lifecycle, scanning/registration, broader format compatibility, reference-aware safe deletion and generic model lifecycle remain in #110. |
 | F05 Hardware Management | Partial implementation in PR #37 | Hardware detection and manifest-driven ABI/driver/compute policy are implemented; actual SOABI is checked before PyTorch install; all-visible-GPUs policy and no-GPU deferred start are tested. Exact-head CI and physical hardware validation remain. |
 | F06 Service Management | Partial | Supervisor-backed service lifecycle exists; three-app concurrency/integration is P2.6. |
@@ -114,7 +114,7 @@ These are mandatory V1.0 release blockers, not optional post-release work. Issue
 
 ## 7. Next actions
 
-1. Check live PR #37 head and complete logs for runs 52053169728/52053169672/52053169660/52053169665; resolve every failure.
+1. Check live PR #37 head and complete logs for code-head runs 52053718061/52053717997/52053718046/52053717983 and latest docs-head runs 52053814146/52053814153/52053814096; resolve every failure.
 2. Re-run all required workflows on the new exact head after fixes; never reuse stale-head results.
 3. Confirm #109 manifest ABI/driver/compute policy and actual interpreter/wheel architecture checks on the exact head.
 4. Finish #40–#46 and #84–#114 with scoped evidence, including model preload #112, A1111 path compatibility #113 and empty Base #114.
