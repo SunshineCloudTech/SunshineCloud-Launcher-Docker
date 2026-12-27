@@ -16,6 +16,8 @@ The current branch contains:
 - native Micromamba uv integration and documented uv environment/config handling;
 - complete PyTorch candidate family torch 2.11.0 / torchvision 0.26.0 / torchaudio 2.11.0 across CPU/cu126/cu128/cu130 in all three manifests;
 - 12 application/backend deployment combinations;
+- manifest-driven model preload for all three adapters, using a root-owned shared store, SHA-256 verification, reference registry and application-native symlinks; the standalone `download-model` command is removed;
+- A1111 legacy source-path detection that reuses only a valid existing Git checkout and fails safely on conflicts;
 - root AGENTS.md and updated architecture/acceptance documentation.
 
 The family pins remain unverified until exact-head CI passes. A prior physical A1111 test with torch 2.7.1+cu126 on GTX 1050 Ti does not validate the new 2.11.0 candidate.
@@ -39,27 +41,17 @@ The family pins remain unverified until exact-head CI passes. A prior physical A
 - Forge remains an independent adapter; Core has no Forge-specific implementation branch.
 - Micromamba root prefix: /opt/sunshinecloud. Named environments: /opt/sunshinecloud/envs/automatic1111, /forge, and /comfyui.
 - Each application has a dedicated non-login service identity, home, environment, data, lock and lifecycle state.
-- Native Micromamba use_uv is selected explicitly. YAML pip entries contain requirements only; build constraints use UV_BUILD_CONSTRAINT, no-deps uses UV_CONFIG_FILE with [pip] no-deps = true, and local wheelhouse configuration uses UV_NO_INDEX/UV_FIND_LINKS.
+- Native Micromamba `use_uv` is selected in the managed `.condarc` and explicitly with `--use-uv`. YAML pip entries contain requirements only; manifest-declared package build constraints use the documented `UV_BUILD_CONSTRAINT`, package-scoped no-deps uses `UV_CONFIG_FILE` with `[pip] no-deps = true`. Upstream requirements files now reject CLI options instead of forwarding them as package names. Exact-head deployment acceptance is still required.
 - PyTorch index priority is UV_INDEX (official PyTorch primary) and UV_DEFAULT_INDEX=https://pypi.org/simple (official PyPI fallback).
 - Manifest parser requires non-null torchaudio; runtime installs torch/torchvision/torchaudio; all three adapters validate the complete family.
 - A1111, Forge and ComfyUI manifests declare CPU, CUDA 12.6, CUDA 12.8 and CUDA 13.0.
 - Deployment workflow has one unique job per application plus an optional physical-GPU job; all 12 app/backend combinations are present.
-- CUDA 13.0 expected metadata is "13.0". The previous failure was a Micromamba HOME/config-directory permission problem, not an expected-null mismatch.
+- CUDA 13.0 installation reported `torch.version.cuda == "13.0"`; the failed deployment comparison incorrectly expected `None`. The expected-value path is being corrected and now has explicit CPU/cu126/cu128/cu130 regression coverage. This was not a Micromamba HOME/config-directory failure.
 - Root AGENTS.md requires official documentation before third-party integration, exact-head CI evidence, Issue/PR traceability and explicit merge authorization.
 
 ### Last code-validation head and runs
 
-The last code-validation head before subsequent documentation-only updates was:
-
-- Code head: 5d2895dd0b9c61ed449f886569e3e528a8aff845
-- Debian package run: 52048261598 — Debian 12 passed; Debian 13 was still running at last poll.
-- Installer run: 52048261501 — shell syntax/safety passed; installation matrix was queued.
-- PyTorch family/ABI/architecture run: 52048261502 — CPU Python 3.10 passed; remaining wheel and app dependency jobs were queued/running.
-- Application deployment run: 52048261505 — 12 app/backend jobs were queued; physical GPU job skipped by hosted-runner policy.
-
-These are not final-head acceptance results because later commits updated runtime index priority and documentation. Check the live PR #37 head and fresh Actions before claiming acceptance.
-
-An earlier head failed because tests/test_adapter.py had an indentation error; it was fixed before the 5d2895 code-validation head. The current package run must verify the fix.
+The previously recorded runs on head `5d2895dd0b9c61ed449f886569e3e528a8aff845` are historical and are not final-head evidence. Subsequent commits changed runtime/uv option handling, model preload, hardware policy, A1111 path resolution, and deployment assertions. The current head is `8f61054564f7f685672b2305acee6c648d0e5dad`; fresh exact-head Package, Installer, PyTorch family/ABI, and 12-job Deployment Integration runs are required before acceptance. Physical GPU validation remains hardware-dependent and cannot be claimed from hosted runners.
 
 ### Remaining P2.5 blockers
 
@@ -67,7 +59,10 @@ An earlier head failed because tests/test_adapter.py had an indentation error; i
 - #84–#92: adversarial and public CLI/record acceptance.
 - #94: workflow zero-job defect was repaired structurally; fresh exact-head 12-job matrix must pass.
 - #97–#103 and #108: CUDA/backend family, Micromamba/uv, installer and exact-head integration.
-- #109: explicit Python ABI, NVIDIA driver compatibility floor vs recommended Toolkit driver, CUDA 12.8 driver gate, and compute-capability policy.
+- #108: exact-head Micromamba native uv option transport and CUDA backend expected-metadata chain.
+- #109: explicit Python ABI, NVIDIA minor-compatibility driver floor vs recommended Toolkit driver, CUDA 12.8 driver gate, and compute-capability policy.
+- #112: install-time verified model preload for all adapters, shared store/reference lifecycle, and removal of standalone model command.
+- #113: A1111 legacy source-path detection and conflict safety.
 
 Do not close P2.5 or merge PR #37 until all child criteria and current exact-head workflows pass.
 
@@ -78,7 +73,7 @@ Do not close P2.5 or merge PR #37 until all child criteria and current exact-hea
 | F01 Platform Core | Partial/implemented baseline | Shared CLI, registry, operation contracts, locks, permissions and errors exist; full cross-app integration remains. |
 | F02 AI Application Management | Partial | A1111 and ComfyUI accepted; Forge remains unmerged in PR #37; P2.6 lifecycle interactions remain. |
 | F03 Python and Runtime Management | Partial | Micromamba baseline accepted; native uv integration, full four-backend family and exact-head acceptance remain in PR #37. |
-| F04 Model Management | Not implemented as a platform subsystem | A1111 convenience download/scan behavior is not a provider/catalog/task/storage/reference subsystem. Issue #110 is the V1.0 implementation gate. |
+| F04 Model Management | Partial bootstrap slice; full subsystem incomplete | PR #37 adds manifest-driven verified install-time preload, shared read-only store, registry references, and native app path mapping (#112). Provider/catalog/task lifecycle, scanning/registration, broader format compatibility, reference-aware safe deletion and generic model lifecycle remain in #110. |
 | F05 Hardware Management | Partial | Detection exists; explicit Python ABI, driver compatibility/recommended driver, CUDA 12.8 driver validation and compute-capability policy are tracked in #109. |
 | F06 Service Management | Partial | Supervisor-backed service lifecycle exists; three-app concurrency/integration is P2.6. |
 | F07 User Data Management | Partial | Per-app data separation and preservation controls exist; generic backup/restore/retention/migration/explicit purge is tracked in #111. |
@@ -108,7 +103,7 @@ Hosted CI can establish wheel availability, Python ABI, import, CUDA build metad
 
 ## 6. V1.0 functional blockers outside P2.5
 
-- #110 — F04 Model Management: model metadata/providers, download task lifecycle, integrity, scan/register, storage/path mapping, references, safe deletion, and installation-time preload integration for all adapters. No standalone model-download CLI in the target interface.
+- #110 — F04 Model Management: provider/catalog abstraction, download task lifecycle, scan/register, broader formats, compatibility and reference-aware safe deletion. The initial all-adapter install-time preload slice is tracked separately in #112. No standalone model-download CLI in the target interface.
 - #111 — F07 User Data Management: backup/restore, retention, migration, explicit purge, cross-app references, staged restore and rollback.
 - #109 — F05 backend hardware metadata and host preflight.
 
