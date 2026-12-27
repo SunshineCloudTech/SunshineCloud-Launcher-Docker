@@ -43,7 +43,7 @@ class ApplicationDeploymentWorkflowStructureTest(unittest.TestCase):
         for matrix in matrices:
             with self.subTest(matrix=matrix):
                 self.assertEqual([item.strip() for item in matrix.split(",")], expected)
-        self.assertIn('torch.version.cuda == "13.0"', workflow)
+        self.assertIn('"cuda-13.0": "13.0"', workflow)
         self.assertIn('torchaudio.__version__.split("+")[0] == "2.11.0"', workflow)
         self.assertIn("micromamba config list --sources", workflow)
 
