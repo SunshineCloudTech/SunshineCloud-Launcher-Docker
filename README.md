@@ -50,7 +50,7 @@ sudo sunshinecloud-admin install comfyui --backend cuda-13.0
 
 CUDA options install the CUDA-enabled PyTorch software stack; they do not install NVIDIA drivers. Software installation is allowed without a GPU, but service start is deferred until a compatible NVIDIA GPU/driver is visible. See [the installation guide](docs/INSTALL.md) for the official CUDA driver compatibility floors, recommended drivers and GPU compute-capability policy.
 
-Each adapter installation preloads the manifest's default model preset (currently MeinaMix V11) for AUTOMATIC1111, Forge and ComfyUI. The model is stored once in the shared model store and mapped into each application's native model directory after SHA-256 verification. The preset's model page and usage terms are at [CivitAI](https://civitai.com/models/7240?modelVersionId=119057); its Hugging Face download repository declares license metadata `other`. Review the model page and usage terms before deployment. Model download is part of installation; there is no standalone `download-model` command.
+Each adapter installation preloads the manifest's default model preset (currently MeinaMix V11, approximately 2.13 GB) for AUTOMATIC1111, Forge and ComfyUI. The model is stored once in the shared model store and mapped into each application's native model directory after SHA-256 verification. The Hugging Face file metadata reports SHA-256 `54ef3e...` and license metadata `other`, matching the manifest; the preset's model page and usage terms are at [CivitAI](https://civitai.com/models/7240?modelVersionId=119057). Review the model page and usage terms before deployment. Model download is part of installation; there is no standalone `download-model` command.
 
 ### Source-based installation (advanced)
 
