@@ -700,11 +700,20 @@ def install_pytorch(environment: Path, spec: TorchSpec) -> None:
         spec.cuda or "CPU",
         spec.index_url,
     )
-    _install_uv_specs(
-        Path(environment),
-        specs,
-        uv_index=spec.index_url,
-    )
+    with tempfile.TemporaryDirectory(prefix="sunshinecloud-pytorch-uv-") as temporary_directory:
+        config_path = Path(temporary_directory) / "uv.toml"
+        config_path.write_text(
+            "[pip]\\n"
+            'index-url = "https://pypi.org/simple"\\n'
+            f"extra-index-url = [{json.dumps(spec.index_url)}]\\n"
+            'index-strategy = "first-index"\\n',
+            encoding="utf-8",
+        )
+        _install_uv_specs(
+            Path(environment),
+            specs,
+            uv_environment={"UV_CONFIG_FILE": str(config_path)},
+        )
 
 
 def record_install(path: Path, data: dict) -> None:
