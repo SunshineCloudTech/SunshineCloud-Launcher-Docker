@@ -47,7 +47,7 @@
         "python_abi": "cp310",
         "minimum_driver": "525.60.13",
         "recommended_driver": "560.35.05",
-        "minimum_compute_capability": "6.0"
+        "minimum_compute_capability": "5.0"
       },
       "cuda-12.8": {
         "torch": "2.11.0",
