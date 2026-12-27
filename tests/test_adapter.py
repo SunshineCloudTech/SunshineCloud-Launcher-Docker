@@ -45,6 +45,7 @@ class AdapterLifecycleTest(unittest.TestCase):
             command = run_mock.call_args.args[0]
             code = command[-1]
             self.assertIn("torch.version.cuda == '12.8'", code)
+        self.assertIn("torchaudio.__version__", code)
             self.assertNotIn("torch.cuda.is_available()", code)
             self.assertNotIn("torch.cuda.synchronize()", code)
 
@@ -59,6 +60,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                 _validate_environment(environment, manifest, "cuda-12.6")
             code = run_mock.call_args.args[0][-1]
             self.assertIn("torch.version.cuda == '12.6'", code)
+        self.assertIn("torchaudio.__version__", code)
             self.assertIn("'sm_60' in (torch._C._cuda_getArchFlags() or '').split()", code)
             self.assertNotIn("torch.cuda.is_available()", code)
             self.assertNotIn("torch.cuda.synchronize()", code)
@@ -1189,7 +1191,7 @@ class AdapterRegistryAndCapabilityTest(unittest.TestCase):
     def test_automatic1111_declares_its_application_specific_capabilities(self):
         adapter = Automatic1111Adapter(load_manifest("automatic1111"))
         capabilities = adapter.capabilities
-        self.assertEqual(capabilities.compute_backends, ("cpu", "cuda-12.6", "cuda-12.8"))
+        self.assertEqual(capabilities.compute_backends, ("cpu", "cuda-12.6", "cuda-12.8", "cuda-13.0"))
         self.assertEqual(capabilities.default_compute_backend, "cpu")
         self.assertTrue(capabilities.installation_report)
         self.assertTrue(capabilities.service_reconfiguration)
