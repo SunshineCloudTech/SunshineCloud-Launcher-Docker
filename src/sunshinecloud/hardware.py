@@ -52,37 +52,31 @@ def nvidia_status() -> dict:
     }
 
 
-CUDA_DRIVER_COMPATIBILITY_FLOORS = {
-    # NVIDIA CUDA minor-version compatibility floors for Linux.
-    "cuda-12.6": (525, 60, 13),
-    "cuda-12.8": (525, 60, 13),
-    "cuda-13.0": (580, 0, 0),
-}
-CUDA_DRIVER_RECOMMENDED = {
-    # Full Toolkit release drivers (CUDA 12.6 Update 3, 12.8 Update 1, 13.0 GA).
-    "cuda-12.6": (560, 35, 5),
-    "cuda-12.8": (570, 124, 6),
-    "cuda-13.0": (580, 65, 6),
-}
-CUDA_MINIMUM_COMPUTE_CAPABILITY = {
-    # The PyTorch wheel architecture matrix is separately checked in CI.
-    "cuda-12.6": (6, 0),
-    "cuda-12.8": (6, 0),
-    "cuda-13.0": (7, 5),
-}
 SUPPORTED_BACKENDS = ("cpu", "cuda-12.6", "cuda-12.8", "cuda-13.0")
 
 
 def _version_tuple(value: str, *, label: str, backend: str) -> tuple[int, int, int]:
     try:
         parts = str(value).split(".")
-        if not 2 <= len(parts) <= 4 or any(not part.isdecimal() for part in parts):
+        if not 1 <= len(parts) <= 4 or any(not part.isdecimal() for part in parts):
             raise ValueError("invalid version")
         numbers = [int(part) for part in parts[:3]]
         return tuple((numbers + [0, 0, 0])[:3])
     except ValueError as exc:
         raise SunshineCloudError(
             f"cannot determine NVIDIA {label} for {backend}: {value!r}"
+        ) from exc
+
+
+def _capability_tuple(value: str, *, backend: str) -> tuple[int, int]:
+    try:
+        parts = str(value).split(".")
+        if len(parts) != 2 or any(not part.isdecimal() for part in parts):
+            raise ValueError("invalid compute capability")
+        return int(parts[0]), int(parts[1])
+    except ValueError as exc:
+        raise SunshineCloudError(
+            f"cannot determine minimum compute capability for {backend}: {value!r}"
         ) from exc
 
 
@@ -98,34 +92,43 @@ def validate_backend(backend: str) -> dict:
     """Validate the requested software backend, not the build host's hardware."""
     if backend not in SUPPORTED_BACKENDS:
         raise SunshineCloudError(f"unsupported backend: {backend}")
-    # GPU access is intentionally deferred until the application runs. Image
-    # builds and CI runners commonly have no NVIDIA device or driver mounted.
     return {"backend": backend, "gpu": None}
 
 
-def validate_cuda_backend_host(backend: str, status: dict) -> dict:
-    """Validate CUDA driver compatibility and every visible GPU's architecture.
+def validate_cuda_backend_host(
+    backend: str,
+    status: dict,
+    spec=None,
+    multi_gpu_policy: str = "all-visible-gpus",
+) -> dict:
+    """Validate driver and GPU policy using the selected manifest's explicit metadata.
 
-    NVIDIA's minor-version compatibility floor and the recommended full Toolkit
-    driver are intentionally separate. A driver between those values is allowed
-    with a warning; below the compatibility floor is rejected. All visible GPUs
-    must satisfy the selected wheel architecture policy.
+    The manifest separates the CUDA minor-version compatibility floor from the
+    recommended full Toolkit driver. Every visible GPU must satisfy the selected
+    wheel's minimum compute capability under the V1.0 all-visible-gpus policy.
     """
     if backend not in SUPPORTED_BACKENDS:
         raise SunshineCloudError(f"unsupported backend: {backend}")
     if backend == "cpu":
         return {"backend": backend, "status": "not-applicable"}
+    if spec is None:
+        raise SunshineCloudError(f"missing manifest hardware metadata for {backend}")
+    if multi_gpu_policy != "all-visible-gpus":
+        raise SunshineCloudError(f"unsupported multi-GPU policy: {multi_gpu_policy}")
     if not status.get("gpu_present"):
         return {
             "backend": backend,
             "status": "deferred",
             "reason": "no NVIDIA GPU is visible; software installation/import checks may continue",
+            "multi_gpu_policy": multi_gpu_policy,
         }
 
     driver_text = status.get("driver_version")
     driver = _version_tuple(driver_text, label="driver version", backend=backend)
-    minimum_driver = CUDA_DRIVER_COMPATIBILITY_FLOORS[backend]
-    recommended_driver = CUDA_DRIVER_RECOMMENDED[backend]
+    minimum_driver = _version_tuple(spec.minimum_driver, label="minimum driver", backend=backend)
+    recommended_driver = _version_tuple(
+        spec.recommended_driver, label="recommended driver", backend=backend
+    )
     if driver < minimum_driver:
         raise SunshineCloudError(
             f"{backend} requires NVIDIA driver {_version_text(minimum_driver)} or newer "
@@ -143,7 +146,9 @@ def validate_cuda_backend_host(backend: str, status: dict) -> dict:
         warnings.append(warning)
         logging.getLogger("sunshinecloud.hardware").warning(warning)
 
-    minimum_capability = CUDA_MINIMUM_COMPUTE_CAPABILITY[backend]
+    minimum_capability = _capability_tuple(
+        spec.minimum_compute_capability, backend=backend
+    )
     capabilities = status.get("compute_capabilities") or (
         [status.get("compute_capability")] if status.get("compute_capability") else []
     )
@@ -151,18 +156,15 @@ def validate_cuda_backend_host(backend: str, status: dict) -> dict:
         raise SunshineCloudError(
             f"cannot determine NVIDIA compute capability for {backend}"
         )
+    parsed_capabilities = []
     for capability in capabilities:
-        try:
-            major, minor = (int(part) for part in str(capability).split(".", 1))
-        except (TypeError, ValueError) as exc:
-            raise SunshineCloudError(
-                f"invalid NVIDIA compute capability reported by nvidia-smi: {capability!r}"
-            ) from exc
-        if (major, minor) < minimum_capability:
+        parsed = _capability_tuple(str(capability), backend=backend)
+        parsed_capabilities.append(parsed)
+        if parsed < minimum_capability:
             if minimum_capability == (7, 5):
                 policy = "Turing (compute capability 7.5) or newer"
             else:
-                policy = "Pascal (compute capability 6.0) or newer"
+                policy = f"compute capability {spec.minimum_compute_capability} or newer"
             raise SunshineCloudError(
                 f"{backend} requires {policy}; detected GPU capability {capability}"
             )
@@ -171,10 +173,11 @@ def validate_cuda_backend_host(backend: str, status: dict) -> dict:
         "backend": backend,
         "status": "compatible",
         "driver_version": driver_text,
-        "minimum_driver": _version_text(minimum_driver),
-        "recommended_driver": _version_text(recommended_driver),
-        "minimum_compute_capability": _version_text(minimum_capability),
+        "minimum_driver": spec.minimum_driver,
+        "recommended_driver": spec.recommended_driver,
+        "minimum_compute_capability": spec.minimum_compute_capability,
         "compute_capabilities": [str(item) for item in capabilities],
+        "multi_gpu_policy": multi_gpu_policy,
         "warnings": warnings,
     }
 
