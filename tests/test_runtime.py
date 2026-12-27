@@ -278,7 +278,7 @@ class RuntimeTest(unittest.TestCase):
 
         run_mock.side_effect = capture
         runtime.install_pytorch(Path("/tmp/envs/automatic1111"), spec)
-        self.assertEqual(observed["command"][1:3], ["env", "update"])
+        self.assertEqual(observed["command"][1], "update")
         self.assertIn("--use-uv", observed["command"])
         self.assertIn("torch==2.11.0", observed["yaml"])
         self.assertIn("torchvision==0.26.0", observed["yaml"])
@@ -303,7 +303,7 @@ class RuntimeTest(unittest.TestCase):
         observed = []
 
         def observe(command, **_kwargs):
-            if command[1:3] == ["env", "update"]:
+            if command[1] == "update":
                 observed.append(Path(command[-1]).read_text(encoding="utf-8"))
             return subprocess.CompletedProcess(command, 0, "")
 
@@ -374,7 +374,7 @@ class RuntimeTest(unittest.TestCase):
         self, subprocess_mock, _ensure_mock
     ):
         subprocess_mock.side_effect = subprocess.CalledProcessError(
-            2, ["micromamba", "env", "update"], output="resolver output\nfirst error\nlast line"
+            2, ["micromamba", "update"], output="resolver output\nfirst error\nlast line"
         )
         with tempfile.TemporaryDirectory() as directory:
             requirement = Path(directory) / "requirements.txt"
