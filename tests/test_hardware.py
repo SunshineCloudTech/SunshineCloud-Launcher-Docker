@@ -75,7 +75,7 @@ class HardwareTest(unittest.TestCase):
         result = self.validate_host("cuda-12.8", {
             "gpu_present": True,
             "driver_version": "560.35.05",
-            "compute_capabilities": ["6.1", "8.6"],
+            "compute_capabilities": ["7.5", "8.6"],
         })
         self.assertEqual(result["minimum_driver"], "525.60.13")
         self.assertEqual(result["recommended_driver"], "570.124.06")
@@ -93,16 +93,16 @@ class HardwareTest(unittest.TestCase):
         result = self.validate_host("cuda-12.8", {
             "gpu_present": True,
             "driver_version": "570.124.06",
-            "compute_capabilities": ["6.0"],
+            "compute_capabilities": ["7.5"],
         })
         self.assertEqual(result["warnings"], [])
 
-    def test_cuda_12_8_rejects_pre_pascal_architecture(self):
-        with self.assertRaisesRegex(SunshineCloudError, "Pascal"):
+    def test_cuda_12_8_rejects_pre_turing_architecture(self):
+        with self.assertRaisesRegex(SunshineCloudError, "Turing"):
             self.validate_host("cuda-12.8", {
                 "gpu_present": True,
                 "driver_version": "570.124.06",
-                "compute_capabilities": ["5.2"],
+                "compute_capabilities": ["7.0"],
             })
 
     def test_cuda_13_0_minor_compatibility_floor_is_580(self):
@@ -141,11 +141,11 @@ class HardwareTest(unittest.TestCase):
         self.assertEqual(result["minimum_compute_capability"], "7.5")
 
     def test_all_visible_gpus_must_meet_selected_architecture_policy(self):
-        with self.assertRaisesRegex(SunshineCloudError, "Pascal"):
+        with self.assertRaisesRegex(SunshineCloudError, "Turing"):
             self.validate_host("cuda-12.8", {
                 "gpu_present": True,
                 "driver_version": "570.124.06",
-                "compute_capabilities": ["8.6", "5.2"],
+                "compute_capabilities": ["8.6", "7.0"],
             })
 
     def test_host_check_is_deferred_without_visible_gpu(self):
