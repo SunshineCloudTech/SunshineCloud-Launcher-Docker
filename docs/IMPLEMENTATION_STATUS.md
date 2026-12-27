@@ -52,7 +52,7 @@ The family pins remain unverified until exact-head CI passes. A prior physical A
 
 ### Last code-validation head and runs
 
-The previously recorded runs on head `5d2895dd0b9c61ed449f886569e3e528a8aff845` are historical and are not final-head evidence. Subsequent commits changed runtime/uv option handling, model preload, hardware policy, A1111 path resolution, and deployment assertions. The current head is `6cafc7ddc0869574c7a9a81578b2b95fe3d19b27`. Exact-head runs are queued: Debian Package `52053014844`, Installer `52053014842`, PyTorch family/ABI `52053014865`, and 12-job Deployment Integration `52053014853`. These are not acceptance evidence until all jobs finish and logs are inspected. Physical GPU validation remains hardware-dependent and cannot be claimed from hosted runners.
+The previously recorded runs on head `5d2895dd0b9c61ed449f886569e3e528a8aff845` are historical and are not final-head evidence. Subsequent commits changed runtime/uv option handling, model preload, hardware policy, A1111 path resolution, and deployment assertions. The current head is `80523a271c43d0948f5a2c2e8f61a77f32e44d59`. Exact-head runs are queued: Debian Package `52053169728`, Installer `52053169672`, PyTorch family/ABI `52053169660`, and 12-job Deployment Integration `52053169665`. These are not acceptance evidence until all jobs finish and logs are inspected. Physical GPU validation remains hardware-dependent and cannot be claimed from hosted runners.
 
 ### Remaining P2.5 blockers
 
@@ -112,7 +112,7 @@ These are mandatory V1.0 release blockers, not optional post-release work. Issue
 
 ## 7. Next actions
 
-1. Check live PR #37 head and complete logs for runs 52053014844/52053014842/52053014865/52053014853; resolve every failure.
+1. Check live PR #37 head and complete logs for runs 52053169728/52053169672/52053169660/52053169665; resolve every failure.
 2. Re-run all required workflows on the new exact head after fixes; never reuse stale-head results.
 3. Confirm #109 manifest ABI/driver/compute policy and actual interpreter/wheel architecture checks on the exact head.
 4. Finish #40–#46 and #84–#113 with scoped evidence, including model preload #112 and A1111 path compatibility #113.
