@@ -21,7 +21,7 @@ SYSTEM_MANIFEST_DIR = Path("/etc/sunshinecloud/apps")
 class TorchSpec:
     torch: str
     torchvision: str
-    torchaudio: str | None
+    torchaudio: str
     index_url: str
     cuda: str | None
     verification: str
@@ -326,8 +326,8 @@ def _torch_spec(backend: str, value: object) -> TorchSpec:
         if not isinstance(spec[key], str) or not _VERSION.fullmatch(spec[key]):
             raise ValueError(f"runtime.pytorch.{backend}.{key} must be a pinned version")
     audio = spec.get("torchaudio")
-    if audio is not None and (not isinstance(audio, str) or not _VERSION.fullmatch(audio)):
-        raise ValueError(f"runtime.pytorch.{backend}.torchaudio must be pinned or null")
+    if not isinstance(audio, str) or not _VERSION.fullmatch(audio):
+        raise ValueError(f"runtime.pytorch.{backend}.torchaudio must be a pinned version")
     index_url = _https_url(spec["index_url"], f"runtime.pytorch.{backend}.index_url")
     expected_index = {
         "cpu": "https://download.pytorch.org/whl/cpu",
