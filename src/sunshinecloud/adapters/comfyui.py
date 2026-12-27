@@ -424,7 +424,7 @@ class ComfyUIAdapter(ApplicationAdapter):
         record["service_state"] = state
         self._write_record(record)
 
-    def install(self, backend: str | None = None, *, force: bool = False) -> None:
+    def install(self, backend: str | None = None, *, force: bool = False, defer_start: bool = False) -> None:
         require_administrator()
         self.validate(backend)
         with application_lock(self.manifest.id):
@@ -502,7 +502,7 @@ class ComfyUIAdapter(ApplicationAdapter):
                         gpu_available = self._backend_gpu_available(
                             backend, allow_missing_gpu=True
                         )
-                        defer_start = backend.startswith("cuda-") and not gpu_available
+                        defer_start = defer_start or (backend.startswith("cuda-") and not gpu_available)
                         self._write_record({
                             "application": self.manifest.id,
                             "name": self.manifest.name,
@@ -546,9 +546,9 @@ class ComfyUIAdapter(ApplicationAdapter):
                                     self.manifest.supervisor_program, "stop", self.manifest.id
                                 )
                             self._set_service_state("installed")
-                            logging.getLogger("sunshinecloud.install").warning(
+                            logging.getLogger("sunshinecloud.install").info(
                                 "ComfyUI %s software environment installed; service start deferred "
-                                "because no NVIDIA GPU is visible on this host",
+                                "until model preload verification or compatible GPU availability",
                                 backend,
                             )
                             return
@@ -689,14 +689,14 @@ class ComfyUIAdapter(ApplicationAdapter):
                 return False
             time.sleep(min(interval, remaining))
 
-    def upgrade(self, backend: str | None = None) -> None:
+    def upgrade(self, backend: str | None = None, *, defer_start: bool = False) -> None:
         report = self._installation_report()
         if report["state"] not in ("installed", "stopped", "running", "unhealthy"):
             raise NotInstalledError(
                 f"ComfyUI cannot be upgraded from {report['state']}: "
                 + "; ".join(report["issues"])
             )
-        self.install(backend or self._installation_record().get("backend"), force=True)
+        self.install(backend or self._installation_record().get("backend"), force=True, defer_start=defer_start)
 
     def reconfigure_service(self) -> bool:
         require_administrator()

@@ -85,10 +85,41 @@ class CliTest(unittest.TestCase):
         ):
             result = application_lifecycle(["launch", "automatic1111"])
         self.assertEqual(result, 0)
-        install.assert_called_once_with("cpu")
+        install.assert_called_once_with("cpu", defer_start=True)
         preload.assert_called_once_with(adapter.manifest, "meinamix-v11")
         start.assert_called_once_with()
         self.assertIn("model meinamix-v11 ready", output.getvalue())
+    def test_install_preloads_model_before_any_service_start(self):
+        events = []
+        adapter = SimpleNamespace(
+            manifest=SimpleNamespace(id="automatic1111", default_model="meinamix-v11"),
+            capabilities=AdapterCapabilities(
+                compute_backends=("cpu",), default_compute_backend="cpu"
+            ),
+            install=unittest.mock.Mock(side_effect=lambda *a, **k: events.append("install")),
+            start=unittest.mock.Mock(side_effect=lambda: events.append("start")),
+            stop=unittest.mock.Mock(side_effect=lambda: events.append("stop")),
+        )
+        output = io.StringIO()
+        with (
+            patch("sunshinecloud.cli.configure_logging"),
+            patch("sunshinecloud.cli.adapter_for", return_value=adapter),
+            patch("sunshinecloud.cli.authorize_command"),
+            patch("sunshinecloud.cli.Path.is_file", return_value=False),
+            patch(
+                "sunshinecloud.cli.ensure_preloaded_model",
+                side_effect=lambda *a: (events.append("preload") or {"id": "meinamix-v11"}),
+            ),
+            patch("sunshinecloud.cli._validate_host_backend", return_value=None),
+            patch("sunshinecloud.cli.operation_log", return_value=nullcontext(Path("/tmp/install.log"))),
+            redirect_stdout(output),
+        ):
+            result = application_lifecycle(["install", "automatic1111"])
+        self.assertEqual(result, 0)
+        adapter.install.assert_called_once_with("cpu", defer_start=True)
+        self.assertEqual(events, ["install", "preload", "start", "stop"])
+        self.assertIn("model meinamix-v11 ready", output.getvalue())
+
     def test_python_package_version_matches_cli_version(self):
         project = Path(__file__).resolve().parents[1] / "pyproject.toml"
         version_line = next(line for line in project.read_text(encoding="utf-8").splitlines() if line.startswith("version = "))
@@ -136,7 +167,10 @@ class CliTest(unittest.TestCase):
                 compute_backends=("cpu", "cuda-12.6", "cuda-12.8", "cuda-13.0"),
                 default_compute_backend="cpu",
             ),
+            installation_report=lambda: {"state": "stopped"},
             upgrade=upgrade,
+            start=unittest.mock.Mock(),
+            stop=unittest.mock.Mock(),
         )
         output = io.StringIO()
         with (
@@ -146,13 +180,16 @@ class CliTest(unittest.TestCase):
             patch("sunshinecloud.cli._read_install_record", return_value={"backend": "cpu"}),
             patch("sunshinecloud.cli.verify_preloaded_model", return_value={"id": "meinamix-v11"}) as verify_model,
             patch("sunshinecloud.cli.ensure_preloaded_model", return_value={"id": "meinamix-v11"}) as ensure_model,
+            patch("sunshinecloud.cli._validate_host_backend", return_value=None),
             patch("sunshinecloud.cli.operation_log", return_value=nullcontext(Path("/tmp/operation.log"))),
             redirect_stdout(output),
         ):
             result = application_lifecycle(["upgrade", "automatic1111", "--backend", "cpu"])
         self.assertEqual(result, 0)
         verify_model.assert_called_once_with(adapter.manifest)
-        upgrade.assert_called_once_with("cpu")
+        upgrade.assert_called_once_with("cpu", defer_start=True)
+        adapter.start.assert_called_once_with()
+        adapter.stop.assert_called_once_with()
         ensure_model.assert_called_once_with(adapter.manifest, "meinamix-v11")
 
     def test_cuda_install_can_be_prepared_without_gpu_but_start_is_deferred(self):

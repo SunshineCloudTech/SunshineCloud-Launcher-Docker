@@ -687,7 +687,7 @@ class ForgeAdapter(ApplicationAdapter):
             record["service_state"] = state
             self._write_record(record)
 
-    def install(self, backend: str | None = None, *, force: bool = False) -> None:
+    def install(self, backend: str | None = None, *, force: bool = False, defer_start: bool = False) -> None:
         require_administrator()
         self.validate(backend)
         with application_lock(self.manifest.id):
@@ -758,7 +758,7 @@ class ForgeAdapter(ApplicationAdapter):
                         )
                         self._validate_torch(backend, validated.python)
                         gpu_available = self._require_gpu(backend, allow_missing=True)
-                        defer_start = backend.startswith("cuda-") and not gpu_available
+                        defer_start = defer_start or (backend.startswith("cuda-") and not gpu_available)
                         self._write_record({
                             "application": self.manifest.id,
                             "name": self.manifest.name,
@@ -792,8 +792,8 @@ class ForgeAdapter(ApplicationAdapter):
                             if _service_is_active(current):
                                 supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
                             self._set_service_state("installed")
-                            logging.getLogger("sunshinecloud.install").warning(
-                                "Forge CUDA software environment installed; service start deferred because no NVIDIA GPU is visible"
+                            logging.getLogger("sunshinecloud.install").info(
+                                "Forge software environment installed; service start deferred until model preload verification or compatible GPU availability"
                             )
                             return
                         if not _service_is_active(current):
@@ -945,12 +945,12 @@ class ForgeAdapter(ApplicationAdapter):
                 return False
             time.sleep(min(interval, remaining))
 
-    def upgrade(self, backend: str | None = None) -> None:
+    def upgrade(self, backend: str | None = None, *, defer_start: bool = False) -> None:
         report = self._installation_report()
         if report["state"] not in ("installed", "stopped", "running", "unhealthy"):
             raise NotInstalledError(f"Forge cannot be upgraded from {report['state']}: " + "; ".join(report["issues"]))
         record = self._installation_record()
-        self.install(backend or (record or {}).get("backend"), force=True)
+        self.install(backend or (record or {}).get("backend"), force=True, defer_start=defer_start)
 
     def reconfigure_service(self) -> bool:
         """Rebuild Supervisor integration after package upgrade/removal.

@@ -625,7 +625,7 @@ class Automatic1111Adapter(ApplicationAdapter):
         if os.geteuid() != 0:
             require_administrator()
 
-    def install(self, backend: str, *, force: bool = False) -> None:
+    def install(self, backend: str, *, force: bool = False, defer_start: bool = False) -> None:
         self.validate(backend)
         with _installation_lock(self.manifest.id):
             report = self._installation_report()
@@ -762,7 +762,9 @@ class Automatic1111Adapter(ApplicationAdapter):
                         service_changes_started = True
                         try:
                             logging.getLogger("sunshinecloud.install").info("phase: generate Supervisor configuration and write installation record")
-                            supervisor.generate_config(self.manifest)
+                            supervisor.generate_config(
+                                self.manifest, autostart=not defer_start
+                            )
                             record_install(state_path, {
                                 "application": self.manifest.id,
                                 "name": self.manifest.name,
@@ -793,7 +795,7 @@ class Automatic1111Adapter(ApplicationAdapter):
                             })
                             os.chown(state_path, 0, grp.getgrnam("micromamba").gr_gid)
                             os.chmod(state_path, 0o640)
-                            if _has_checkpoint(self.manifest):
+                            if _has_checkpoint(self.manifest) and not defer_start:
                                 self.start()
                                 if not self.wait_for_healthcheck():
                                     raise SunshineCloudError(
@@ -805,17 +807,21 @@ class Automatic1111Adapter(ApplicationAdapter):
                                         previous_service_state if force else "installed"
                                     )
                             else:
-                                # Loading a new autostart=true Supervisor program can
-                                # spawn it immediately. Without a checkpoint, explicitly
-                                # stop and verify the process instead of assuming that
-                                # skipping self.start() leaves it stopped.
+                                # The CLI preloads and verifies the selected model
+                                # after installation. Keep Supervisor autostart disabled
+                                # until that preflight has completed.
                                 self._ensure_service_stopped()
                                 self._set_service_state("installed")
-                                print(
-                                    "AUTOMATIC1111 is installed, but no checkpoint was found; "
-                                    "the service remains stopped. Add a .safetensors or .ckpt "
-                                    "model and run sunshinecloud-start automatic1111."
-                                )
+                                if defer_start:
+                                    logging.getLogger("sunshinecloud.install").info(
+                                        "AUTOMATIC1111 service start deferred until model preload verification"
+                                    )
+                                else:
+                                    print(
+                                        "AUTOMATIC1111 is installed, but no checkpoint was found; "
+                                        "the service remains stopped. Add a .safetensors or .ckpt "
+                                        "model and run sunshinecloud-start automatic1111."
+                                    )
                         except Exception as activation_error:
                             service_rollback_attempted = True
                             failures = restore_service_configs()
@@ -1071,14 +1077,14 @@ class Automatic1111Adapter(ApplicationAdapter):
                 return False
             time.sleep(min(interval, remaining))
 
-    def upgrade(self, backend: str) -> None:
+    def upgrade(self, backend: str, *, defer_start: bool = False) -> None:
         report = self._installation_report()
         if report["state"] in ("not-installed", "incomplete"):
             raise NotInstalledError(
                 f"{self.manifest.id} cannot be upgraded from state {report['state']}: "
                 + "; ".join(report["issues"])
             )
-        self.install(backend, force=True)
+        self.install(backend, force=True, defer_start=defer_start)
 
     def reconfigure_service(self) -> bool:
         """Apply the installed package's manifest without rebuilding user runtimes."""

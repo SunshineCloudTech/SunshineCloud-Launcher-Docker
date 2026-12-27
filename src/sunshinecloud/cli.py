@@ -42,6 +42,24 @@ def _verify_operation(adapter, operation: str) -> None:
         verifier(operation)
 
 
+def _start_and_verify_adapter(adapter) -> None:
+    adapter.start()
+    waiter = getattr(adapter, "wait_for_healthcheck", None)
+    if callable(waiter) and not waiter():
+        try:
+            adapter.stop()
+        except SunshineCloudError:
+            pass
+        raise SunshineCloudError(
+            f"{adapter.manifest.id} failed its health check after verified model preload"
+        )
+
+
+def _host_backend_start_is_deferred(adapter, backend: str | None) -> bool:
+    result = _validate_host_backend(adapter, backend)
+    return isinstance(result, dict) and result.get("status") == "deferred"
+
+
 def _validate_host_backend(
     adapter,
     backend: str | None,
@@ -185,7 +203,7 @@ def application_lifecycle(argv: list[str]) -> int:
                 ) as log_path:
                     print(f"Deployment log: {log_path}", file=sys.stderr)
                     _validate_host_backend(adapter, backend)
-                    adapter.install(backend)
+                    adapter.install(backend, defer_start=True)
                     model = ensure_preloaded_model(adapter.manifest, install_model_id)
                     _validate_host_backend(adapter, backend, require_gpu=True)
                     adapter.start()
@@ -245,8 +263,11 @@ def application_lifecycle(argv: list[str]) -> int:
             ) as log_path:
                 print(f"Deployment log: {log_path}", file=sys.stderr)
                 _validate_host_backend(adapter, backend)
-                adapter.install(backend)
+                adapter.install(backend, defer_start=True)
                 model = ensure_preloaded_model(adapter.manifest, model_id)
+                if not _host_backend_start_is_deferred(adapter, backend):
+                    _start_and_verify_adapter(adapter)
+                    adapter.stop()
             print(f"{args.application}: installed (model {model['id']} ready)")
             return 0
         if args.command == "start":
@@ -295,12 +316,20 @@ def application_lifecycle(argv: list[str]) -> int:
             with _operation_manager().run(args.application, "upgrade", backend, ["upgrade", args.application] + (["--backend", backend] if backend else []), precondition=lambda: _validate_operation(adapter, "upgrade", backend), postcondition=lambda: _verify_operation(adapter, "upgrade")) as log_path:
                 print(f"Upgrade log: {log_path}", file=sys.stderr)
                 _validate_host_backend(adapter, backend)
+                was_running = (
+                    adapter.installation_report().get("state") == "running"
+                    if hasattr(adapter, "installation_report") else False
+                )
                 try:
                     selected_model = verify_preloaded_model(adapter.manifest)["id"]
                 except SunshineCloudError:
                     selected_model = adapter.manifest.default_model
-                adapter.upgrade(backend)
+                adapter.upgrade(backend, defer_start=True)
                 ensure_preloaded_model(adapter.manifest, selected_model)
+                if not _host_backend_start_is_deferred(adapter, backend):
+                    _start_and_verify_adapter(adapter)
+                    if not was_running:
+                        adapter.stop()
             print(f"{args.application}: upgraded")
             return 0
         if args.command == "reconfigure":
