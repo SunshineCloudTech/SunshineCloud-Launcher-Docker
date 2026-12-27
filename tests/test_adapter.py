@@ -37,7 +37,10 @@ class AdapterLifecycleTest(unittest.TestCase):
         adapter = Automatic1111Adapter(load_manifest("automatic1111"))
         with patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}):
             command = adapter.launch_command
-        self.assertEqual(command[-2:], ("--use-cpu", "all"))
+        self.assertIn("--use-cpu", command)
+        self.assertEqual(command[command.index("--use-cpu") + 1], "all")
+        self.assertEqual(command[command.index("--precision") + 1], "full")
+        self.assertIn("--no-half", command)
         self.assertIn("--skip-torch-cuda-test", command)
 
     def test_automatic1111_cuda_launch_command_does_not_force_cpu(self):
@@ -58,7 +61,21 @@ class AdapterLifecycleTest(unittest.TestCase):
         ):
             adapter.start()
         generated_manifest = generate_config.call_args.args[0]
-        self.assertEqual(generated_manifest.launch_command[-2:], ("--use-cpu", "all"))
+        self.assertIn("--use-cpu", generated_manifest.launch_command)
+        self.assertEqual(
+            generated_manifest.launch_command[
+                generated_manifest.launch_command.index("--use-cpu") + 1
+            ],
+            "all",
+        )
+        self.assertIn("--precision", generated_manifest.launch_command)
+        self.assertEqual(
+            generated_manifest.launch_command[
+                generated_manifest.launch_command.index("--precision") + 1
+            ],
+            "full",
+        )
+        self.assertIn("--no-half", generated_manifest.launch_command)
 
     def test_cuda_environment_validation_does_not_require_a_visible_gpu(self):
         manifest = load_manifest("automatic1111")

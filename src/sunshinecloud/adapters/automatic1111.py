@@ -452,8 +452,17 @@ class Automatic1111Adapter(ApplicationAdapter):
             record = self._installation_record()
             backend = record.get("backend") if record else None
         command = self.manifest.launch_command
-        if backend == "cpu" and "--use-cpu" not in command:
-            command = (*command, "--use-cpu", "all")
+        if backend == "cpu":
+            if "--use-cpu" not in command:
+                command = (*command, "--use-cpu", "all")
+            # A1111 1.10.1 calls torch.cuda.current_device() from
+            # devices.cuda_no_autocast() unless inference dtype is FP32.
+            # A CPU-only PyTorch wheel raises there even with --use-cpu all.
+            # Full precision is also the correct CPU inference mode.
+            if "--precision" not in command:
+                command = (*command, "--precision", "full")
+            if "--no-half" not in command:
+                command = (*command, "--no-half")
         return replace(self.manifest, launch_command=command)
 
     @property
