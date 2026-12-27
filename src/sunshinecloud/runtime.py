@@ -692,7 +692,7 @@ def install_pytorch(environment: Path, spec: TorchSpec) -> None:
         f"torchvision=={spec.torchvision}",
         f"torchaudio=={spec.torchaudio}",
     ]
-    logger.info(
+    logging.getLogger("sunshinecloud.runtime").info(
         "Installing PyTorch %s/%s/%s (CUDA %s) from official index %s",
         spec.torch,
         spec.torchvision,
