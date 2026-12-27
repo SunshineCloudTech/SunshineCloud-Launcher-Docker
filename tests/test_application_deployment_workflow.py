@@ -24,6 +24,21 @@ class ApplicationDeploymentWorkflowStructureTest(unittest.TestCase):
         )
         self.assertEqual(len(job_keys), len(set(job_keys)))
 
+    def test_all_three_adapters_cover_the_complete_four_backend_matrix(self):
+        workflow = (
+            Path(__file__).resolve().parents[1]
+            / ".github/workflows/application-deployment.yml"
+        ).read_text(encoding="utf-8")
+        matrices = re.findall(r"^        backend: \[([^\]]+)\]$", workflow, re.MULTILINE)
+        self.assertEqual(len(matrices), 3)
+        expected = ["cpu", "cuda-12.6", "cuda-12.8", "cuda-13.0"]
+        for matrix in matrices:
+            with self.subTest(matrix=matrix):
+                self.assertEqual([item.strip() for item in matrix.split(",")], expected)
+        self.assertIn('torch.version.cuda == "13.0"', workflow)
+        self.assertIn('torchaudio.__version__.split("+")[0] == "2.11.0"', workflow)
+        self.assertIn("micromamba config list --sources", workflow)
+
 
 if __name__ == "__main__":
     unittest.main()
