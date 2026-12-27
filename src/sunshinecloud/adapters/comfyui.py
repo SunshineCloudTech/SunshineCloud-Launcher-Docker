@@ -237,9 +237,10 @@ class ComfyUIAdapter(ApplicationAdapter):
     def _validate_torch(self, backend: str, python: Path) -> None:
         spec = self.manifest.pytorch[backend]
         script = (
-            "import json, torch, torchvision; "
+            "import json, torch, torchvision, torchaudio; "
             "print(json.dumps({'torch':torch.__version__.split('+')[0], "
             "'torchvision':torchvision.__version__.split('+')[0], "
+            "'torchaudio':torchaudio.__version__.split('+')[0], "
             "'cuda':torch.version.cuda}))"
         )
         result = run([str(python), "-c", script])
@@ -250,6 +251,7 @@ class ComfyUIAdapter(ApplicationAdapter):
         expected = {
             "torch": spec.torch,
             "torchvision": spec.torchvision,
+            "torchaudio": spec.torchaudio,
             "cuda": spec.cuda,
         }
         if actual != expected:
