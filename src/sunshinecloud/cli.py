@@ -243,8 +243,9 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "start":
             authorize_command("start")
-            with _operation_manager().run(args.application, "start", None, ["start", args.application], precondition=lambda: _validate_operation(adapter, "start"), postcondition=lambda: _verify_operation(adapter, "start")):
-                _validate_installed_host_backend(adapter)
+            installed_backend = _read_install_record(adapter).get("backend")
+            with _operation_manager().run(args.application, "start", installed_backend, ["start", args.application], precondition=lambda: _validate_operation(adapter, "start"), postcondition=lambda: _verify_operation(adapter, "start")):
+                _validate_host_backend(installed_backend, require_gpu=True)
                 verify_preloaded_model(adapter.manifest)
                 adapter.start()
             print(f"{args.application}: started")
@@ -257,8 +258,9 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "restart":
             authorize_command("restart")
-            with _operation_manager().run(args.application, "restart", None, ["restart", args.application], precondition=lambda: _validate_operation(adapter, "restart"), postcondition=lambda: _verify_operation(adapter, "restart")):
-                _validate_installed_host_backend(adapter)
+            installed_backend = _read_install_record(adapter).get("backend")
+            with _operation_manager().run(args.application, "restart", installed_backend, ["restart", args.application], precondition=lambda: _validate_operation(adapter, "restart"), postcondition=lambda: _verify_operation(adapter, "restart")):
+                _validate_host_backend(installed_backend, require_gpu=True)
                 verify_preloaded_model(adapter.manifest)
                 adapter.restart()
             print(f"{args.application}: restarted")
