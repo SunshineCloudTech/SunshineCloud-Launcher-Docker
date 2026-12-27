@@ -52,6 +52,8 @@ def _resolve_automatic1111_application_path(
             or not legacy_path.is_dir()
             or git_dir.is_symlink()
             or not git_dir.is_dir()
+            or (git_dir / "HEAD").is_symlink()
+            or not (git_dir / "HEAD").is_file()
         ):
             raise ValueError(
                 "legacy /apps/automatic1111 exists but is not a safe managed Git checkout; "
