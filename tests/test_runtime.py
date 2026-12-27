@@ -218,7 +218,10 @@ class RuntimeTest(unittest.TestCase):
         self.assertNotIn("https://download.pytorch.org/whl/cu128", observed["yaml"])
         self.assertEqual(
             observed["environment"],
-            {"UV_DEFAULT_INDEX": "https://download.pytorch.org/whl/cu128"},
+            {
+                "UV_INDEX": "https://download.pytorch.org/whl/cu128",
+                "UV_DEFAULT_INDEX": "https://pypi.org/simple",
+            },
         )
         self.assertIn("torchaudio==2.11.0", observed["yaml"])
         self.assertEqual(spec.verification, "unverified")
