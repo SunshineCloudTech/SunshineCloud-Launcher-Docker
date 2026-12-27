@@ -34,12 +34,20 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         self.assertEqual(manifest.user, "forge")
         self.assertEqual(manifest.supervisor_program, "sunshinecloud-forge")
         self.assertEqual(manifest.port, 7861)
-        self.assertEqual(manifest.compute_backends, ("cpu", "cuda-12.1", "cuda-12.6"))
-        self.assertEqual((manifest.pytorch["cpu"].torch, manifest.pytorch["cpu"].torchvision), ("2.3.1", "0.18.1"))
-        self.assertEqual(manifest.pytorch["cuda-12.1"].index_url, "https://download.pytorch.org/whl/cu121")
-        self.assertEqual((manifest.pytorch["cuda-12.6"].torch, manifest.pytorch["cuda-12.6"].torchvision), ("2.7.1", "0.22.1"))
-        self.assertEqual(manifest.pytorch["cuda-12.6"].index_url, "https://download.pytorch.org/whl/cu126")
-        self.assertEqual(manifest.pytorch["cuda-12.6"].cuda, "12.6")
+        self.assertEqual(manifest.compute_backends, ("cpu", "cuda-12.6", "cuda-12.8", "cuda-13.0"))
+        self.assertEqual(
+            (manifest.pytorch["cpu"].torch, manifest.pytorch["cpu"].torchvision, manifest.pytorch["cpu"].torchaudio),
+            ("2.11.0", "0.26.0", "2.11.0"),
+        )
+        for backend, index_url, cuda in (
+            ("cuda-12.6", "https://download.pytorch.org/whl/cu126", "12.6"),
+            ("cuda-12.8", "https://download.pytorch.org/whl/cu128", "12.8"),
+            ("cuda-13.0", "https://download.pytorch.org/whl/cu130", "13.0"),
+        ):
+            spec = manifest.pytorch[backend]
+            self.assertEqual((spec.torch, spec.torchvision, spec.torchaudio), ("2.11.0", "0.26.0", "2.11.0"))
+            self.assertEqual(spec.index_url, index_url)
+            self.assertEqual(spec.cuda, cuda)
         expected_repositories = {
             "stable-diffusion-webui-assets": (
                 "https://github.com/AUTOMATIC1111/stable-diffusion-webui-assets.git",
@@ -114,7 +122,7 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         self.assertIn('record["service_state"] == "stopped"', content)
         self.assertIn('record["service_state"] == "installed"', content)
         self.assertIn('record["backend"] == backend', content)
-        self.assertIn('"cuda-12.6": ("2.7.1", "0.22.1", "12.6")', content)
+        self.assertIn('"cuda-12.6": ("2.11.0", "0.26.0", "2.11.0", "12.6")', content)
         self.assertIn('if: startsWith(matrix.backend, \'cuda-\')', content)
         self.assertNotIn("grep -q -- '--skip-prepare-environment' /tmp/forge-help.txt", content)
         self.assertIn('micromamba list --json --name forge', content)
@@ -299,7 +307,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             adapter = ForgeAdapter(manifest)
             data = Path(manifest.data_path)
             data.mkdir()
-            record = {"backend": "cpu", "service_state": "running", "python_requirement": "3.10", "pytorch": {"torch": "2.3.1", "torchvision": "0.18.1", "cuda": None}}
+            record = {"backend": "cpu", "service_state": "running", "python_requirement": "3.10", "pytorch": {"torch": "2.11.0", "torchvision": "0.26.0", "torchaudio": "2.11.0", "cuda": None}}
             calls = []
             def control(program, action, app_id):
                 calls.append(action)
@@ -466,6 +474,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
         self.assertIn("HOME=/var/lib/sunshinecloud/forge", command)
         self.assertIn("PYTHONNOUSERSITE=1", command)
         self.assertIn("PYTHONDONTWRITEBYTECODE=1", command)
+        self.assertIn("torchaudio.__version__", mocked_run.call_args_list[0].args[0][-1])
         cli_args = next(item for item in command if item.startswith("COMMANDLINE_ARGS="))
         self.assertIn("--data-dir /var/lib/sunshinecloud/forge", cli_args)
         self.assertIn("--always-cpu", cli_args)
@@ -539,7 +548,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             "backend": "cpu",
             "service_state": "running",
             "python_requirement": "3.10",
-            "pytorch": {"torch": "2.3.1", "torchvision": "0.18.1", "cuda": None},
+            "pytorch": {"torch": "2.11.0", "torchvision": "0.26.0", "torchaudio": "2.11.0", "cuda": None},
         }
         calls = []
         def control(_program, action, _application_id):
