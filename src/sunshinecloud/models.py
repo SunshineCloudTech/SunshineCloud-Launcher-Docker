@@ -12,6 +12,7 @@ import json
 import os
 import pwd
 import shutil
+import stat
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -85,6 +86,19 @@ def _model_lock():
 
 def _shared_model_path(spec: ModelSpec) -> Path:
     return MODEL_STORE_ROOT / spec.storage_subdirectory / spec.filename
+
+
+def _file_metadata(path: Path) -> dict[str, int]:
+    metadata = path.stat()
+    return {
+        "size_bytes": metadata.st_size,
+        "mtime_ns": metadata.st_mtime_ns,
+        "inode": metadata.st_ino,
+        "device": metadata.st_dev,
+        "mode": stat.S_IMODE(metadata.st_mode),
+        "uid": metadata.st_uid,
+        "gid": metadata.st_gid,
+    }
 
 
 def _ensure_shared_model(spec: ModelSpec) -> Path:
@@ -177,7 +191,9 @@ def _ensure_target_link(target_path: Path, store_path: Path, spec: ModelSpec) ->
             raise OperationError(
                 f"existing application model does not match the selected preset; refusing overwrite: {target_path}"
             )
-        return
+        # Replace only a byte-for-byte verified copy with a link to the
+        # root-owned shared object; never overwrite an unknown/user model.
+        target_path.unlink()
     target_path.symlink_to(store_path)
 
 
@@ -211,6 +227,7 @@ def _update_registry(manifest: Manifest, spec: ModelSpec, store_path: Path) -> N
         "model_type": spec.model_type,
         "format": spec.file_format,
         "storage_path": str(store_path),
+        "file_metadata": _file_metadata(store_path),
         "references": sorted(references),
     }
     _write_json_atomic(MODEL_REGISTRY, registry, mode=0o644)
@@ -235,6 +252,7 @@ def _update_install_record(manifest: Manifest, spec: ModelSpec, target_path: Pat
         "storage_path": str(store_path),
         "target_path": str(target_path),
         "state": "ready",
+        "file_metadata": _file_metadata(store_path),
     }
     try:
         metadata = record_path.stat()
@@ -280,43 +298,62 @@ def ensure_preloaded_model(manifest: Manifest, model_id: str | None = None) -> d
     }
 
 
-def verify_preloaded_model(manifest: Manifest, model_id: str | None = None) -> dict[str, str]:
-    """Read-only model preflight used before starting an installed application."""
-    selected = model_id
-    if selected is None:
-        record_path = INSTALL_RECORD_ROOT / f"{manifest.id}.json"
-        if record_path.is_symlink():
-            raise OperationError(f"refusing symlink installation record: {record_path}")
-        if record_path.is_file():
-            record = _safe_json(record_path)
-            stored_model = record.get("preloaded_model")
-            if isinstance(stored_model, dict):
-                candidate = stored_model.get("id")
-                if isinstance(candidate, str) and candidate in manifest.models:
-                    selected = candidate
-        selected = selected or manifest.default_model
+def verify_preloaded_model(manifest: Manifest, model_id: str | None = None) -> dict[str, str | int]:
+    """Fast read-only preflight; install-time SHA verification is backed by immutable store metadata."""
+    record_path = INSTALL_RECORD_ROOT / f"{manifest.id}.json"
+    if record_path.is_symlink() or not record_path.is_file():
+        raise OperationError(
+            f"preloaded model record is missing or unsafe for {manifest.id}; rerun the administrator install command"
+        )
+    record = _safe_json(record_path)
+    preload = record.get("preloaded_model")
+    if not isinstance(preload, dict):
+        raise OperationError(
+            f"preloaded model metadata is missing for {manifest.id}; rerun the administrator install command"
+        )
+
+    selected = model_id or preload.get("id") or manifest.default_model
     spec = manifest.models.get(selected)
     if spec is None:
         raise ConfigurationError(
             f"unsupported model preset {selected!r} for {manifest.id}; choose from {', '.join(sorted(manifest.models))}"
         )
+    if preload.get("id") != spec.id or preload.get("sha256") != spec.sha256:
+        raise OperationError(
+            f"installed model metadata does not match preset {spec.id}; rerun the administrator install command"
+        )
+
     store_path = _shared_model_path(spec)
     _, target_path = _target_path_readonly(manifest, spec)
-    if store_path.is_symlink() or not store_path.is_file() or sha256(store_path) != spec.sha256:
-        raise OperationError(
-            f"preloaded model {selected} is missing or invalid; run the administrator install command"
-        )
-    if target_path.is_symlink():
-        try:
-            resolved = target_path.resolve(strict=True)
-        except OSError as exc:
-            raise OperationError(f"preloaded model link is broken: {target_path}") from exc
-        if resolved != store_path.resolve(strict=True):
-            raise OperationError(f"preloaded model link points outside the shared model store: {target_path}")
-    elif not target_path.is_file() or sha256(target_path) != spec.sha256:
-        raise OperationError(
-            f"preloaded model {selected} is missing or invalid; run the administrator install command"
-        )
+    if store_path.is_symlink() or not store_path.is_file():
+        raise OperationError(f"preloaded model {selected} is missing or unsafe; rerun install")
+    actual_metadata = _file_metadata(store_path)
+    expected_metadata = preload.get("file_metadata")
+    if not isinstance(expected_metadata, dict):
+        raise OperationError(f"preloaded model integrity metadata is missing for {selected}; rerun install")
+    for key in ("size_bytes", "mtime_ns", "inode", "device", "mode", "uid", "gid"):
+        if actual_metadata.get(key) != expected_metadata.get(key):
+            raise OperationError(
+                f"preloaded model file metadata changed ({key}); rerun the administrator install command"
+            )
+    if actual_metadata["uid"] != 0 or actual_metadata["gid"] != 0 or actual_metadata["mode"] != 0o644:
+        raise OperationError(f"shared model file permissions are unsafe: {store_path}")
+
+    if not target_path.is_symlink():
+        raise OperationError(f"application model path is not the managed shared-model link: {target_path}")
+    try:
+        resolved = target_path.resolve(strict=True)
+    except OSError as exc:
+        raise OperationError(f"preloaded model link is broken: {target_path}") from exc
+    if resolved != store_path.resolve(strict=True):
+        raise OperationError(f"preloaded model link points outside the shared model store: {target_path}")
+    target_metadata = _file_metadata(target_path)
+    if (
+        target_metadata["inode"] != actual_metadata["inode"]
+        or target_metadata["device"] != actual_metadata["device"]
+    ):
+        raise OperationError(f"application model link does not reference the verified shared file: {target_path}")
+
     return {
         "id": spec.id,
         "filename": spec.filename,
@@ -324,8 +361,8 @@ def verify_preloaded_model(manifest: Manifest, model_id: str | None = None) -> d
         "storage_path": str(store_path),
         "target_path": str(target_path),
         "state": "ready",
+        **actual_metadata,
     }
-
 
 def _target_path_readonly(manifest: Manifest, spec: ModelSpec) -> tuple[Path, Path]:
     data_root = Path(manifest.data_path)
