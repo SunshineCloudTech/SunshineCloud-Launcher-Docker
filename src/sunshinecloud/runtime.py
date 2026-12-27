@@ -643,11 +643,11 @@ def install_system_packages(groups: Iterable[Iterable[str]]) -> None:
 def _verify_python_abi(environment: Path, python_abi: str) -> None:
     python = Path(environment) / "bin" / "python"
     script = (
-        "import json, sys, sysconfig\\n"
+        "import json, sys, sysconfig\n"
         "print(json.dumps({"
         "'version': f'{sys.version_info.major}.{sys.version_info.minor}', "
         "'soabi': sysconfig.get_config_var('SOABI')"
-        "}))\\n"
+        "}))\n"
     )
     completed = run([str(python), "-c", script])
     try:
