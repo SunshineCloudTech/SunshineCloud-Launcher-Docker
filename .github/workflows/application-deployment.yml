@@ -224,7 +224,7 @@ jobs:
           assert state["model_state"] == "ready", state
           preload = state["preloaded_model"]
           assert preload["id"] == "meinamix-v11", preload
-          assert preload["sha256"] == "e41d394706ad1147c779b01545ba56b996cb6bd302f4ccfde72d168df716b365", preload
+          assert preload["sha256"] == "6e3d880e22bdc728ab9e1951ad164a48f3efeb964f4a8eadfce4183d27480be3", preload
           target = Path(preload["target_path"])
           store = Path(preload["storage_path"])
           assert target.is_symlink() and target.resolve() == store.resolve(), preload
@@ -488,7 +488,7 @@ jobs:
           preload = record["preloaded_model"]
           assert record["model_state"] == "ready", record
           assert preload["id"] == "meinamix-v11", preload
-          assert preload["sha256"] == "e41d394706ad1147c779b01545ba56b996cb6bd302f4ccfde72d168df716b365", preload
+          assert preload["sha256"] == "6e3d880e22bdc728ab9e1951ad164a48f3efeb964f4a8eadfce4183d27480be3", preload
           target = Path(preload["target_path"])
           store = Path(preload["storage_path"])
           assert target.is_symlink() and target.resolve() == store.resolve(), preload
@@ -504,7 +504,7 @@ jobs:
           preload = record["preloaded_model"]
           assert record["model_state"] == "ready", record
           assert preload["id"] == "meinamix-v11", preload
-          assert preload["sha256"] == "e41d394706ad1147c779b01545ba56b996cb6bd302f4ccfde72d168df716b365", preload
+          assert preload["sha256"] == "6e3d880e22bdc728ab9e1951ad164a48f3efeb964f4a8eadfce4183d27480be3", preload
           target = Path(preload["target_path"])
           store = Path(preload["storage_path"])
           assert target.is_symlink() and target.resolve() == store.resolve(), preload
