@@ -192,6 +192,8 @@ def _update_registry(manifest: Manifest, spec: ModelSpec, store_path: Path) -> N
         raise OperationError(f"unsupported shared model registry format: {MODEL_REGISTRY}")
     models = registry["models"]
     current = models.get(spec.id, {})
+    if not isinstance(current, dict):
+        raise OperationError(f"invalid shared model registry entry for {spec.id}")
     if current and current.get("sha256") != spec.sha256:
         raise OperationError(f"shared model registry has a conflicting hash for {spec.id}")
     references = set(current.get("references", []))
@@ -267,6 +269,8 @@ def ensure_preloaded_model(manifest: Manifest, model_id: str | None = None) -> d
         "sha256": spec.sha256,
         "source_url": spec.download_url,
         "model_page_url": spec.model_page_url,
+        "license_id": spec.license_id,
+        "license_url": spec.license_url,
         "storage_path": str(store_path),
         "target_path": str(target_path),
         "state": "ready",
@@ -342,6 +346,8 @@ def release_model_reference(manifest: Manifest) -> None:
         if not isinstance(models, dict):
             raise OperationError(f"unsupported shared model registry format: {MODEL_REGISTRY}")
         for model in models.values():
+            if not isinstance(model, dict):
+                raise OperationError("invalid shared model registry entry")
             references = model.get("references", [])
             if isinstance(references, list):
                 model["references"] = sorted(
