@@ -86,8 +86,12 @@ def _version_tuple(value: str, *, label: str, backend: str) -> tuple[int, int, i
         ) from exc
 
 
-def _version_text(version: tuple[int, int, int]) -> str:
-    return ".".join(str(part) for part in version)
+def _version_text(version: tuple[int, ...]) -> str:
+    if len(version) == 2:
+        return f"{version[0]}.{version[1]}"
+    if version[1] == 0 and version[2] == 0:
+        return str(version[0])
+    return f"{version[0]}.{version[1]}.{version[2]:02d}"
 
 
 def validate_backend(backend: str) -> dict:
