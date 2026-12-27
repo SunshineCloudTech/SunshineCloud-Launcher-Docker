@@ -157,7 +157,8 @@ def application_lifecycle(argv: list[str]) -> int:
                 command.extend(["--model", model_id])
             if not state.is_file():
                 install_model_id = model_id or adapter.manifest.default_model
-                command.extend(["--model", install_model_id])
+                if not model_id:
+                    command.extend(["--model", install_model_id])
                 with _operation_manager().run(
                     args.application,
                     "launch",
@@ -173,6 +174,8 @@ def application_lifecycle(argv: list[str]) -> int:
                     adapter.start()
                 print(f"{args.application}: {adapter.status()} (model {model['id']} ready)")
             else:
+                if model_id:
+                    authorize_command("install")
                 with _operation_manager().run(
                     args.application,
                     "start",
