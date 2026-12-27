@@ -46,6 +46,8 @@ class ApplicationDeploymentWorkflowStructureTest(unittest.TestCase):
         self.assertIn('"cuda-13.0": "13.0"', workflow)
         self.assertIn('torchaudio.__version__.split("+")[0] == "2.11.0"', workflow)
         self.assertIn("micromamba config list --sources", workflow)
+        self.assertIn("UV_NO_INDEX=1", workflow)
+        self.assertIn('UV_FIND_LINKS="$wheelhouse"', workflow)
 
 
 if __name__ == "__main__":
