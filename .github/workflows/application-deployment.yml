@@ -104,15 +104,11 @@ jobs:
           sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n automatic1111 python --version
           sudo -u sdwebui env HOME=/home/sdwebui XDG_CONFIG_HOME=/home/sdwebui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/automatic1111'
           sudo -u sdwebui env HOME=/home/sdwebui XDG_CONFIG_HOME=/home/sdwebui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n automatic1111 python --version
-          sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba list --json --prefix /opt/sunshinecloud >/tmp/micromamba-base-packages.json
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          packages = json.loads(Path("/tmp/micromamba-base-packages.json").read_text()).get("packages", [])
-          assert not any(item.get("name") in ("python", "pip") for item in packages), packages
-          assert not Path("/opt/sunshinecloud/bin/python").exists()
-          assert not Path("/opt/sunshinecloud/bin/python3").exists()
-          PY
+          # The root prefix is a tool/config/cache prefix, not a Conda Base environment.
+          test ! -d /opt/sunshinecloud/conda-meta
+          test ! -e /opt/sunshinecloud/bin/python
+          test ! -e /opt/sunshinecloud/bin/python3
+          test ! -e /opt/sunshinecloud/bin/pip
           grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           if find /opt/sunshinecloud/envs/automatic1111 -type f -links +1 -print -quit | grep -q .; then echo 'AUTOMATIC1111 environment contains shared hardlinks' >&2; exit 1; fi
@@ -483,15 +479,11 @@ jobs:
           test "$(sudo stat -c '%U:%G' "$environment")" = "comfyui:comfyui"
           grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
-          sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba list --json --prefix /opt/sunshinecloud >/tmp/micromamba-base-packages.json
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          packages = json.loads(Path("/tmp/micromamba-base-packages.json").read_text()).get("packages", [])
-          assert not any(item.get("name") in ("python", "pip") for item in packages), packages
-          assert not Path("/opt/sunshinecloud/bin/python").exists()
-          assert not Path("/opt/sunshinecloud/bin/python3").exists()
-          PY
+          # The root prefix is a tool/config/cache prefix, not a Conda Base environment.
+          test ! -d /opt/sunshinecloud/conda-meta
+          test ! -e /opt/sunshinecloud/bin/python
+          test ! -e /opt/sunshinecloud/bin/python3
+          test ! -e /opt/sunshinecloud/bin/pip
           if find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'ComfyUI environment contains shared hardlinks' >&2; exit 1; fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/comfyui/.bashrc
           test -s /opt/sunshinecloud/etc/profile.d/mamba.sh
@@ -735,15 +727,11 @@ jobs:
           test "$(sudo stat -c '%U:%G' "$environment")" = "forge:forge"
           grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
-          sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba list --json --prefix /opt/sunshinecloud >/tmp/micromamba-base-packages.json
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          packages = json.loads(Path("/tmp/micromamba-base-packages.json").read_text()).get("packages", [])
-          assert not any(item.get("name") in ("python", "pip") for item in packages), packages
-          assert not Path("/opt/sunshinecloud/bin/python").exists()
-          assert not Path("/opt/sunshinecloud/bin/python3").exists()
-          PY
+          # The root prefix is a tool/config/cache prefix, not a Conda Base environment.
+          test ! -d /opt/sunshinecloud/conda-meta
+          test ! -e /opt/sunshinecloud/bin/python
+          test ! -e /opt/sunshinecloud/bin/python3
+          test ! -e /opt/sunshinecloud/bin/pip
           if find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'Forge environment contains shared hardlinks' >&2; exit 1; fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/forge/.bashrc
           test -s /opt/sunshinecloud/etc/profile.d/mamba.sh
