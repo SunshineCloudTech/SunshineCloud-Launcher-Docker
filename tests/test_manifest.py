@@ -100,7 +100,7 @@ class ManifestTest(unittest.TestCase):
         launch_environment = dict(manifest.launch_environment)
         self.assertEqual(launch_environment["SSL_CERT_FILE"], "/etc/ssl/certs/ca-certificates.crt")
         self.assertEqual(launch_environment["SSL_CERT_DIR"], "/etc/ssl/certs")
-        self.assertEqual(manifest.pytorch["cpu"].torchaudio, None)
+        self.assertEqual(manifest.pytorch["cpu"].torchaudio, "2.11.0")
         sd_repository = next(
             item for item in manifest.repositories
             if item["name"] == "stable-diffusion-stability-ai"
@@ -122,6 +122,46 @@ class ManifestTest(unittest.TestCase):
         self.assertNotIn("Stability-AI/stablediffusion.git", json.dumps(self.document))
         clip = manifest.python_packages[0]
         self.assertEqual(clip["build_constraints"], ["setuptools==80.9.0"])
+
+    def test_all_application_manifests_pin_complete_family_for_all_required_backends(self):
+        expected_backends = ("cpu", "cuda-12.6", "cuda-12.8", "cuda-13.0")
+        for app_id in ("automatic1111", "forge", "comfyui"):
+            with self.subTest(application=app_id):
+                manifest = load_manifest(app_id)
+                self.assertEqual(manifest.compute_backends, expected_backends)
+                for backend in expected_backends:
+                    spec = manifest.pytorch[backend]
+                    self.assertEqual(spec.torch, "2.11.0")
+                    self.assertEqual(spec.torchvision, "0.26.0")
+                    self.assertEqual(spec.torchaudio, "2.11.0")
+                    self.assertEqual(spec.cuda, {
+                        "cpu": None,
+                        "cuda-12.6": "12.6",
+                        "cuda-12.8": "12.8",
+                        "cuda-13.0": "13.0",
+                    }[backend])
+                    self.assertEqual(
+                        spec.index_url,
+                        {
+                            "cpu": "https://download.pytorch.org/whl/cpu",
+                            "cuda-12.6": "https://download.pytorch.org/whl/cu126",
+                            "cuda-12.8": "https://download.pytorch.org/whl/cu128",
+                            "cuda-13.0": "https://download.pytorch.org/whl/cu130",
+                        }[backend],
+                    )
+
+    def test_manifest_rejects_missing_or_null_torchaudio(self):
+        for invalid_value in (None, "", "latest"):
+            with self.subTest(torchaudio=invalid_value):
+                document = copy.deepcopy(self.document)
+                document["runtime"]["pytorch"]["cpu"]["torchaudio"] = invalid_value
+                with self.assertRaisesRegex(ValueError, "torchaudio must be a pinned version"):
+                    Manifest.from_dict(document)
+
+        document = copy.deepcopy(self.document)
+        document["runtime"]["pytorch"]["cpu"].pop("torchaudio")
+        with self.assertRaisesRegex(ValueError, "torchaudio must be a pinned version"):
+            Manifest.from_dict(document)
 
     def test_manifest_declares_pascal_cuda_backend_and_native_libraries(self):
         manifest = Manifest.from_dict(self.document)
@@ -157,7 +197,7 @@ class ManifestTest(unittest.TestCase):
         document["runtime"]["pytorch"]["cuda-12.1"] = {
             "torch": "2.3.1",
             "torchvision": "0.18.1",
-            "torchaudio": None,
+            "torchaudio": "2.11.0",
             "index_url": "https://download.pytorch.org/whl/cu121",
             "cuda": "12.1",
             "verification": "unverified",
