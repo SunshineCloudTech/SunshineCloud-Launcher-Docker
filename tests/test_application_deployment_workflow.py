@@ -32,6 +32,10 @@ class ApplicationDeploymentWorkflowStructureTest(unittest.TestCase):
         self.assertIn("Never merge a PR without explicit user authorization", rules)
         self.assertIn("Hosted CI may prove wheel resolution", rules)
         self.assertIn("compute-capability/hardware policy", rules)
+        self.assertIn("official PyTorch as the primary index", rules)
+        runtime = (repository / "src/sunshinecloud/runtime.py").read_text(encoding="utf-8")
+        self.assertIn('"UV_INDEX": spec.index_url', runtime)
+        self.assertIn('"UV_DEFAULT_INDEX": "https://pypi.org/simple"', runtime)
 
     def test_pytorch_family_workflow_checks_compiled_architecture_policy(self):
         workflow = (
