@@ -68,7 +68,7 @@ jobs:
               manifest = json.loads(path.read_text(encoding="utf-8"))
               model = manifest["models"]["preload"]["meinamix-v11"]
               assert re.fullmatch(
-                  r"https://huggingface\\.co/digiplay/MeinaMix_v11/resolve/[0-9a-f]{40}/meinamix_meinaV11\\.safetensors",
+                  r"https://huggingface\.co/digiplay/MeinaMix_v11/resolve/[0-9a-f]{40}/meinamix_meinaV11\.safetensors",
                   model["download_url"],
               ), model["download_url"]
               assert re.fullmatch(r"[0-9a-f]{64}", model["sha256"]), model["sha256"]
@@ -436,7 +436,7 @@ jobs:
               manifest = json.loads(path.read_text(encoding="utf-8"))
               model = manifest["models"]["preload"]["meinamix-v11"]
               assert re.fullmatch(
-                  r"https://huggingface\\.co/digiplay/MeinaMix_v11/resolve/[0-9a-f]{40}/meinamix_meinaV11\\.safetensors",
+                  r"https://huggingface\.co/digiplay/MeinaMix_v11/resolve/[0-9a-f]{40}/meinamix_meinaV11\.safetensors",
                   model["download_url"],
               ), model["download_url"]
               assert re.fullmatch(r"[0-9a-f]{64}", model["sha256"]), model["sha256"]
@@ -688,7 +688,7 @@ jobs:
               manifest = json.loads(path.read_text(encoding="utf-8"))
               model = manifest["models"]["preload"]["meinamix-v11"]
               assert re.fullmatch(
-                  r"https://huggingface\\.co/digiplay/MeinaMix_v11/resolve/[0-9a-f]{40}/meinamix_meinaV11\\.safetensors",
+                  r"https://huggingface\.co/digiplay/MeinaMix_v11/resolve/[0-9a-f]{40}/meinamix_meinaV11\.safetensors",
                   model["download_url"],
               ), model["download_url"]
               assert re.fullmatch(r"[0-9a-f]{64}", model["sha256"]), model["sha256"]
@@ -1018,7 +1018,7 @@ jobs:
               manifest = json.loads(path.read_text(encoding="utf-8"))
               model = manifest["models"]["preload"]["meinamix-v11"]
               assert re.fullmatch(
-                  r"https://huggingface\\.co/digiplay/MeinaMix_v11/resolve/[0-9a-f]{40}/meinamix_meinaV11\\.safetensors",
+                  r"https://huggingface\.co/digiplay/MeinaMix_v11/resolve/[0-9a-f]{40}/meinamix_meinaV11\.safetensors",
                   model["download_url"],
               ), model["download_url"]
               assert re.fullmatch(r"[0-9a-f]{64}", model["sha256"]), model["sha256"]
