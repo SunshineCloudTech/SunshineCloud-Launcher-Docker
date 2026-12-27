@@ -17,7 +17,8 @@ The current branch contains:
 - complete PyTorch candidate family torch 2.11.0 / torchvision 0.26.0 / torchaudio 2.11.0 across CPU/cu126/cu128/cu130 in all three manifests;
 - 12 application/backend deployment combinations;
 - manifest-driven model preload for all three adapters, using a root-owned shared store, SHA-256 verification, reference registry and application-native symlinks; the standalone `download-model` command is removed;
-- A1111 legacy source-path detection that reuses only a valid existing Git checkout and fails safely on conflicts;
+- A1111 legacy source-path detection that validates the Git worktree, HEAD and official origin before reusing the old path in place; conflicts fail safely;
+- explicit per-backend Python ABI, NVIDIA driver floor/recommended driver, minimum compute capability and all-visible-GPUs policy, with runtime SOABI validation;
 - root AGENTS.md and updated architecture/acceptance documentation.
 
 The family pins remain unverified until exact-head CI passes. A prior physical A1111 test with torch 2.7.1+cu126 on GTX 1050 Ti does not validate the new 2.11.0 candidate.
@@ -46,12 +47,12 @@ The family pins remain unverified until exact-head CI passes. A prior physical A
 - Manifest parser requires non-null torchaudio; runtime installs torch/torchvision/torchaudio; all three adapters validate the complete family.
 - A1111, Forge and ComfyUI manifests declare CPU, CUDA 12.6, CUDA 12.8 and CUDA 13.0.
 - Deployment workflow has one unique job per application plus an optional physical-GPU job; all 12 app/backend combinations are present.
-- CUDA 13.0 installation reported `torch.version.cuda == "13.0"`; the failed deployment comparison incorrectly expected `None`. The expected-value path is being corrected and now has explicit CPU/cu126/cu128/cu130 regression coverage. This was not a Micromamba HOME/config-directory failure.
+- CUDA 13.0 installation reported `torch.version.cuda == "13.0"`; the failed deployment comparison incorrectly expected `None`. The expected mapping is now CPU=None, cu126="12.6", cu128="12.8", cu130="13.0", with explicit regression coverage. This was not a Micromamba HOME/config-directory failure.
 - Root AGENTS.md requires official documentation before third-party integration, exact-head CI evidence, Issue/PR traceability and explicit merge authorization.
 
 ### Last code-validation head and runs
 
-The previously recorded runs on head `5d2895dd0b9c61ed449f886569e3e528a8aff845` are historical and are not final-head evidence. Subsequent commits changed runtime/uv option handling, model preload, hardware policy, A1111 path resolution, and deployment assertions. The current head is `8f61054564f7f685672b2305acee6c648d0e5dad`; fresh exact-head Package, Installer, PyTorch family/ABI, and 12-job Deployment Integration runs are required before acceptance. Physical GPU validation remains hardware-dependent and cannot be claimed from hosted runners.
+The previously recorded runs on head `5d2895dd0b9c61ed449f886569e3e528a8aff845` are historical and are not final-head evidence. Subsequent commits changed runtime/uv option handling, model preload, hardware policy, A1111 path resolution, and deployment assertions. The current head is `6cafc7ddc0869574c7a9a81578b2b95fe3d19b27`. Exact-head runs are queued: Debian Package `52053014844`, Installer `52053014842`, PyTorch family/ABI `52053014865`, and 12-job Deployment Integration `52053014853`. These are not acceptance evidence until all jobs finish and logs are inspected. Physical GPU validation remains hardware-dependent and cannot be claimed from hosted runners.
 
 ### Remaining P2.5 blockers
 
@@ -60,7 +61,7 @@ The previously recorded runs on head `5d2895dd0b9c61ed449f886569e3e528a8aff845` 
 - #94: workflow zero-job defect was repaired structurally; fresh exact-head 12-job matrix must pass.
 - #97–#103 and #108: CUDA/backend family, Micromamba/uv, installer and exact-head integration.
 - #108: exact-head Micromamba native uv option transport and CUDA backend expected-metadata chain.
-- #109: explicit Python ABI, NVIDIA minor-compatibility driver floor vs recommended Toolkit driver, CUDA 12.8 driver gate, and compute-capability policy.
+- #109: manifest-driven Python ABI, NVIDIA minor-compatibility floor vs recommended Toolkit driver, compute-capability and all-visible-GPUs policy; exact-head CI pending.
 - #112: install-time verified model preload for all adapters, shared store/reference lifecycle, and removal of standalone model command.
 - #113: A1111 legacy source-path detection and conflict safety.
 
@@ -74,7 +75,7 @@ Do not close P2.5 or merge PR #37 until all child criteria and current exact-hea
 | F02 AI Application Management | Partial | A1111 and ComfyUI accepted; Forge remains unmerged in PR #37; P2.6 lifecycle interactions remain. |
 | F03 Python and Runtime Management | Partial | Micromamba baseline accepted; native uv integration, full four-backend family and exact-head acceptance remain in PR #37. |
 | F04 Model Management | Partial bootstrap slice; full subsystem incomplete | PR #37 adds manifest-driven verified install-time preload, shared read-only store, registry references, and native app path mapping (#112). Provider/catalog/task lifecycle, scanning/registration, broader format compatibility, reference-aware safe deletion and generic model lifecycle remain in #110. |
-| F05 Hardware Management | Partial | Detection exists; explicit Python ABI, driver compatibility/recommended driver, CUDA 12.8 driver validation and compute-capability policy are tracked in #109. |
+| F05 Hardware Management | Partial implementation in PR #37 | Hardware detection and manifest-driven ABI/driver/compute policy are implemented; actual SOABI is checked before PyTorch install; all-visible-GPUs policy and no-GPU deferred start are tested. Exact-head CI and physical hardware validation remain. |
 | F06 Service Management | Partial | Supervisor-backed service lifecycle exists; three-app concurrency/integration is P2.6. |
 | F07 User Data Management | Partial | Per-app data separation and preservation controls exist; generic backup/restore/retention/migration/explicit purge is tracked in #111. |
 | F08 Logs and Diagnostics | Partial | Structured logs/redaction exist; complete cross-app diagnostics and release acceptance remain. |
@@ -99,7 +100,7 @@ Evidence levels:
 3. CUDA tensor operations and synchronization on physical NVIDIA hardware.
 4. Real application/model inference on physical hardware.
 
-Hosted CI can establish wheel availability, Python ABI, import, CUDA build metadata and compiled architecture flags. It cannot establish levels 3 or 4. CUDA13 requires Turing-or-newer hardware; cu126/cu128 architecture policy must follow the actual PyTorch wheel architecture list and #109.
+Hosted CI can establish wheel availability, Python ABI, import, CUDA build metadata and compiled architecture flags. It cannot establish levels 3 or 4. cu126/cu128 require Pascal (6.0+) wheel architecture; cu130 requires Turing (7.5+) wheel architecture. Driver floors/recommended drivers and all-visible-GPUs policy are declared in each adapter manifest and consumed by hardware preflight.
 
 ## 6. V1.0 functional blockers outside P2.5
 
@@ -111,10 +112,10 @@ These are mandatory V1.0 release blockers, not optional post-release work. Issue
 
 ## 7. Next actions
 
-1. Check live PR #37 head and complete logs for runs 52048261598/52048261501/52048261502/52048261505; resolve every failure.
+1. Check live PR #37 head and complete logs for runs 52053014844/52053014842/52053014865/52053014853; resolve every failure.
 2. Re-run all required workflows on the new exact head after fixes; never reuse stale-head results.
-3. Complete #109 from NVIDIA official documentation and measured PyTorch wheel architecture flags; add CUDA 12.8 host driver handling.
-4. Finish #40–#46 and #84–#108 with scoped evidence.
+3. Confirm #109 manifest ABI/driver/compute policy and actual interpreter/wheel architecture checks on the exact head.
+4. Finish #40–#46 and #84–#113 with scoped evidence, including model preload #112 and A1111 path compatibility #113.
 5. Only after P2.5 acceptance, start P2.6 Issues #47–#51.
 6. Complete P2.7 Issues #52–#55, including #110 F04 and #111 F07, before V1.0 release sign-off.
 7. Keep PR #37 Draft/Open unless the user explicitly authorizes merge.
