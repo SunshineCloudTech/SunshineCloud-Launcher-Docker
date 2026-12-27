@@ -671,6 +671,36 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual(child_env["PATH"].split(os.pathsep)[0], str(root / "bin"))
 
     @patch("sunshinecloud.runtime.subprocess.run")
+    def test_micromamba_uses_effective_users_home_not_inherited_sudo_home(self, subprocess_mock):
+        subprocess_mock.return_value = subprocess.CompletedProcess(
+            [runtime.MICROMAMBA, "info"], 0, "micromamba info"
+        )
+        with (
+            patch("sunshinecloud.runtime.os.geteuid", return_value=0),
+            patch("sunshinecloud.runtime.pwd.getpwuid", return_value=SimpleNamespace(pw_dir="/root")),
+        ):
+            runtime.run(
+                [runtime.MICROMAMBA, "info"],
+                env={"MAMBA_ROOT_PREFIX": "/opt/sunshinecloud"},
+            )
+        child_env = subprocess_mock.call_args.kwargs["env"]
+        self.assertEqual(child_env["HOME"], "/root")
+        self.assertEqual(child_env["XDG_CONFIG_HOME"], "/root/.config")
+
+    @patch("sunshinecloud.runtime.subprocess.run")
+    def test_micromamba_respects_explicit_home_and_derives_xdg_config_home(self, subprocess_mock):
+        subprocess_mock.return_value = subprocess.CompletedProcess(
+            [runtime.MICROMAMBA, "info"], 0, "micromamba info"
+        )
+        runtime.run(
+            [runtime.MICROMAMBA, "info"],
+            env={"HOME": "/home/forge", "MAMBA_ROOT_PREFIX": "/opt/sunshinecloud"},
+        )
+        child_env = subprocess_mock.call_args.kwargs["env"]
+        self.assertEqual(child_env["HOME"], "/home/forge")
+        self.assertEqual(child_env["XDG_CONFIG_HOME"], "/home/forge/.config")
+
+    @patch("sunshinecloud.runtime.subprocess.run")
     def test_micromamba_commands_always_receive_explicit_root_prefix(self, subprocess_mock):
         subprocess_mock.return_value = subprocess.CompletedProcess(
             [runtime.MICROMAMBA, "info"], 0, "micromamba info"
