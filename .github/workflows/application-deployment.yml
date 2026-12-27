@@ -155,7 +155,7 @@ jobs:
             printf 'Verified %s: %s\\n' "$kind" "$path"
             sudo ls -ld "$path"
           }
-          check_path /apps/automatic1111 directory
+          check_path /app/stable-diffusion-webui directory
           check_path /opt/sunshinecloud/envs/automatic1111/bin/python executable
           check_path /etc/supervisor/conf.d/sunshinecloud-automatic1111.conf file
           if command -v caddy >/dev/null 2>&1; then
@@ -180,7 +180,7 @@ jobs:
           # Git permits .git to be either a directory or a text file pointing
           # to the actual gitdir (for example, linked worktrees). Validate the
           # repository through Git itself instead of assuming its on-disk form.
-          git_as_service=(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /apps/automatic1111)
+          git_as_service=(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /app/stable-diffusion-webui)
           test "$("${git_as_service[@]}" rev-parse --is-inside-work-tree)" = "true"
           "${git_as_service[@]}" rev-parse --git-dir
           actual_commit="$("${git_as_service[@]}" rev-parse HEAD)"
@@ -191,7 +191,7 @@ jobs:
           from pathlib import Path
           import os
 
-          state = json.loads(Path("/var/lib/sunshinecloud/apps/automatic1111.json").read_text())
+          state = json.loads(Path("/var/lib/sunshinecloud/app/stable-diffusion-webui.json").read_text())
           backend = os.environ["BACKEND"]
           assert state["backend"] == backend, state
           assert state["commit"] == "82a973c04367123ae98bd9abdf80d9eda9b910e2", state
@@ -222,12 +222,12 @@ jobs:
         run: |
           set -euo pipefail
           python="/opt/sunshinecloud/envs/automatic1111/bin/python"
-          app_inode_before="$(sudo stat -c %i /apps/automatic1111)"
+          app_inode_before="$(sudo stat -c %i /app/stable-diffusion-webui)"
           env_inode_before="$(sudo stat -c %i /opt/sunshinecloud/envs/automatic1111)"
           data_inode_before="$(sudo stat -c %i /var/lib/sunshinecloud/automatic1111)"
           python_sha_before="$(sudo sha256sum "$python" | cut -d' ' -f1)"
-          source_commit_before="$(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /apps/automatic1111 rev-parse HEAD)"
-          state_sha_before="$(sudo sha256sum /var/lib/sunshinecloud/apps/automatic1111.json | cut -d' ' -f1)"
+          source_commit_before="$(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /app/stable-diffusion-webui rev-parse HEAD)"
+          state_sha_before="$(sudo sha256sum /var/lib/sunshinecloud/app/stable-diffusion-webui.json | cut -d' ' -f1)"
 
           # Recreate the permissions from older package versions before running
           # postinst, then prove reconfiguration repairs pip write access.
@@ -256,12 +256,12 @@ jobs:
           sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 \
             "$python" -c 'import chardet; print("post-upgrade chardet reinstall passed:", chardet.__version__)'
 
-          test "$(sudo stat -c %i /apps/automatic1111)" = "$app_inode_before"
+          test "$(sudo stat -c %i /app/stable-diffusion-webui)" = "$app_inode_before"
           test "$(sudo stat -c %i /opt/sunshinecloud/envs/automatic1111)" = "$env_inode_before"
           test "$(sudo stat -c %i /var/lib/sunshinecloud/automatic1111)" = "$data_inode_before"
           test "$(sudo sha256sum "$python" | cut -d' ' -f1)" = "$python_sha_before"
-          test "$(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /apps/automatic1111 rev-parse HEAD)" = "$source_commit_before"
-          test "$(sudo sha256sum /var/lib/sunshinecloud/apps/automatic1111.json | cut -d' ' -f1)" = "$state_sha_before"
+          test "$(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /app/stable-diffusion-webui rev-parse HEAD)" = "$source_commit_before"
+          test "$(sudo sha256sum /var/lib/sunshinecloud/app/stable-diffusion-webui.json | cut -d' ' -f1)" = "$state_sha_before"
           # Supervisor reports STOPPED with exit code 3; accept that documented
           # state while still requiring the exact program/status output.
           set +e
@@ -341,7 +341,7 @@ jobs:
         run: |
           set -euo pipefail
           python="/opt/sunshinecloud/envs/automatic1111/bin/python"
-          sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 PYTHONNOUSERSITE=1 "$python" /apps/automatic1111/launch.py --help >/tmp/a1111-help.txt
+          sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 PYTHONNOUSERSITE=1 "$python" /app/stable-diffusion-webui/launch.py --help >/tmp/a1111-help.txt
           grep -q -- '--skip-prepare-environment' /tmp/a1111-help.txt
           grep -q -- '--no-download-sd-model' /tmp/a1111-help.txt
           grep -q -- '--api' /tmp/a1111-help.txt
@@ -356,7 +356,7 @@ jobs:
           sudo supervisorctl status || true
           sudo journalctl -u supervisor --no-pager -n 200 || true
           sudo find /var/log/sunshinecloud -maxdepth 1 -type f -print -exec tail -n 200 {} \; || true
-          sudo cat /var/lib/sunshinecloud/apps/automatic1111.json || true
+          sudo cat /var/lib/sunshinecloud/app/stable-diffusion-webui.json || true
           df -h /
 
   comfyui-deployment:
@@ -860,7 +860,7 @@ jobs:
       - name: Verify disposable NVIDIA runner prerequisites
         run: |
           set -euo pipefail
-          if [[ -e /var/lib/sunshinecloud/apps/automatic1111.json || -e /apps/automatic1111 || -e /opt/sunshinecloud/envs/automatic1111 ]]; then
+          if [[ -e /var/lib/sunshinecloud/app/stable-diffusion-webui.json || -e /app/stable-diffusion-webui || -e /app/stable-diffusion-webui || -e /opt/sunshinecloud/envs/automatic1111 ]]; then
             echo "Refusing to deploy over existing SunshineCloud application data; use a clean disposable GPU runner." >&2
             exit 1
           fi
