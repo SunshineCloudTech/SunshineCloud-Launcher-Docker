@@ -810,6 +810,7 @@ class Automatic1111Adapter(ApplicationAdapter):
                                 # The CLI preloads and verifies the selected model
                                 # after installation. Keep Supervisor autostart disabled
                                 # until that preflight has completed.
+                                supervisor.generate_config(self.manifest, autostart=False)
                                 self._ensure_service_stopped()
                                 self._set_service_state("installed")
                                 if defer_start:
@@ -982,6 +983,7 @@ class Automatic1111Adapter(ApplicationAdapter):
                 f"{self.manifest.id} is not installed; run sunshinecloud-admin install {self.manifest.id}"
             )
         _require_checkpoint(self.manifest)
+        supervisor.generate_config(self.manifest, autostart=True)
         supervisor.control(
             self.manifest.supervisor_program, "start", self.manifest.id
         )
@@ -990,6 +992,7 @@ class Automatic1111Adapter(ApplicationAdapter):
     def stop(self) -> None:
         if not self._installed():
             raise NotInstalledError(f"{self.manifest.id} is not installed")
+        supervisor.generate_config(self.manifest, autostart=False)
         supervisor.control(
             self.manifest.supervisor_program, "stop", self.manifest.id
         )
@@ -999,6 +1002,7 @@ class Automatic1111Adapter(ApplicationAdapter):
         if not self._installed():
             raise NotInstalledError(f"{self.manifest.id} is not installed")
         _require_checkpoint(self.manifest)
+        supervisor.generate_config(self.manifest, autostart=True)
         current = supervisor.control(
             self.manifest.supervisor_program, "status", self.manifest.id
         )

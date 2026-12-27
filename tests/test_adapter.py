@@ -340,12 +340,28 @@ class AdapterLifecycleTest(unittest.TestCase):
                     patch("sunshinecloud.adapters.automatic1111._has_checkpoint", return_value=True), \
                     patch("sunshinecloud.adapters.automatic1111.supervisor.control",
                           return_value="sunshinecloud-automatic1111: started") as control, \
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate, \
                     patch.object(adapter, "_set_service_state") as set_state:
                 adapter.start()
+            generate.assert_called_once_with(adapter.manifest, autostart=True)
             control.assert_called_once_with(
                 adapter.manifest.supervisor_program, "start", adapter.manifest.id
             )
             set_state.assert_called_once_with("running")
+
+    def test_stop_disables_supervisor_autostart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            adapter = Automatic1111Adapter(self._manifest(Path(directory)))
+            with patch.object(adapter, "_installed", return_value=True), \
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate, \
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.control") as control, \
+                    patch.object(adapter, "_set_service_state") as set_state:
+                adapter.stop()
+            generate.assert_called_once_with(adapter.manifest, autostart=False)
+            control.assert_called_once_with(
+                adapter.manifest.supervisor_program, "stop", adapter.manifest.id
+            )
+            set_state.assert_called_once_with("stopped")
 
     def test_restart_of_stopped_application_uses_start_transition(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -356,8 +372,10 @@ class AdapterLifecycleTest(unittest.TestCase):
                         "sunshinecloud.adapters.automatic1111.supervisor.control",
                         side_effect=("STOPPED", "started"),
                     ) as control, \
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate, \
                     patch.object(adapter, "_set_service_state") as set_state:
                 adapter.restart()
+            generate.assert_called_once_with(adapter.manifest, autostart=True)
             self.assertEqual(
                 [entry.args[1] for entry in control.call_args_list],
                 ["status", "start"],
@@ -373,8 +391,10 @@ class AdapterLifecycleTest(unittest.TestCase):
                         "sunshinecloud.adapters.automatic1111.supervisor.control",
                         side_effect=("RUNNING pid 1234", "restarted"),
                     ) as control, \
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate, \
                     patch.object(adapter, "_set_service_state") as set_state:
                 adapter.restart()
+            generate.assert_called_once_with(adapter.manifest, autostart=True)
             self.assertEqual(
                 [call.args[1] for call in control.call_args_list],
                 ["status", "restart"],
