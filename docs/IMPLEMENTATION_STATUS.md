@@ -1,105 +1,129 @@
-# SunshineCloud AI Platform — Implementation Status V1.0
+# SunshineCloud AI Platform — Implementation Status
 
-**Status as of:** 2026-12-27  
-**Authoritative branch for shipped implementation:** `main`  
-**Active implementation PR:** #37 (Forge; Draft/open; not merged)  
-**Current P2.5 blockers:** PR #37 code/workflow head `4142f1abd785103a81d21b3276cd325b47d8420c` has exact-head Actions queued: deployment `52037092565`, PyTorch ABI/application compatibility `52037092534`, installer `52037092633`, Debian package `52037092599`. Previous head `1ab26340f7956f071822c79751923ae508e6aebe` passed the 291-test unit suite and all three PyTorch 2.11 CPU application dependency/import smoke jobs, but package/installer integration exposed a Micromamba shell-init bootstrap defect: missing `/opt/sunshinecloud/etc/profile.d` and missing per-user `.condarc`. PR #37 now creates the root hook directory, safely pre-creates per-user condarc, and runs shared shell initialization as root with the user's HOME before restoring `.bashrc` ownership. Exact-head validation is pending.
-**Physical GPU tensor execution / model inference:** not established by the current hosted CI evidence.
+**Status date:** 2026-12-27  
+**Product:** SunshineCloud AI Platform — Linux AI Application & Runtime Management Platform  
+**Current stage:** P2.5 Forge adapter implementation and exact-head acceptance.  
+**Active PR:** [#37](https://github.com/SunshineCloudTech/SunshineCloud-Launcher-Docker/pull/37) — Draft/Open, not merged.  
+**Authority:** Live GitHub Issues, PR head and Actions supersede this dated status snapshot.
 
-> This document is an evidence ledger, not a plan. A feature is marked complete only when implementation is merged and its applicable acceptance evidence is available. Open PR work is not shipped functionality. CI is evidence only for checks that actually ran on the exact commit.
+## 1. Executive status
 
-## 1. Current project state
+V1.0 is **not complete**. P2.5 remains unaccepted; P2.6 and P2.7 have not started. PR #37 must not be merged without explicit user authorization.
 
-- P0.1–P0.8: complete.
-- P1.1–P1.6 Platform Core: complete.
-- P2.1 Architecture and delivery plan: complete.
-- P2.2 Shared lifecycle foundation: complete.
-- P2.3 Python runtime/dependency primitives: baseline PR #32 complete; ADR-002 runtime-layout/native-uv follow-up is being implemented in PR #37 under Issue #102 and is not yet accepted.
-- P2.4 ComfyUI adapter: merged and accepted.
-- P2.5 Forge adapter: implementation is in open PR #37; acceptance is blocked by #94. Do not describe Forge as merged/released.
-- P2.6 Cross-application integration: not started; depends on accepted P2.5.
-- P2.7 V1.0 release gate: not started; depends on P2.6 and remaining F01–F09 acceptance, notably F04 and generic F07.
-- V1.0 is not yet complete.
+The current branch contains:
+- independent A1111, Forge and ComfyUI adapter implementations;
+- Micromamba-owned Base and named application environments;
+- native Micromamba uv integration and documented uv environment/config handling;
+- complete PyTorch candidate family torch 2.11.0 / torchvision 0.26.0 / torchaudio 2.11.0 across CPU/cu126/cu128/cu130 in all three manifests;
+- 12 application/backend deployment combinations;
+- root AGENTS.md and updated architecture/acceptance documentation.
 
-## 2. Evidence-backed stage ledger
+The family pins remain unverified until exact-head CI passes. A prior physical A1111 test with torch 2.7.1+cu126 on GTX 1050 Ti does not validate the new 2.11.0 candidate.
 
-### 2026-12-27 runtime architecture decision
+## 2. Stage status
 
-ADR-002 / Issue #102 selects `/opt/sunshinecloud` as the Micromamba root prefix, initializes Base with Python 3.13, uses `/opt/sunshinecloud/pkgs` and `/opt/sunshinecloud/envs/<app>`, creates app environments with `micromamba create -n`, and enables Micromamba's native `use_uv: true` pip integration. Each app has a dedicated `/home/<account>` and remains a non-login service identity. Existing environments are explicitly not migrated. Implementation is in PR #37 and is not yet accepted. See `docs/decisions/ADR-002-MICROMAMBA-NAMED-ENVIRONMENTS-UV.md`.
-
-| Stage | State | Implementation and evidence | Remaining work |
-|---|---|---|---|
-| P0.1–P0.8 | Complete | Product/feature/architecture/roadmap/acceptance baseline delivered in PR #16; historical task Issues #61–#70 record decomposition. | Keep docs synchronized through the governance in roadmap. |
-| P1.1 | Complete | Manifest schema versioning, PR #19. | None for P1 exit. |
-| P1.2 | Complete | Registry and adapter contract, PR #20. | Cross-app acceptance remains later work. |
-| P1.3 | Complete | Operation orchestration and durable records, PR #21. | Crash recovery/resume remains deferred. |
-| P1.4 | Complete | Versioned config and typed errors, PR #22. | None for P1 exit. |
-| P1.5 | Complete | Permission policy and CLI contract, PR #25. | None for P1 exit. |
-| P1.6 | Complete | A1111 adapter contract regression, PR #26. | Later cross-app integration remains. |
-| P2.1 | Complete | Architecture/delivery plan PR #13; detailed P2.2–P2.7 issue map. | This document governance update formalizes numbering and evidence ownership. |
-| P2.2 | Complete | Shared lifecycle foundation PR #14. | Broader cross-app acceptance is P2.6. |
-| P2.3 | Complete | Corrected Micromamba-owned runtime and uv-in-prefix model, PR #32; final head `ae0c99efac0f510ec3574ea74d1b56849878a9b7`; package run `51892605958` and deployment run `51892605902` succeeded. | Physical GPU tensor/inference evidence remains separate. |
-| P2.4 | Complete | ComfyUI PR #33 merged as `9a88f15c9ba476309ba13fc9f8e955c2a9f58046`; final PR head `59f61aa277db4a179fde4a407d647cc26948dff4`; package `51921667700`, deployment `51921667639`, installer `51921667641` all succeeded on that exact head. Main push package `51922098122`, deployment `51922098192`, installer `51922098172` also succeeded. | Three-app simultaneous operation and full integration remain P2.6. No physical GPU inference claim. |
-| P2.5 | In progress / blocked | PR #37 remains Draft/open and unmerged. Code/workflow head `4142f1abd785103a81d21b3276cd325b47d8420c` has exact-head Actions queued: deployment `52037092565`, PyTorch ABI/application compatibility `52037092534`, installer `52037092633`, Debian package `52037092599`. The latest prior package head passed 291 unit tests; the three PyTorch 2.11 CPU application dependency/import smoke jobs passed for A1111/Forge/ComfyUI. Package installation then exposed missing Micromamba root shell-hook directory and absent per-user `.condarc`; these are now provisioned safely in `postinst` and `initialize_core_tools`, with shell init run as root using each user's HOME. ADR-002 documents the contract. The deployment workflow now tests root-owned shared shell hook and Base Python 3.13 for all three users. Remaining blocker: manifests/deployment workflows still lack all 12 CPU/cu126/cu128/cu130 combinations with complete non-null torch/torchvision/torchaudio; #100 remains open. | Complete exact-head CI; resolve installer/deployment failures; validate ownership/cache isolation/shell init; promote PyTorch 2.11 pins only after exact app compatibility and full matrix evidence; close remaining Forge issues and #46 only with evidence. |
-| P2.6 | Not started | Issues #47–#51 define isolation, concurrency, locking, rollback and integration work. | Wait for P2.5 acceptance. |
-| P2.7 | Not started | Issues #52–#55 define support matrix, install/upgrade/recovery/uninstall, docs/release, security/sign-off. | Wait for P2.6 and mandatory F04/F07 work. |
-
-### P2.5 live issue map
-
-**Closed with scoped evidence:** #38, #39, #56, #57, #59, #60, #82, #83, #93. These closures resolve individual defects/contracts; they do not complete P2.5.
-
-**Open / not accepted:** #40–#46, #58, #91, #92, #94. Issue #94 blocks deployment acceptance because latest workflow runs create zero jobs. Check live GitHub Issues before acting; this ledger is a dated snapshot.
-
-### Exact-head evidence interpretation
-
-- The last fully successful application deployment matrix recorded for Forge was on earlier head `f63b410c389efce316095aea6b85ebb3dfced291`, deployment run `51942825504`; package `51942825510` and installer `51942825528` also succeeded on that earlier head.
-- Later commits expanded soft-inpainting imports, CLI lifecycle, and install-record assertions. On heads `36f9b8daf5cb650b4d4051946ad6160e08265e57` and `2a9acddb800c60ebf353eb38331d653aa5ca9119`, deployment runs `51943533706` and `51943980656` produced zero jobs. Root cause was three duplicate top-level `gpu-runtime` job declarations and malformed appended shell text (including an unterminated `grep -qi '^stopped` command). Fixes on current head `cdcbf1fb20cde45facabbe6f5cd5dcb61cf0a218` remove the corrupted tail and add a regression assertion for unique job keys/truncated fragments. No fresh run yet validates the repair.
-- Package and installer success do not substitute for deployment acceptance.
-- The zero-job root cause is now diagnosed and the repair is committed; Issue #94 remains open until fresh exact-head workflow runs create all expected jobs and pass.
-- Do not merge PR #37 until its exact latest head has fresh required CI and all acceptance gates pass. No merge is authorized by this document.
-
-## 3. F01–F09 implementation status
-
-| Module | Current state | Evidence and remaining gap |
+| Stage | Status | Evidence / remaining work |
 |---|---|---|
-| F01 Platform Core | Partial-to-foundation complete | P1 contracts, CLI, registry, operations, config, permissions and typed errors are merged. Broader cross-app/recovery acceptance remains. |
-| F02 Application Management | Partial | A1111 and ComfyUI adapters are merged; Forge remains unmerged in PR #37. P2.6 three-app integration remains. |
-| F03 Runtime Management | Partial | Micromamba ownership and uv-in-prefix model are merged; A1111/ComfyUI accepted; Forge exact-head deployment remains blocked. |
-| F04 Model Management | Not implemented as a platform subsystem | Existing A1111 convenience download/scan behavior is not a provider/catalog/task/storage/reference subsystem. Full F04 is a P2.7 release obligation. |
-| F05 Hardware Management | Partial | Hardware and CUDA/software diagnostics exist; complete capability model and physical GPU evidence taxonomy/validation remain incomplete. |
-| F06 Service Management | Partial | Supervisor integration and configuration transaction exist; full backend-neutral service acceptance across all apps remains. |
-| F07 User Data Management | Partial | App-specific data separation and safety controls exist; generic backup/restore and cross-app lifecycle remain. |
-| F08 Logs and Diagnostics | Partial | Structured logs, redaction, doctor/health and operation records exist; unified completeness and all-app coverage remain. |
-| F09 Delivery and Updates | Partial | Debian package, installer, and Release workflows exist; complete V1.0 upgrade/recovery/release acceptance remains. |
+| P2.1 Architecture and delivery plan | Complete | PR #13 and approved architecture/roadmap. |
+| P2.2 Shared lifecycle foundation | Complete | PR #14; broader three-app integration remains P2.6. |
+| P2.3 Python runtime/dependency primitives | Baseline complete; native uv follow-up pending | PR #32 baseline accepted. ADR-002 native Micromamba uv follow-up is in PR #37 under #102/#108 and requires exact-head package/deployment acceptance. |
+| P2.4 ComfyUI adapter | Complete | PR #33 merged; its exact-head package/installer/deployment evidence remains historical and valid for that accepted head. |
+| P2.5 Forge adapter | In progress / not accepted | PR #37 remains Draft/Open. See current live PR head and run statuses. |
+| P2.6 Cross-application integration | Not started | Issues #47–#51; requires P2.5 acceptance. |
+| P2.7 V1.0 release gate | Not started | Issues #52–#55 plus F04/F05/F07 blockers #109–#111. |
 
-## 4. Shipped application baseline
+## 3. Current P2.5 implementation and CI
 
-- **AUTOMATIC1111:** existing implementation and compatibility baseline on `/apps/automatic1111`, environment `/opt/sunshinecloud/runtimes/environments/automatic1111`.
-- **ComfyUI:** independent adapter merged in PR #33. Its accepted CPU deployment included real Supervisor lifecycle and HTTP readiness; CUDA jobs established software package/import and no-GPU defer behavior, not physical GPU inference.
-- **Forge:** implementation work exists in PR #37 but is not merged. Earlier deployment matrix success on an intermediate head does not satisfy the latest-head gate after subsequent test/workflow changes.
+### Implemented on PR #37
 
-## 5. Hardware evidence status
+- Forge remains an independent adapter; Core has no Forge-specific implementation branch.
+- Micromamba root prefix: /opt/sunshinecloud. Named environments: /opt/sunshinecloud/envs/automatic1111, /forge, and /comfyui.
+- Each application has a dedicated non-login service identity, home, environment, data, lock and lifecycle state.
+- Native Micromamba use_uv is selected explicitly. YAML pip entries contain requirements only; build constraints use UV_BUILD_CONSTRAINT, no-deps uses UV_CONFIG_FILE with [pip] no-deps = true, and local wheelhouse configuration uses UV_NO_INDEX/UV_FIND_LINKS.
+- PyTorch index priority is UV_INDEX (official PyTorch primary) and UV_DEFAULT_INDEX=https://pypi.org/simple (official PyPI fallback).
+- Manifest parser requires non-null torchaudio; runtime installs torch/torchvision/torchaudio; all three adapters validate the complete family.
+- A1111, Forge and ComfyUI manifests declare CPU, CUDA 12.6, CUDA 12.8 and CUDA 13.0.
+- Deployment workflow has one unique job per application plus an optional physical-GPU job; all 12 app/backend combinations are present.
+- CUDA 13.0 expected metadata is "13.0". The previous failure was a Micromamba HOME/config-directory permission problem, not an expected-null mismatch.
+- Root AGENTS.md requires official documentation before third-party integration, exact-head CI evidence, Issue/PR traceability and explicit merge authorization.
 
-- H1 hardware discovery: capabilities vary by host; do not infer from CI.
-- H2 driver/CUDA software stack and wheel/import validation: demonstrated for selected app/backend CI configurations.
-- H3 physical GPU PyTorch CUDA tensor execution: not demonstrated by the current hosted CI runs in this snapshot.
-- H4 real model inference: not demonstrated by the current hosted CI runs in this snapshot.
+### Last code-validation head and runs
 
-See [TESTING.md](TESTING.md) for the test taxonomy and the separate historical local-hardware evidence notes. Do not conflate an earlier user-owned GPU result with current hosted CI evidence.
+The last code-validation head before subsequent documentation-only updates was:
 
-## 6. Next actions
+- Code head: 5d2895dd0b9c61ed449f886569e3e528a8aff845
+- Debian package run: 52048261598 — Debian 12 passed; Debian 13 was still running at last poll.
+- Installer run: 52048261501 — shell syntax/safety passed; installation matrix was queued.
+- PyTorch family/ABI/architecture run: 52048261502 — CPU Python 3.10 passed; remaining wheel and app dependency jobs were queued/running.
+- Application deployment run: 52048261505 — 12 app/backend jobs were queued; physical GPU job skipped by hosted-runner policy.
 
-1. Resolve #94 on PR #37: validate complete workflow YAML and shell/heredoc blocks; restore expected deployment jobs; run the exact final head and inspect every job.
-2. Complete remaining Forge lifecycle/data/dependency/CPU/CUDA/rollback tasks (#40–#46, #58, #91, #92) only when their own acceptance evidence exists.
-3. Reconcile #34/#35 and this file after each material PR #37 change; do not close parent Issues prematurely.
-4. After P2.5 acceptance, execute P2.6 Issues #47–#51.
-5. Execute P2.7 Issues #52–#55 and deliver remaining F04/F07 requirements before V1.0 release sign-off.
+These are not final-head acceptance results because later commits updated runtime index priority and documentation. Check the live PR #37 head and fresh Actions before claiming acceptance.
 
-## 7. Evidence ownership and update policy
+An earlier head failed because tests/test_adapter.py had an indentation error; it was fixed before the 5d2895 code-validation head. The current package run must verify the fix.
 
-- GitHub Issues are the atomic task and closure ledger.
-- PRs contain reviewed code/documentation changes and reference their Issues.
-- GitHub Actions runs provide exact-commit evidence only for jobs that actually executed.
-- This file summarizes the current state and links evidence; it does not replace live issue/PR/run inspection.
-- Update this file in the same PR as a material stage-state change or immediately after the corresponding acceptance/merge evidence is available.
-- When evidence changes, replace stale status rather than appending contradictory claims. Preserve historical failure/root-cause details only when useful and label them as historical.
+### Remaining P2.5 blockers
+
+- #40–#46: Forge lifecycle, data/config_states, dependency integrity, adversarial rollback and final gate.
+- #84–#92: adversarial and public CLI/record acceptance.
+- #94: workflow zero-job defect was repaired structurally; fresh exact-head 12-job matrix must pass.
+- #97–#103 and #108: CUDA/backend family, Micromamba/uv, installer and exact-head integration.
+- #109: explicit Python ABI, NVIDIA driver compatibility floor vs recommended Toolkit driver, CUDA 12.8 driver gate, and compute-capability policy.
+
+Do not close P2.5 or merge PR #37 until all child criteria and current exact-head workflows pass.
+
+## 4. Functional module status F01–F09
+
+| Module | Status | Evidence / gap |
+|---|---|---|
+| F01 Platform Core | Partial/implemented baseline | Shared CLI, registry, operation contracts, locks, permissions and errors exist; full cross-app integration remains. |
+| F02 AI Application Management | Partial | A1111 and ComfyUI accepted; Forge remains unmerged in PR #37; P2.6 lifecycle interactions remain. |
+| F03 Python and Runtime Management | Partial | Micromamba baseline accepted; native uv integration, full four-backend family and exact-head acceptance remain in PR #37. |
+| F04 Model Management | Not implemented as a platform subsystem | A1111 convenience download/scan behavior is not a provider/catalog/task/storage/reference subsystem. Issue #110 is the V1.0 implementation gate. |
+| F05 Hardware Management | Partial | Detection exists; explicit Python ABI, driver compatibility/recommended driver, CUDA 12.8 driver validation and compute-capability policy are tracked in #109. |
+| F06 Service Management | Partial | Supervisor-backed service lifecycle exists; three-app concurrency/integration is P2.6. |
+| F07 User Data Management | Partial | Per-app data separation and preservation controls exist; generic backup/restore/retention/migration/explicit purge is tracked in #111. |
+| F08 Logs and Diagnostics | Partial | Structured logs/redaction exist; complete cross-app diagnostics and release acceptance remain. |
+| F09 Software Delivery and Updates | Partial | Debian packaging/installer workflows exist; exact-head supported OS, upgrade/recovery, release assets and sign-off remain. |
+
+## 5. PyTorch/CUDA evidence policy
+
+Required software backends for each adapter:
+- CPU
+- CUDA 12.6 (cu126)
+- CUDA 12.8 (cu128)
+- CUDA 13.0 (cu130)
+
+Current official wheel-family candidate:
+- torch 2.11.0
+- torchvision 0.26.0
+- torchaudio 2.11.0
+
+Evidence levels:
+1. Hardware discovery.
+2. Driver/CUDA software stack and wheel metadata/import validation.
+3. CUDA tensor operations and synchronization on physical NVIDIA hardware.
+4. Real application/model inference on physical hardware.
+
+Hosted CI can establish wheel availability, Python ABI, import, CUDA build metadata and compiled architecture flags. It cannot establish levels 3 or 4. CUDA13 requires Turing-or-newer hardware; cu126/cu128 architecture policy must follow the actual PyTorch wheel architecture list and #109.
+
+## 6. V1.0 functional blockers outside P2.5
+
+- #110 — F04 Model Management: model metadata/providers, download task lifecycle, integrity, scan/register, storage/path mapping, references, safe deletion, and installation-time preload integration for all adapters. No standalone model-download CLI in the target interface.
+- #111 — F07 User Data Management: backup/restore, retention, migration, explicit purge, cross-app references, staged restore and rollback.
+- #109 — F05 backend hardware metadata and host preflight.
+
+These are mandatory V1.0 release blockers, not optional post-release work. Issues #52–#55 were updated to include them.
+
+## 7. Next actions
+
+1. Check live PR #37 head and complete logs for runs 52048261598/52048261501/52048261502/52048261505; resolve every failure.
+2. Re-run all required workflows on the new exact head after fixes; never reuse stale-head results.
+3. Complete #109 from NVIDIA official documentation and measured PyTorch wheel architecture flags; add CUDA 12.8 host driver handling.
+4. Finish #40–#46 and #84–#108 with scoped evidence.
+5. Only after P2.5 acceptance, start P2.6 Issues #47–#51.
+6. Complete P2.7 Issues #52–#55, including #110 F04 and #111 F07, before V1.0 release sign-off.
+7. Keep PR #37 Draft/Open unless the user explicitly authorizes merge.
+
+## 8. Durable engineering and handoff rules
+
+Read repository-root AGENTS.md, Issue #34, Issue #35, relevant child Issues, live PR head/reviews/comments and latest exact-head Actions at the start of every new session. Official vendor documentation is required before third-party integration work. GitHub Issues/PRs/commits/Actions are the durable project record; chat history is not authoritative.
