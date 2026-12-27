@@ -73,6 +73,10 @@ class TorchSpec:
     torchaudio: str
     index_url: str
     cuda: str | None
+    python_abi: str
+    minimum_driver: str | None
+    recommended_driver: str | None
+    minimum_compute_capability: str | None
     verification: str
     note: str
 
@@ -107,6 +111,7 @@ class Manifest:
     package_manager: str
     compute_backends: tuple[str, ...]
     pytorch: dict[str, TorchSpec]
+    multi_gpu_policy: str
     system_packages: tuple[tuple[str, ...], ...]
     requirements: tuple[str, ...]
     python_packages: tuple[dict, ...]
@@ -203,7 +208,11 @@ class Manifest:
             )
         if set(backends) != set(pytorch_raw):
             raise ValueError("runtime.pytorch must define exactly the declared compute backends")
-        pytorch = {backend: _torch_spec(backend, spec) for backend, spec in pytorch_raw.items()}
+        pytorch = {backend: _torch_spec(backend, spec, python) for backend, spec in pytorch_raw.items()}
+        hardware = _mapping(runtime.get("hardware"), "runtime.hardware")
+        multi_gpu_policy = hardware.get("multi_gpu_policy")
+        if multi_gpu_policy != "all-visible-gpus":
+            raise ValueError("runtime.hardware.multi_gpu_policy must be all-visible-gpus")
 
         dependencies = _mapping(runtime.get("dependencies", {}), "runtime.dependencies")
         requirements = dependencies.get("requirements", [])
@@ -353,6 +362,7 @@ class Manifest:
             package_manager=package_manager,
             compute_backends=tuple(backends),
             pytorch=pytorch,
+            multi_gpu_policy=multi_gpu_policy,
             system_packages=tuple(tuple(group) for group in system_packages),
             requirements=tuple(requirements),
             python_packages=tuple(python_packages),
@@ -474,31 +484,64 @@ def _model_spec(model_id: str, value: object) -> ModelSpec:
     )
 
 
-def _torch_spec(backend: str, value: object) -> TorchSpec:
+def _version_parts(value: str, field: str) -> tuple[int, int, int]:
+    if not isinstance(value, str) or not re.fullmatch(r"\\d+(?:\\.\\d+){0,2}", value):
+        raise ValueError(f"{field} must be a numeric version")
+    parts = [int(part) for part in value.split(".")]
+    return tuple((parts + [0, 0, 0])[:3])
+
+
+def _torch_spec(backend: str, value: object, python_version: str) -> TorchSpec:
     spec = _mapping(value, f"runtime.pytorch.{backend}")
-    for key in ("torch", "torchvision", "index_url", "verification", "note"):
+    required = (
+        "torch", "torchvision", "torchaudio", "index_url", "verification",
+        "note", "python_abi", "minimum_driver", "recommended_driver",
+        "minimum_compute_capability",
+    )
+    for key in required:
         if key not in spec:
             raise ValueError(f"runtime.pytorch.{backend}.{key} is required")
-    for key in ("torch", "torchvision"):
+    for key in ("torch", "torchvision", "torchaudio"):
         if not isinstance(spec[key], str) or not _VERSION.fullmatch(spec[key]):
             raise ValueError(f"runtime.pytorch.{backend}.{key} must be a pinned version")
-    audio = spec.get("torchaudio")
-    if not isinstance(audio, str) or not _VERSION.fullmatch(audio):
-        raise ValueError(f"runtime.pytorch.{backend}.torchaudio must be a pinned version")
+
+    expected_abi = f"cp{python_version.replace('.', '')}"
+    python_abi = spec["python_abi"]
+    if python_abi != expected_abi:
+        raise ValueError(
+            f"runtime.pytorch.{backend}.python_abi must match runtime.python ({expected_abi})"
+        )
+
     index_url = _https_url(spec["index_url"], f"runtime.pytorch.{backend}.index_url")
     expected_index = {
         "cpu": "https://download.pytorch.org/whl/cpu",
-        "cuda-12.1": "https://download.pytorch.org/whl/cu121",
         "cuda-12.6": "https://download.pytorch.org/whl/cu126",
         "cuda-12.8": "https://download.pytorch.org/whl/cu128",
         "cuda-13.0": "https://download.pytorch.org/whl/cu130",
-        "cuda-13.2": "https://download.pytorch.org/whl/cu132",
     }.get(backend)
     if expected_index is None or index_url != expected_index:
         raise ValueError(f"runtime.pytorch.{backend} has an unsupported official wheel index")
+
     expected_cuda = {"cuda-12.6": "12.6", "cuda-12.8": "12.8", "cuda-13.0": "13.0"}.get(backend)
     if spec.get("cuda") != expected_cuda:
         raise ValueError(f"runtime.pytorch.{backend}.cuda does not match the backend")
+
+    minimum_driver = spec["minimum_driver"]
+    recommended_driver = spec["recommended_driver"]
+    minimum_compute_capability = spec["minimum_compute_capability"]
+    if backend == "cpu":
+        if any(item is not None for item in (minimum_driver, recommended_driver, minimum_compute_capability)):
+            raise ValueError("CPU backend driver and compute-capability metadata must be null")
+    else:
+        minimum_parts = _version_parts(minimum_driver, f"runtime.pytorch.{backend}.minimum_driver")
+        recommended_parts = _version_parts(recommended_driver, f"runtime.pytorch.{backend}.recommended_driver")
+        if minimum_parts > recommended_parts:
+            raise ValueError(f"runtime.pytorch.{backend} minimum driver exceeds recommended driver")
+        if not isinstance(minimum_compute_capability, str) or not re.fullmatch(r"\\d+\\.\\d+", minimum_compute_capability):
+            raise ValueError(
+                f"runtime.pytorch.{backend}.minimum_compute_capability must be major.minor"
+            )
+
     if spec["verification"] not in ("verified", "unverified"):
         raise ValueError("PyTorch verification must be 'verified' or 'unverified'")
     if not isinstance(spec["note"], str) or not spec["note"]:
@@ -506,13 +549,16 @@ def _torch_spec(backend: str, value: object) -> TorchSpec:
     return TorchSpec(
         torch=spec["torch"],
         torchvision=spec["torchvision"],
-        torchaudio=audio,
+        torchaudio=spec["torchaudio"],
         index_url=index_url,
         cuda=expected_cuda,
+        python_abi=python_abi,
+        minimum_driver=minimum_driver,
+        recommended_driver=recommended_driver,
+        minimum_compute_capability=minimum_compute_capability,
         verification=spec["verification"],
         note=spec["note"],
     )
-
 
 def manifest_dirs(extra_dirs: Iterable[Path] | None = None) -> tuple[Path, ...]:
     dirs = [SYSTEM_MANIFEST_DIR]
