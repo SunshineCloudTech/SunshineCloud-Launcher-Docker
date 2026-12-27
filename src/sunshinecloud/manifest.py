@@ -10,6 +10,7 @@ from .errors import UnsupportedApplicationError
 
 _APP_ID = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
 _SHA = re.compile(r"^[0-9a-f]{40}$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _VERSION = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 _ALLOWED_PLACEHOLDERS = {"application", "environment", "data"}
@@ -76,6 +77,19 @@ class TorchSpec:
 
 
 @dataclass(frozen=True)
+class ModelSpec:
+    id: str
+    filename: str
+    download_url: str
+    sha256: str
+    model_page_url: str
+    model_type: str
+    file_format: str
+    storage_subdirectory: str
+    target_directory: str
+
+
+@dataclass(frozen=True)
 class Manifest:
     id: str
     name: str
@@ -94,6 +108,8 @@ class Manifest:
     requirements: tuple[str, ...]
     python_packages: tuple[dict, ...]
     python_requirements: tuple[str, ...]
+    default_model: str
+    models: dict[str, ModelSpec]
     repositories: tuple[dict, ...]
     supervisor_program: str
     host: str
@@ -111,7 +127,7 @@ class Manifest:
         if not isinstance(value, dict):
             raise ValueError("manifest must be a JSON object")
         for key in ("schema_version", "id", "name", "version", "source", "paths", "runtime",
-                    "service", "launch", "healthcheck"):
+                    "models", "service", "launch", "healthcheck"):
             if key not in value:
                 raise ValueError(f"manifest missing required field: {key}")
 
@@ -222,6 +238,18 @@ class Manifest:
             raise ValueError(
                 "runtime.dependencies.python_requirements must contain exact non-PyTorch package pins"
             )
+        model_config = _mapping(value["models"], "models")
+        default_model = model_config.get("default")
+        models_raw = _mapping(model_config.get("preload"), "models.preload")
+        if not models_raw:
+            raise ValueError("models.preload must contain at least one model")
+        models = {
+            model_id: _model_spec(model_id, spec)
+            for model_id, spec in models_raw.items()
+        }
+        if not isinstance(default_model, str) or default_model not in models:
+            raise ValueError("models.default must name a declared preload model")
+
         repositories = dependencies.get("repositories", [])
         if not isinstance(python_packages, list) or any(not isinstance(item, dict) for item in python_packages):
             raise ValueError("runtime.dependencies.python_packages must be a list of package objects")
@@ -322,6 +350,8 @@ class Manifest:
             requirements=tuple(requirements),
             python_packages=tuple(python_packages),
             python_requirements=tuple(python_requirements),
+            default_model=default_model,
+            models=models,
             repositories=tuple(repositories),
             supervisor_program=program,
             host=host,
@@ -366,6 +396,67 @@ def _https_url(value: object, field: str) -> str:
     if not valid:
         raise ValueError(f"{field} must be an HTTPS URL")
     return value
+
+
+def _relative_directory(value: object, field: str) -> str:
+    if not isinstance(value, str) or not value or "\\" in value:
+        raise ValueError(f"{field} must be a safe relative POSIX directory")
+    path = PurePosixPath(value)
+    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+        raise ValueError(f"{field} must be a safe relative POSIX directory")
+    return value
+
+
+def _model_spec(model_id: str, value: object) -> ModelSpec:
+    if not isinstance(model_id, str) or not _APP_ID.fullmatch(model_id):
+        raise ValueError("model ID must be a lowercase identifier")
+    spec = _mapping(value, f"models.preload.{model_id}")
+    required = (
+        "filename", "download_url", "sha256", "model_page_url",
+        "model_type", "format", "storage_subdirectory", "target_directory",
+    )
+    for key in required:
+        if key not in spec:
+            raise ValueError(f"models.preload.{model_id}.{key} is required")
+    filename = spec["filename"]
+    if (
+        not isinstance(filename, str)
+        or not filename
+        or filename in (".", "..")
+        or "/" in filename
+        or "\\" in filename
+    ):
+        raise ValueError(f"models.preload.{model_id}.filename must be a safe filename")
+    download_url = _https_url(
+        spec["download_url"], f"models.preload.{model_id}.download_url"
+    )
+    model_page_url = _https_url(
+        spec["model_page_url"], f"models.preload.{model_id}.model_page_url"
+    )
+    digest = spec["sha256"]
+    if not isinstance(digest, str) or not _SHA256.fullmatch(digest):
+        raise ValueError(f"models.preload.{model_id}.sha256 must be a 64-character lowercase SHA-256")
+    if spec["model_type"] != "checkpoint":
+        raise ValueError(f"models.preload.{model_id}.model_type must be checkpoint")
+    if spec["format"] != "safetensors":
+        raise ValueError(f"models.preload.{model_id}.format must be safetensors")
+    return ModelSpec(
+        id=model_id,
+        filename=filename,
+        download_url=download_url,
+        sha256=digest,
+        model_page_url=model_page_url,
+        model_type=spec["model_type"],
+        file_format=spec["format"],
+        storage_subdirectory=_relative_directory(
+            spec["storage_subdirectory"],
+            f"models.preload.{model_id}.storage_subdirectory",
+        ),
+        target_directory=_relative_directory(
+            spec["target_directory"],
+            f"models.preload.{model_id}.target_directory",
+        ),
+    )
 
 
 def _torch_spec(backend: str, value: object) -> TorchSpec:
