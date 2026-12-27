@@ -33,6 +33,7 @@ class ApplicationDeploymentWorkflowStructureTest(unittest.TestCase):
         self.assertIn("Hosted CI may prove wheel resolution", rules)
         self.assertIn("compute-capability/hardware policy", rules)
         self.assertIn("official PyTorch as the primary index", rules)
+        self.assertIn("Fresh A1111 source is", rules)
         runtime = (repository / "src/sunshinecloud/runtime.py").read_text(encoding="utf-8")
         self.assertIn('"UV_INDEX": spec.index_url', runtime)
         self.assertIn('"UV_DEFAULT_INDEX": "https://pypi.org/simple"', runtime)
@@ -62,6 +63,9 @@ class ApplicationDeploymentWorkflowStructureTest(unittest.TestCase):
         self.assertIn("micromamba config list --sources", workflow)
         self.assertIn("UV_NO_INDEX=1", workflow)
         self.assertIn('UV_FIND_LINKS="$wheelhouse"', workflow)
+        self.assertIn("check_path /app/stable-diffusion-webui directory", workflow)
+        self.assertIn("git -C /app/stable-diffusion-webui", workflow)
+        self.assertIn("-e /apps/automatic1111", workflow)
 
 
 if __name__ == "__main__":
