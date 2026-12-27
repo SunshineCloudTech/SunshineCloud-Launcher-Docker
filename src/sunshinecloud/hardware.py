@@ -1,4 +1,5 @@
 import json
+import logging
 import shutil
 import subprocess
 from pathlib import Path
@@ -51,51 +52,94 @@ def nvidia_status() -> dict:
     }
 
 
+CUDA_DRIVER_COMPATIBILITY_FLOORS = {
+    # NVIDIA CUDA minor-version compatibility floors for Linux.
+    "cuda-12.6": (525, 60, 13),
+    "cuda-12.8": (525, 60, 13),
+    "cuda-13.0": (580, 0, 0),
+}
+CUDA_DRIVER_RECOMMENDED = {
+    # Full Toolkit release drivers (CUDA 12.6 Update 3, 12.8 Update 1, 13.0 GA).
+    "cuda-12.6": (560, 35, 5),
+    "cuda-12.8": (570, 124, 6),
+    "cuda-13.0": (580, 65, 6),
+}
+CUDA_MINIMUM_COMPUTE_CAPABILITY = {
+    # The PyTorch wheel architecture matrix is separately checked in CI.
+    "cuda-12.6": (6, 0),
+    "cuda-12.8": (6, 0),
+    "cuda-13.0": (7, 5),
+}
+SUPPORTED_BACKENDS = ("cpu", "cuda-12.6", "cuda-12.8", "cuda-13.0")
+
+
+def _version_tuple(value: str, *, label: str, backend: str) -> tuple[int, int, int]:
+    try:
+        parts = str(value).split(".")
+        if not 2 <= len(parts) <= 4 or any(not part.isdecimal() for part in parts):
+            raise ValueError("invalid version")
+        numbers = [int(part) for part in parts[:3]]
+        return tuple((numbers + [0, 0, 0])[:3])
+    except ValueError as exc:
+        raise SunshineCloudError(
+            f"cannot determine NVIDIA {label} for {backend}: {value!r}"
+        ) from exc
+
+
+def _version_text(version: tuple[int, int, int]) -> str:
+    return ".".join(str(part) for part in version)
+
+
 def validate_backend(backend: str) -> dict:
     """Validate the requested software backend, not the build host's hardware."""
-    if backend not in ("cpu", "cuda-12.1", "cuda-12.6", "cuda-12.8", "cuda-13.0", "cuda-13.2"):
+    if backend not in SUPPORTED_BACKENDS:
         raise SunshineCloudError(f"unsupported backend: {backend}")
     # GPU access is intentionally deferred until the application runs. Image
     # builds and CI runners commonly have no NVIDIA device or driver mounted.
     return {"backend": backend, "gpu": None}
 
 
-def validate_cuda_backend_host(backend: str, status: dict) -> None:
-    """Enforce the NVIDIA driver floor required by each selected CUDA runtime.
+def validate_cuda_backend_host(backend: str, status: dict) -> dict:
+    """Validate CUDA driver compatibility and every visible GPU's architecture.
 
-    CUDA 12.1 requires Linux driver 525.60.13 or newer. CUDA 13.x has
-    additional architecture floors because those wheel builds dropped older
-    GPU targets. A CPU-only CI runner is allowed to validate software packages;
-    host checks are applied only when an NVIDIA GPU is actually visible.
+    NVIDIA's minor-version compatibility floor and the recommended full Toolkit
+    driver are intentionally separate. A driver between those values is allowed
+    with a warning; below the compatibility floor is rejected. All visible GPUs
+    must satisfy the selected wheel architecture policy.
     """
-    minimum_driver = {
-        "cuda-12.1": (525, 60, 13),
-        "cuda-12.6": (560, 35, 5),
-        "cuda-13.0": (580, 65, 6),
-        "cuda-13.2": (595, 45, 4),
-    }.get(backend)
-    if minimum_driver is None or not status.get("gpu_present"):
-        return
+    if backend not in SUPPORTED_BACKENDS:
+        raise SunshineCloudError(f"unsupported backend: {backend}")
+    if backend == "cpu":
+        return {"backend": backend, "status": "not-applicable"}
+    if not status.get("gpu_present"):
+        return {
+            "backend": backend,
+            "status": "deferred",
+            "reason": "no NVIDIA GPU is visible; software installation/import checks may continue",
+        }
+
     driver_text = status.get("driver_version")
-    try:
-        parts = str(driver_text).split(".")
-        if not 2 <= len(parts) <= 4 or any(not part.isdecimal() for part in parts):
-            raise ValueError("invalid NVIDIA driver version")
-        driver = tuple(int(part) for part in parts[:3])
-        driver = (*driver, *(0 for _ in range(3 - len(driver))))
-    except ValueError as exc:
-        raise SunshineCloudError(
-            f"cannot determine NVIDIA driver version for {backend}: {driver_text!r}"
-        ) from exc
+    driver = _version_tuple(driver_text, label="driver version", backend=backend)
+    minimum_driver = CUDA_DRIVER_COMPATIBILITY_FLOORS[backend]
+    recommended_driver = CUDA_DRIVER_RECOMMENDED[backend]
     if driver < minimum_driver:
-        minimum_driver_text = (
-            f"{minimum_driver[0]}.{minimum_driver[1]}.{minimum_driver[2]:02d}"
-        )
         raise SunshineCloudError(
-            f"{backend} requires NVIDIA driver {minimum_driver_text} or newer; detected {driver_text}"
+            f"{backend} requires NVIDIA driver {_version_text(minimum_driver)} or newer "
+            f"for CUDA minor-version compatibility; detected {driver_text}"
         )
-    if backend not in ("cuda-13.0", "cuda-13.2"):
-        return
+
+    warnings = []
+    if driver < recommended_driver:
+        warning = (
+            f"{backend} is above the CUDA minor-compatibility floor "
+            f"{_version_text(minimum_driver)}, but NVIDIA driver "
+            f"{_version_text(recommended_driver)} or newer is recommended for the full "
+            f"Toolkit release; detected {driver_text}"
+        )
+        warnings.append(warning)
+        logging.getLogger("sunshinecloud.hardware").warning(warning)
+
+    minimum_capability = CUDA_MINIMUM_COMPUTE_CAPABILITY[backend]
     capabilities = status.get("compute_capabilities") or (
         [status.get("compute_capability")] if status.get("compute_capability") else []
     )
@@ -110,12 +154,25 @@ def validate_cuda_backend_host(backend: str, status: dict) -> None:
             raise SunshineCloudError(
                 f"invalid NVIDIA compute capability reported by nvidia-smi: {capability!r}"
             ) from exc
-        if (major, minor) < (7, 5):
+        if (major, minor) < minimum_capability:
+            if minimum_capability == (7, 5):
+                policy = "Turing (compute capability 7.5) or newer"
+            else:
+                policy = "Pascal (compute capability 6.0) or newer"
             raise SunshineCloudError(
-                f"{backend} requires Turing (compute capability 7.5) or newer; "
-                f"detected GPU capability {capability}"
+                f"{backend} requires {policy}; detected GPU capability {capability}"
             )
 
+    return {
+        "backend": backend,
+        "status": "compatible",
+        "driver_version": driver_text,
+        "minimum_driver": _version_text(minimum_driver),
+        "recommended_driver": _version_text(recommended_driver),
+        "minimum_compute_capability": _version_text(minimum_capability),
+        "compute_capabilities": [str(item) for item in capabilities],
+        "warnings": warnings,
+    }
 
 def cuda_runtime_status(python: str | Path) -> dict:
     """Run a real CUDA tensor smoke test inside an installed application environment."""
