@@ -21,11 +21,12 @@
 - Product name and V1.0 scope match [PRODUCT_VISION.md](PRODUCT_VISION.md).
 - Each supported application resolves to exactly one validated manifest and independent adapter.
 - Core remains application-agnostic; application-specific behavior remains in its adapter.
-- Micromamba owns platform-managed Python environment prefixes; uv installs packages only inside the managed environment.
+- Micromamba is a standalone executable; its root prefix is /opt/sunshinecloud and Base remains intentionally empty (no Python, pip or application packages). Python/pip are installed only in named application environments under /opt/sunshinecloud/envs/<app>. Any legacy Base Python is preserved but never used (#114).
+- uv installs packages only through Micromamba's native use_uv integration inside the named managed environment.
 - Supervisor is accessed through the platform service interface, not directly from Core application logic.
 - Existing A1111 source `/apps/automatic1111` and environment `/opt/sunshinecloud/envs/automatic1111` remain supported and are never silently moved or removed.
 - Fresh source roots: `/app/stable-diffusion-webui/`, `/app/stable-diffusion-webui-forge/`, `/app/stable-diffusion-comfyui/`. If only a valid legacy `/apps/automatic1111` Git checkout exists, use it in place; if both A1111 paths exist or the legacy tree is unsafe, fail safely without moving or deleting either.
-- New named Micromamba environments: `/opt/sunshinecloud/envs/<app>/`; root prefix `/opt/sunshinecloud` with Base Python 3.13, shared `pkgs/`, and `use_uv: true`; user data: `/var/lib/sunshinecloud/<app>/`; config: `/etc/sunshinecloud/`; Supervisor config: `/etc/supervisor/conf.d/`.
+- New named Micromamba environments: `/opt/sunshinecloud/envs/<app>/`; root prefix `/opt/sunshinecloud` with intentionally empty Base, shared `pkgs/`, and `use_uv: true`; user data: `/var/lib/sunshinecloud/<app>/`; config: `/etc/sunshinecloud/`; Supervisor config: `/etc/supervisor/conf.d/`.
 - Ordinary upgrade/uninstall preserves user data. Purge is explicit, scoped, and confirmed.
 - Any migration includes preflight, backup, verification, rollback, and compatibility tests.
 
