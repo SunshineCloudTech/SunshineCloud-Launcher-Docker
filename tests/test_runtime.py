@@ -265,6 +265,12 @@ class RuntimeTest(unittest.TestCase):
         observed = {}
 
         def capture(command, **kwargs):
+            if Path(command[0]).name == "python" and len(command) >= 3 and command[1] == "-c":
+                return subprocess.CompletedProcess(
+                    command,
+                    0,
+                    '{"version":"3.10","soabi":"cpython-310-x86_64-linux-gnu"}',
+                )
             observed["command"] = command
             observed["yaml"] = Path(command[-1]).read_text(encoding="utf-8")
             observed["environment"] = kwargs.get("env")
