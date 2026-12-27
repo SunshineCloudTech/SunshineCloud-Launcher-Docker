@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Iterator
 
 from ..errors import NotInstalledError, SunshineCloudError
-from ..hardware import validate_backend
+from ..hardware import nvidia_status, validate_backend, validate_cuda_backend_host
 from ..manifest import Manifest
 from ..locks import application_lock
 from ..permissions import (
@@ -1140,6 +1140,26 @@ class Automatic1111Adapter(ApplicationAdapter):
                 was_running = "RUNNING" in current
 
             backend_manifest = self._manifest_for_backend()
+            selected_backend = record.get("backend")
+            if was_running and selected_backend and selected_backend != "cpu":
+                try:
+                    hardware = validate_cuda_backend_host(
+                        selected_backend,
+                        nvidia_status(),
+                        self.manifest.pytorch.get(selected_backend),
+                        self.manifest.multi_gpu_policy,
+                    )
+                except SunshineCloudError as exc:
+                    logging.getLogger("sunshinecloud.adapters.automatic1111").warning(
+                        "deferring %s reconfigure start because CUDA hardware is not ready: %s",
+                        self.manifest.id,
+                        exc,
+                    )
+                    was_running = False
+                else:
+                    if hardware.get("status") != "compatible":
+                        was_running = False
+
             expected_config = supervisor.render_config(
                 backend_manifest, autostart=was_running
             ).encode("utf-8")

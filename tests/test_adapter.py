@@ -1138,6 +1138,53 @@ class AdapterLifecycleTest(unittest.TestCase):
             self.assertTrue(Path(manifest.environment_path).is_dir())
             self.assertTrue(Path(manifest.data_path).is_dir())
 
+    def test_package_reconfigure_defers_previously_running_cuda_service_without_gpu(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = self._manifest(root)
+            for value in (manifest.application_path, manifest.environment_path, manifest.data_path):
+                Path(value).mkdir(parents=True)
+            config_dir = root / "supervisor"
+            config_dir.mkdir()
+            config_path = config_dir / f"{manifest.supervisor_program}.conf"
+            config_path.write_text(supervisor.render_config(manifest), encoding="utf-8")
+            record = {
+                "application": manifest.id,
+                "application_path": manifest.application_path,
+                "environment_path": manifest.environment_path,
+                "data_path": manifest.data_path,
+                "backend": "cuda-12.6",
+                "service_state": "running",
+            }
+            adapter = Automatic1111Adapter(manifest)
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111._installation_lock"))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.require_administrator"))
+                stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.CONFIG_DIR", config_dir))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.manager_is_running", return_value=True))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.secure_tree"))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.verify_application_permissions"))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111._configure_git_safe_directory"))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.nvidia_status", return_value={"gpu_present": False}))
+                generate = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
+                control = stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.supervisor.control",
+                    side_effect=(
+                        "sunshinecloud-automatic1111 RUNNING pid 1234",
+                        "sunshinecloud-automatic1111 RUNNING pid 1234",
+                        "sunshinecloud-automatic1111 stopped",
+                    ),
+                ))
+                self.assertTrue(adapter.reconfigure_service())
+            generate.assert_called_once_with(
+                adapter._manifest_for_backend(), allow_inactive=True, autostart=False
+            )
+            self.assertEqual(
+                [call.args[1] for call in control.call_args_list],
+                ["status", "status", "stop"],
+            )
+
     def test_package_reconfigure_restarts_running_service_to_apply_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
