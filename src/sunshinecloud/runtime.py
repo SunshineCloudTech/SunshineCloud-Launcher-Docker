@@ -710,8 +710,8 @@ def install_pytorch(environment: Path, spec: TorchSpec) -> None:
         config_path = Path(temporary_directory) / "uv.toml"
         config_path.write_text(
             "[pip]\n"
-            'index-url = "https://pypi.org/simple"\n'
-            f"extra-index-url = [{json.dumps(spec.index_url)}]\n"
+            f"index-url = {json.dumps(spec.index_url)}\n"
+            'extra-index-url = ["https://pypi.org/simple"]\n'
             'index-strategy = "first-index"\n',
             encoding="utf-8",
         )
