@@ -192,12 +192,10 @@ def initialize_core_tools(base: Path = Path("/opt/sunshinecloud")) -> dict:
         base_python_present = any(
             candidate.exists() or candidate.is_symlink()
             for candidate in (bin_dir / "python", bin_dir / "python3")
-        ) or any(
-            (base / "conda-meta").glob("python-*.json")
-        ) if (base / "conda-meta").is_dir() else any(
-            candidate.exists() or candidate.is_symlink()
-            for candidate in (bin_dir / "python", bin_dir / "python3")
         )
+        conda_meta = base / "conda-meta"
+        if conda_meta.is_dir():
+            base_python_present = base_python_present or any(conda_meta.glob("python-*.json"))
         package_tools["base_environment"] = {
             "root_prefix": str(base),
             "python": "legacy-present" if base_python_present else "not-installed",
