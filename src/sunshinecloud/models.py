@@ -182,6 +182,8 @@ def _ensure_target_link(target_path: Path, store_path: Path, spec: ModelSpec) ->
 
 
 def _update_registry(manifest: Manifest, spec: ModelSpec, store_path: Path) -> None:
+    if MODEL_REGISTRY.is_symlink():
+        raise OperationError(f"refusing symlink model registry: {MODEL_REGISTRY}")
     if MODEL_REGISTRY.exists():
         registry = _safe_json(MODEL_REGISTRY)
     else:
@@ -209,6 +211,8 @@ def _update_registry(manifest: Manifest, spec: ModelSpec, store_path: Path) -> N
 
 def _update_install_record(manifest: Manifest, spec: ModelSpec, target_path: Path, store_path: Path) -> None:
     record_path = INSTALL_RECORD_ROOT / f"{manifest.id}.json"
+    if record_path.is_symlink():
+        raise OperationError(f"refusing symlink installation record: {record_path}")
     if not record_path.exists():
         return
     record = _safe_json(record_path)
@@ -267,7 +271,19 @@ def ensure_preloaded_model(manifest: Manifest, model_id: str | None = None) -> d
 
 def verify_preloaded_model(manifest: Manifest, model_id: str | None = None) -> dict[str, str]:
     """Read-only model preflight used before starting an installed application."""
-    selected = model_id or manifest.default_model
+    selected = model_id
+    if selected is None:
+        record_path = INSTALL_RECORD_ROOT / f"{manifest.id}.json"
+        if record_path.is_symlink():
+            raise OperationError(f"refusing symlink installation record: {record_path}")
+        if record_path.is_file():
+            record = _safe_json(record_path)
+            stored_model = record.get("preloaded_model")
+            if isinstance(stored_model, dict):
+                candidate = stored_model.get("id")
+                if isinstance(candidate, str) and candidate in manifest.models:
+                    selected = candidate
+        selected = selected or manifest.default_model
     spec = manifest.models.get(selected)
     if spec is None:
         raise ConfigurationError(
@@ -313,6 +329,8 @@ def release_model_reference(manifest: Manifest) -> None:
     _require_root()
     descriptor = _model_lock()
     try:
+        if MODEL_REGISTRY.is_symlink():
+            raise OperationError(f"refusing symlink model registry: {MODEL_REGISTRY}")
         if not MODEL_REGISTRY.exists():
             return
         registry = _safe_json(MODEL_REGISTRY)
