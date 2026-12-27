@@ -172,6 +172,27 @@ class ManifestTest(unittest.TestCase):
                 str(legacy),
             )
 
+    def test_automatic1111_legacy_checkout_rejects_unexpected_origin(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            fresh = root / "app" / "stable-diffusion-webui"
+            legacy = root / "apps" / "automatic1111"
+            self._make_a1111_git_checkout(legacy)
+            subprocess.run(
+                [
+                    "git", "-C", str(legacy), "remote", "set-url", "origin",
+                    "https://github.com/example/unrelated.git",
+                ],
+                check=True,
+            )
+            with self.assertRaisesRegex(ValueError, "not a valid checkout"):
+                _resolve_automatic1111_application_path(
+                    str(fresh),
+                    expected_repository="https://github.com/AUTOMATIC1111/stable-diffusion-webui.git",
+                    fresh_path=fresh,
+                    legacy_path=legacy,
+                )
+
     def test_automatic1111_path_resolver_rejects_conflicts_and_unsafe_legacy_paths(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
