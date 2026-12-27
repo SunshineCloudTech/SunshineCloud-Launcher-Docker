@@ -135,7 +135,7 @@ Independent adapter/manifest, pinned inputs, CPU and supported CUDA software set
 Three applications can operate concurrently with independent environments/accounts/ports/data. Locking, operations, upgrades, reconfigure, rollback, uninstall, package and installer lifecycle pass the full matrix. Issues #47–#51 are closed with evidence.
 
 ### P2.7 — V1.0 release gate
-All mandatory F01–F09 requirements pass, including F04 Model Management (#110), F05 driver/compute-capability policy (#109), and generic F07 User Data Management (#111). Clean install/upgrade/recovery/uninstall, support matrix, security/data review, docs, versioned artifacts/checksums and release sign-off are complete. Issues #52–#55 and #109–#113 are closed with evidence.
+All mandatory F01–F09 requirements pass, including F04 Model Management (#110), F05 driver/compute-capability policy (#109), and generic F07 User Data Management (#111). Clean install/upgrade/recovery/uninstall, support matrix, security/data review, docs, versioned artifacts/checksums and release sign-off are complete. Issues #52–#55 and #109–#114 are closed with evidence.
 
 ## 5. Hardware evidence taxonomy
 
