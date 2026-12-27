@@ -365,12 +365,13 @@ class AdapterLifecycleTest(unittest.TestCase):
             adapter = Automatic1111Adapter(self._manifest(Path(directory)))
             with patch.object(adapter, "_installed", return_value=True), \
                     patch("sunshinecloud.adapters.automatic1111._has_checkpoint", return_value=True), \
+                    patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}), \
                     patch("sunshinecloud.adapters.automatic1111.supervisor.control",
                           return_value="sunshinecloud-automatic1111: started") as control, \
                     patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate, \
                     patch.object(adapter, "_set_service_state") as set_state:
                 adapter.start()
-            generate.assert_called_once_with(adapter.manifest, autostart=True)
+            generate.assert_called_once_with(adapter._manifest_for_backend(), autostart=True)
             control.assert_called_once_with(
                 adapter.manifest.supervisor_program, "start", adapter.manifest.id
             )

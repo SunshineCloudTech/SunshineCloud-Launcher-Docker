@@ -74,11 +74,22 @@ class CliTest(unittest.TestCase):
             status=lambda: "running",
         )
         output = io.StringIO()
+        record_path = Path("/var/lib/sunshinecloud/apps/automatic1111.json")
+        original_is_file = Path.is_file
+        original_exists = Path.exists
+
+        def isolated_is_file(path):
+            return False if path == record_path else original_is_file(path)
+
+        def isolated_exists(path):
+            return False if path == record_path else original_exists(path)
+
         with (
             patch("sunshinecloud.cli.configure_logging"),
             patch("sunshinecloud.cli.adapter_for", return_value=adapter),
             patch("sunshinecloud.cli.authorize_command"),
-            patch("sunshinecloud.cli.Path.is_file", return_value=False),
+            patch.object(Path, "is_file", autospec=True, side_effect=isolated_is_file),
+            patch.object(Path, "exists", autospec=True, side_effect=isolated_exists),
             patch("sunshinecloud.cli.ensure_preloaded_model", return_value={"id": "meinamix-v11", "state": "ready"}) as preload,
             patch("sunshinecloud.cli.operation_log", return_value=nullcontext(Path("/tmp/operation.log"))),
             redirect_stdout(output),
