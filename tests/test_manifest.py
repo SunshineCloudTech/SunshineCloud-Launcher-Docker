@@ -141,7 +141,8 @@ class ManifestTest(unittest.TestCase):
             )
 
             legacy.mkdir(parents=True)
-            (legacy / ".git").mkdir()
+            ((legacy / ".git").mkdir())
+            (legacy / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
             self.assertEqual(
                 _resolve_automatic1111_application_path(
                     str(fresh), fresh_path=fresh, legacy_path=legacy
