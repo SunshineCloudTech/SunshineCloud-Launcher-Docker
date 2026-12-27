@@ -513,7 +513,7 @@ def _install_uv_specs(
         handle.write("\n".join(lines) + "\n")
     try:
         run(
-            [MICROMAMBA, "env", "update", "--name", name, "--file", str(spec_file)],
+            [MICROMAMBA, "env", "update", "--use-uv", "--name", name, "--file", str(spec_file)],
             cwd=working_directory or spec_file.parent,
             timeout=timeout,
             env=uv_environment,
@@ -570,22 +570,37 @@ def install_python_requirements(
 
 def install_python_packages(environment: Path, packages: Iterable[dict]) -> None:
     for package in packages:
-        specs: list[str] = []
+        # Micromamba serializes each pip-section entry as a requirement-file
+        # line. Never place uv CLI flags in this list: they become malformed
+        # requirements instead of command-line options.
+        specs = [package["url"]]
         constraints = package.get("build_constraints", [])
-        if constraints:
-            with tempfile.TemporaryDirectory(prefix="sunshinecloud-build-constraints-") as temporary_directory:
-                constraints_file = Path(temporary_directory) / "constraints.txt"
-                constraints_file.write_text("\n".join(constraints) + "\n", encoding="utf-8")
-                specs.extend(["--build-constraints", str(constraints_file)])
-                if package.get("no_dependencies", False):
-                    specs.append("--no-deps")
-                specs.append(package["url"])
-                _install_uv_specs(Path(environment), specs)
-        else:
-            if package.get("no_dependencies", False):
-                specs.append("--no-deps")
-            specs.append(package["url"])
-            _install_uv_specs(Path(environment), specs)
+        no_dependencies = package.get("no_dependencies", False)
+        with tempfile.TemporaryDirectory(prefix="sunshinecloud-uv-options-") as temporary_directory:
+            options_dir = Path(temporary_directory)
+            uv_environment: dict[str, str] = {}
+            if constraints:
+                constraints_file = options_dir / "build-constraints.txt"
+                constraints_file.write_text(
+                    "\n".join(constraints) + "\n", encoding="utf-8"
+                )
+                # Official uv environment-variable equivalent of
+                # --build-constraints; this survives Micromamba's requirements
+                # file transport without being mistaken for a package name.
+                uv_environment["UV_BUILD_CONSTRAINT"] = str(constraints_file)
+            if no_dependencies:
+                uv_config = options_dir / "uv.toml"
+                uv_config.write_text(
+                    "[pip]\nno-deps = true\n", encoding="utf-8"
+                )
+                # uv has no UV_NO_DEPS environment variable. Its documented
+                # [pip].no-deps setting is selected via UV_CONFIG_FILE.
+                uv_environment["UV_CONFIG_FILE"] = str(uv_config)
+            _install_uv_specs(
+                Path(environment),
+                specs,
+                uv_environment=uv_environment or None,
+            )
 
 
 def install_system_packages(groups: Iterable[Iterable[str]]) -> None:
