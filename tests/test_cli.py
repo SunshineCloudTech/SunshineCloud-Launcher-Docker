@@ -64,7 +64,7 @@ class CliTest(unittest.TestCase):
         install = unittest.mock.Mock()
         start = unittest.mock.Mock()
         adapter = SimpleNamespace(
-            manifest=SimpleNamespace(id="automatic1111"),
+            manifest=SimpleNamespace(id="automatic1111", default_model="meinamix-v11"),
             capabilities=AdapterCapabilities(
                 compute_backends=("cpu", "cuda-12.6", "cuda-12.8", "cuda-13.0"),
                 default_compute_backend="cpu",
