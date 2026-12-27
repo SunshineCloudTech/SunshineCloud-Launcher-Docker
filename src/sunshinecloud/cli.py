@@ -60,18 +60,21 @@ def _validate_host_backend(
     return result
 
 
-def _validate_installed_host_backend(adapter, *, require_gpu: bool = True) -> dict | None:
+def _read_install_record(adapter) -> dict:
     record_path = Path("/var/lib/sunshinecloud/apps") / f"{adapter.manifest.id}.json"
-    if record_path.is_symlink():
-        raise SunshineCloudError(f"refusing symlink installation record: {record_path}")
-    if not record_path.is_file():
-        return None
+    if record_path.is_symlink() or not record_path.is_file():
+        raise SunshineCloudError(f"installation record is missing or unsafe: {record_path}")
     try:
         record = json.loads(record_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise SunshineCloudError(f"cannot read installation record {record_path}: {exc}") from exc
     if not isinstance(record, dict):
         raise SunshineCloudError(f"invalid installation record: {record_path}")
+    return record
+
+
+def _validate_installed_host_backend(adapter, *, require_gpu: bool = True) -> dict | None:
+    record = _read_install_record(adapter)
     return _validate_host_backend(record.get("backend"), require_gpu=require_gpu)
 
 
@@ -184,6 +187,13 @@ def application_lifecycle(argv: list[str]) -> int:
                     adapter.start()
                 print(f"{args.application}: {adapter.status()} (model {model['id']} ready)")
             else:
+                if args.backend:
+                    installed_backend = _read_install_record(adapter).get("backend")
+                    if args.backend != installed_backend:
+                        raise SunshineCloudError(
+                            f"{args.application} is installed with backend {installed_backend!r}; "
+                            f"launch cannot change it to {args.backend!r}. Use the administrator install/upgrade flow."
+                        )
                 if model_id:
                     authorize_command("install")
                 with _operation_manager().run(
