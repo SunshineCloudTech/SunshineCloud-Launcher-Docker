@@ -280,6 +280,7 @@ class RuntimeTest(unittest.TestCase):
         runtime.install_pytorch(Path("/tmp/envs/automatic1111"), spec)
         self.assertEqual(observed["command"][1], "update")
         self.assertIn("--use-uv", observed["command"])
+        self.assertIn("--yes", observed["command"])
         self.assertIn("torch==2.11.0", observed["yaml"])
         self.assertIn("torchvision==0.26.0", observed["yaml"])
         self.assertNotIn("--index-url", observed["yaml"])
