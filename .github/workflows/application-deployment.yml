@@ -55,6 +55,7 @@ jobs:
           import hashlib
           import json
           import os
+          import re
           from pathlib import Path
 
           fixture = Path("tests/fixtures/preload-test.safetensors")
@@ -66,6 +67,11 @@ jobs:
               path = Path(f"src/sunshinecloud/manifests/{app}.json")
               manifest = json.loads(path.read_text(encoding="utf-8"))
               model = manifest["models"]["preload"]["meinamix-v11"]
+              assert re.fullmatch(
+                  r"https://huggingface\\.co/digiplay/MeinaMix_v11/resolve/[0-9a-f]{40}/meinamix_meinaV11\\.safetensors",
+                  model["download_url"],
+              ), model["download_url"]
+              assert re.fullmatch(r"[0-9a-f]{64}", model["sha256"]), model["sha256"]
               model["download_url"] = url
               model["sha256"] = digest
               path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -417,6 +423,7 @@ jobs:
           import hashlib
           import json
           import os
+          import re
           from pathlib import Path
 
           fixture = Path("tests/fixtures/preload-test.safetensors")
@@ -428,6 +435,11 @@ jobs:
               path = Path(f"src/sunshinecloud/manifests/{app}.json")
               manifest = json.loads(path.read_text(encoding="utf-8"))
               model = manifest["models"]["preload"]["meinamix-v11"]
+              assert re.fullmatch(
+                  r"https://huggingface\\.co/digiplay/MeinaMix_v11/resolve/[0-9a-f]{40}/meinamix_meinaV11\\.safetensors",
+                  model["download_url"],
+              ), model["download_url"]
+              assert re.fullmatch(r"[0-9a-f]{64}", model["sha256"]), model["sha256"]
               model["download_url"] = url
               model["sha256"] = digest
               path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -663,6 +675,7 @@ jobs:
           import hashlib
           import json
           import os
+          import re
           from pathlib import Path
 
           fixture = Path("tests/fixtures/preload-test.safetensors")
@@ -674,6 +687,11 @@ jobs:
               path = Path(f"src/sunshinecloud/manifests/{app}.json")
               manifest = json.loads(path.read_text(encoding="utf-8"))
               model = manifest["models"]["preload"]["meinamix-v11"]
+              assert re.fullmatch(
+                  r"https://huggingface\\.co/digiplay/MeinaMix_v11/resolve/[0-9a-f]{40}/meinamix_meinaV11\\.safetensors",
+                  model["download_url"],
+              ), model["download_url"]
+              assert re.fullmatch(r"[0-9a-f]{64}", model["sha256"]), model["sha256"]
               model["download_url"] = url
               model["sha256"] = digest
               path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -987,6 +1005,7 @@ jobs:
           import hashlib
           import json
           import os
+          import re
           from pathlib import Path
 
           fixture = Path("tests/fixtures/preload-test.safetensors")
@@ -998,6 +1017,11 @@ jobs:
               path = Path(f"src/sunshinecloud/manifests/{app}.json")
               manifest = json.loads(path.read_text(encoding="utf-8"))
               model = manifest["models"]["preload"]["meinamix-v11"]
+              assert re.fullmatch(
+                  r"https://huggingface\\.co/digiplay/MeinaMix_v11/resolve/[0-9a-f]{40}/meinamix_meinaV11\\.safetensors",
+                  model["download_url"],
+              ), model["download_url"]
+              assert re.fullmatch(r"[0-9a-f]{64}", model["sha256"]), model["sha256"]
               model["download_url"] = url
               model["sha256"] = digest
               path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
