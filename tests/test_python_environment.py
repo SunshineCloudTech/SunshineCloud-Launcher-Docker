@@ -246,10 +246,9 @@ class PythonEnvironmentTest(unittest.TestCase):
             self.assertEqual(commands[0][1:3], ["env", "update"])
             self.assertEqual(len(yaml_inputs), 1)
             self.assertIn("pip:", yaml_inputs[0])
-            self.assertIn('" -r"', yaml_inputs[0]) if False else None
             self.assertIn('"-r"', yaml_inputs[0])
             self.assertIn(str(requirements), yaml_inputs[0])
-            self.assertEqual(requirements.read_text(encoding="utf-8"), "numpy==2.1.0\\n")
+            self.assertEqual(requirements.read_text(encoding="utf-8"), "numpy==2.1.0\n")
             updated = json.loads(metadata_path.read_text())
             self.assertEqual(updated["packages"], ["numpy==2.1.0"])
             self.assertEqual(updated["dependency_input"], "requirements.txt@abc123")
