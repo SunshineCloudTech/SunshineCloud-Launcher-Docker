@@ -46,7 +46,7 @@ class AdapterLifecycleTest(unittest.TestCase):
             code = command[-1]
             self.assertIn("torch.version.cuda == '12.8'", code)
             self.assertIn("torchaudio.__version__", code)
-            self.assertIn("'sm_60' in (torch._C._cuda_getArchFlags() or '').split()", code)
+            self.assertIn("'sm_50' in (torch._C._cuda_getArchFlags() or '').split()", code)
             self.assertNotIn("torch.cuda.is_available()", code)
             self.assertNotIn("torch.cuda.synchronize()", code)
 
@@ -62,7 +62,7 @@ class AdapterLifecycleTest(unittest.TestCase):
             code = run_mock.call_args.args[0][-1]
             self.assertIn("torch.version.cuda == '12.6'", code)
             self.assertIn("torchaudio.__version__", code)
-            self.assertIn("'sm_60' in (torch._C._cuda_getArchFlags() or '').split()", code)
+            self.assertIn("'sm_50' in (torch._C._cuda_getArchFlags() or '').split()", code)
             self.assertNotIn("torch.cuda.is_available()", code)
             self.assertNotIn("torch.cuda.synchronize()", code)
 
