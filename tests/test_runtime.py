@@ -287,8 +287,9 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual(
             observed["environment"],
             {
-                "UV_INDEX": "https://download.pytorch.org/whl/cu128",
+                "UV_INDEX": "pytorch=https://download.pytorch.org/whl/cu128",
                 "UV_DEFAULT_INDEX": "https://pypi.org/simple",
+                "UV_INDEX_STRATEGY": "first-index",
             },
         )
         self.assertIn("torchaudio==2.11.0", observed["yaml"])
