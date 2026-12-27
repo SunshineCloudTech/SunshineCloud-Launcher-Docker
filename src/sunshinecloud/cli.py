@@ -43,6 +43,7 @@ def _verify_operation(adapter, operation: str) -> None:
 
 
 def _validate_host_backend(
+    adapter,
     backend: str | None,
     status: dict | None = None,
     *,
@@ -50,7 +51,10 @@ def _validate_host_backend(
 ) -> dict | None:
     if backend is None or backend == "cpu":
         return None
-    result = validate_cuda_backend_host(backend, status or nvidia_status())
+    spec = adapter.manifest.pytorch.get(backend)
+    result = validate_cuda_backend_host(
+        backend, status or nvidia_status(), spec, adapter.manifest.multi_gpu_policy
+    )
     for warning in result.get("warnings", []):
         print(f"WARNING: {warning}", file=sys.stderr)
     if require_gpu and result.get("status") == "deferred":
@@ -75,7 +79,7 @@ def _read_install_record(adapter) -> dict:
 
 def _validate_installed_host_backend(adapter, *, require_gpu: bool = True) -> dict | None:
     record = _read_install_record(adapter)
-    return _validate_host_backend(record.get("backend"), require_gpu=require_gpu)
+    return _validate_host_backend(adapter, record.get("backend"), require_gpu=require_gpu)
 
 
 def _resolve_backend(adapter, requested_backend: str | None, config=None) -> str | None:
@@ -180,10 +184,10 @@ def application_lifecycle(argv: list[str]) -> int:
                     postcondition=lambda: _verify_operation(adapter, "launch"),
                 ) as log_path:
                     print(f"Deployment log: {log_path}", file=sys.stderr)
-                    _validate_host_backend(backend)
+                    _validate_host_backend(adapter, backend)
                     adapter.install(backend)
                     model = ensure_preloaded_model(adapter.manifest, install_model_id)
-                    _validate_host_backend(backend, require_gpu=True)
+                    _validate_host_backend(adapter, backend, require_gpu=True)
                     adapter.start()
                 print(f"{args.application}: {adapter.status()} (model {model['id']} ready)")
             else:
@@ -245,7 +249,7 @@ def application_lifecycle(argv: list[str]) -> int:
             authorize_command("start")
             installed_backend = _read_install_record(adapter).get("backend")
             with _operation_manager().run(args.application, "start", installed_backend, ["start", args.application], precondition=lambda: _validate_operation(adapter, "start"), postcondition=lambda: _verify_operation(adapter, "start")):
-                _validate_host_backend(installed_backend, require_gpu=True)
+                _validate_host_backend(adapter, installed_backend, require_gpu=True)
                 verify_preloaded_model(adapter.manifest)
                 adapter.start()
             print(f"{args.application}: started")
@@ -392,7 +396,11 @@ def doctor() -> int:
                 print("  CUDA runtime: skipped (no NVIDIA GPU visible; real-device test deferred)")
                 continue
             try:
-                host_result = validate_cuda_backend_host(record.get("backend"), gpu)
+                host_result = validate_cuda_backend_host(
+                    record.get("backend"), gpu,
+                    manifest.pytorch.get(record.get("backend")),
+                    manifest.multi_gpu_policy,
+                )
                 for warning in host_result.get("warnings", []):
                     print(f"  CUDA hardware compatibility warning: {warning}")
             except SunshineCloudError as exc:
