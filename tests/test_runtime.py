@@ -239,12 +239,13 @@ class RuntimeTest(unittest.TestCase):
             (environment / "bin" / "python").touch()
             runtime.install_python_requirements(
                 environment, [first, second],
-                extra_requirements=["joblib==1.4.2", "torch==9.9.9"],
+                extra_requirements=["joblib==1.4.2", "torch==9.9.9", "torchaudio==9.9.9"],
             )
         self.assertEqual(len(observed), 2)
         self.assertIn("Pillow==9.5.0", observed[0])
         self.assertIn("joblib==1.4.2", observed[0])
         self.assertNotIn("torch==", observed[0])
+        self.assertNotIn("torchaudio==", observed[0])
         self.assertIn("fastapi>=0.90", observed[1])
         self.assertNotIn("joblib==", observed[1])
 
@@ -291,7 +292,7 @@ class RuntimeTest(unittest.TestCase):
             (environment / "bin" / "python").touch()
             observed = {}
 
-            def capture(command):
+            def capture(command, **_kwargs):
                 observed["command"] = command
                 yaml_text = Path(command[-1]).read_text(encoding="utf-8")
                 specs = [
@@ -330,7 +331,7 @@ class RuntimeTest(unittest.TestCase):
             (environment / "bin" / "python").touch()
             observed = {}
 
-            def fail(command):
+            def fail(command, **_kwargs):
                 yaml_text = Path(command[-1]).read_text(encoding="utf-8")
                 specs = [
                     json.loads(line.split("- ", 1)[1])
