@@ -647,6 +647,23 @@ class RuntimeTest(unittest.TestCase):
             self.assertEqual(first, second)
 
     @patch("sunshinecloud.runtime.subprocess.run")
+    def test_micromamba_commands_honor_explicit_root_prefix_override(self, subprocess_mock):
+        subprocess_mock.return_value = subprocess.CompletedProcess(
+            [runtime.MICROMAMBA, "info"], 0, "micromamba info"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "custom-root"
+            root.mkdir()
+            with patch("sunshinecloud.runtime.ROOT_PREFIX", Path("/opt/sunshinecloud")):
+                runtime.run(
+                    [runtime.MICROMAMBA, "info"],
+                    env={"MAMBA_ROOT_PREFIX": str(root)},
+                )
+        child_env = subprocess_mock.call_args.kwargs["env"]
+        self.assertEqual(child_env["MAMBA_ROOT_PREFIX"], str(root))
+        self.assertEqual(child_env["PATH"].split(os.pathsep)[0], str(root / "bin"))
+
+    @patch("sunshinecloud.runtime.subprocess.run")
     def test_micromamba_commands_always_receive_explicit_root_prefix(self, subprocess_mock):
         subprocess_mock.return_value = subprocess.CompletedProcess(
             [runtime.MICROMAMBA, "info"], 0, "micromamba info"
