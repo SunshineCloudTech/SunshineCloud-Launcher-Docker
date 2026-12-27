@@ -5,8 +5,8 @@
 ## System layout
 
 - `/opt/sunshinecloud/bin/micromamba` and `uv`: persistent shared framework tools, installed from package-bundled, checksum-pinned payloads.
-- Existing AUTOMATIC1111 source remains at `/apps/automatic1111`; new application source roots follow `/app/stable-diffusion-webui/`, `/app/stable-diffusion-webui-forge/`, and `/app/stable-diffusion-comfyui/`.
-- Existing AUTOMATIC1111 environment remains at `/opt/sunshinecloud/envs/automatic1111`; new application environments use `/opt/sunshinecloud/environments/<app>/`.
+- Fresh AUTOMATIC1111 source uses `/app/stable-diffusion-webui/`; an existing managed checkout at legacy `/apps/automatic1111` is used in place when the fresh path is absent. If both paths exist or the legacy tree is unsafe, installation fails without moving or deleting either tree. Forge and ComfyUI source roots are `/app/stable-diffusion-webui-forge/` and `/app/stable-diffusion-comfyui/`.
+- Micromamba Root Prefix is `/opt/sunshinecloud`; all three named application environments use `/opt/sunshinecloud/envs/<app>/`. No migration to an alternate environment prefix is performed.
 - `/var/lib/sunshinecloud/<app>`: persistent application data.
 - `/etc/supervisor/conf.d/sunshinecloud-<app>.conf`: Supervisor service configuration.
 
