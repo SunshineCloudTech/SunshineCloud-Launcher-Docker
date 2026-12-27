@@ -284,13 +284,12 @@ class RuntimeTest(unittest.TestCase):
         self.assertIn("torchvision==0.26.0", observed["yaml"])
         self.assertNotIn("--index-url", observed["yaml"])
         self.assertNotIn("https://download.pytorch.org/whl/cu128", observed["yaml"])
+        config_path = Path(observed["environment"]["UV_CONFIG_FILE"])
         self.assertEqual(
-            observed["environment"],
-            {
-                "UV_INDEX": "pytorch=https://download.pytorch.org/whl/cu128",
-                "UV_DEFAULT_INDEX": "https://pypi.org/simple",
-                "UV_INDEX_STRATEGY": "first-index",
-            },
+            config_path.read_text(encoding="utf-8"),
+            '[pip]\\nindex-url = "https://pypi.org/simple"\\n'
+            'extra-index-url = ["https://download.pytorch.org/whl/cu128"]\\n'
+            'index-strategy = "first-index"\\n',
         )
         self.assertIn("torchaudio==2.11.0", observed["yaml"])
         self.assertEqual(spec.verification, "unverified")
