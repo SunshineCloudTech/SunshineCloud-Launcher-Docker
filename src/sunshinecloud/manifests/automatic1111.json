@@ -8,7 +8,7 @@
     "commit": "82a973c04367123ae98bd9abdf80d9eda9b910e2"
   },
   "paths": {
-    "application": "/apps/automatic1111",
+    "application": "/app/stable-diffusion-webui",
     "environment": "/opt/sunshinecloud/envs/automatic1111",
     "data": "/var/lib/sunshinecloud/automatic1111"
   },
