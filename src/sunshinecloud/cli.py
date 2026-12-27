@@ -132,6 +132,8 @@ def application_lifecycle(argv: list[str]) -> int:
             if model_id:
                 command.extend(["--model", model_id])
             if not state.is_file():
+                install_model_id = model_id or adapter.manifest.default_model
+                command.extend(["--model", install_model_id])
                 with _operation_manager().run(
                     args.application,
                     "launch",
@@ -142,7 +144,7 @@ def application_lifecycle(argv: list[str]) -> int:
                 ) as log_path:
                     print(f"Deployment log: {log_path}", file=sys.stderr)
                     adapter.install(backend)
-                    model = ensure_preloaded_model(adapter.manifest, model_id)
+                    model = ensure_preloaded_model(adapter.manifest, install_model_id)
                     adapter.start()
                 print(f"{args.application}: {adapter.status()} (model {model['id']} ready)")
             else:
@@ -164,12 +166,11 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "install":
             authorize_command("install")
-            model_id = getattr(args, "model", None)
+            model_id = getattr(args, "model", None) or adapter.manifest.default_model
             command = ["install", args.application]
             if backend:
                 command.extend(["--backend", backend])
-            if model_id:
-                command.extend(["--model", model_id])
+            command.extend(["--model", model_id])
             with _operation_manager().run(
                 args.application,
                 "install",
