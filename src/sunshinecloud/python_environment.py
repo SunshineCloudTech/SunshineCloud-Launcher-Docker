@@ -18,6 +18,7 @@ from .runtime import (
     ensure_core_tools,
     run,
     _install_uv_specs,
+    _environment_name,
 )
 
 
@@ -184,6 +185,9 @@ def install_requirements(
     """Install requirements through Micromamba's native uv-backed pip section."""
     path = Path(environment).absolute()
     metadata = _read_owned_metadata(path, application_id)
+    # Reject arbitrary prefixes before checking optional inventory tooling. All
+    # managed application environments must be named Micromamba envs/<app>.
+    _environment_name(path)
     _ensure_uv()
     python = path / "bin" / "python"
     if not python.is_file():
