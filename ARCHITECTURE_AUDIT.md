@@ -62,7 +62,7 @@ The model feature is not yet a model-management subsystem. The CLI exposes one a
 - Reuse `runtime.create_environment`, pinned tool installation, operation logging, `record_install`, `FileSnapshot`, and Supervisor transactional activation where their assumptions apply.
 - Reuse `assert_no_symlink_components`, installation locks, non-root service identity, and the existing distinction between replaceable runtime files and persistent user data.
 - Reuse `hardware.nvidia_status`/`cuda_runtime_status` as starting points, extending their structured output rather than inferring model recommendations from file extensions.
-- Preserve the current `download-model` parser/behavior as a legacy shim when a shared model manager is introduced.
+- Do not preserve `download-model` as a legacy shim. The approved product decision is to remove the standalone command and integrate verified model preload into install/first-time launch for all three adapters; see Issue #112. The broader F04 provider/catalog/task subsystem remains tracked by #110.
 
 ### Likely change surfaces
 
