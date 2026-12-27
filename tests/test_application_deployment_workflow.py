@@ -31,6 +31,7 @@ class ApplicationDeploymentWorkflowStructureTest(unittest.TestCase):
         self.assertIn("current exact head", rules)
         self.assertIn("Never merge a PR without explicit user authorization", rules)
         self.assertIn("Hosted CI may prove wheel resolution", rules)
+        self.assertIn("compute-capability/hardware policy", rules)
 
     def test_all_three_adapters_cover_the_complete_four_backend_matrix(self):
         workflow = (
