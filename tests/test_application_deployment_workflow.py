@@ -24,6 +24,14 @@ class ApplicationDeploymentWorkflowStructureTest(unittest.TestCase):
         )
         self.assertEqual(len(job_keys), len(set(job_keys)))
 
+    def test_repository_agent_rules_require_official_docs_and_exact_head_audits(self):
+        repository = Path(__file__).resolve().parents[1]
+        rules = (repository / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("Official documentation before implementation", rules)
+        self.assertIn("current exact head", rules)
+        self.assertIn("Never merge a PR without explicit user authorization", rules)
+        self.assertIn("Hosted CI may prove wheel resolution", rules)
+
     def test_all_three_adapters_cover_the_complete_four_backend_matrix(self):
         workflow = (
             Path(__file__).resolve().parents[1]
