@@ -46,9 +46,9 @@
 
 ## 5. Paths, compatibility, and data ownership
 
-- Existing A1111 source `/apps/automatic1111` and existing environment `/opt/sunshinecloud/runtimes/environments/automatic1111` are compatibility boundaries. No silent move, replacement, or deletion.
+- Existing A1111 source `/apps/automatic1111` is a compatibility boundary. Fresh installs use `/app/stable-diffusion-webui`; when only a valid legacy checkout exists, use it in place. If both paths exist or the legacy tree is unsafe, fail without moving/deleting either tree. The Micromamba environment remains `/opt/sunshinecloud/envs/automatic1111`; no environment migration is performed.
 - New application source roots: `/app/stable-diffusion-webui/`, `/app/stable-diffusion-webui-forge/`, and `/app/stable-diffusion-comfyui/`.
-- New named app environments: `/opt/sunshinecloud/envs/<app>/`.
+- New named app environments: `/opt/sunshinecloud/envs/<app>/` under the Micromamba Root Prefix `/opt/sunshinecloud`.
 - New app data: `/var/lib/sunshinecloud/<app>/`.
 - Platform config: `/etc/sunshinecloud/`; manifests: `/etc/sunshinecloud/apps/`; platform code: `/usr/lib/sunshinecloud/`; Supervisor configuration: `/etc/supervisor/conf.d/`.
 - Each application has a dedicated service identity and home under `/home/<account>`; service accounts remain non-login by default. Interactive shell initialization is for controlled administrator sessions only.\n- Source, environment, config, service identity, and user data have separate lifecycles.
