@@ -67,7 +67,7 @@ Every adapter must cover exactly the required backend set unless an approved arc
 - CUDA 12.8 (cu128)
 - CUDA 13.0 (cu130)
 
-Every backend Manifest must pin a complete family: `torch`, `torchvision`, and non-null `torchaudio`; it must also declare the Python ABI, official wheel index, and matching CUDA build metadata. Do not silently substitute a CPU expectation for a CUDA backend.
+Every backend Manifest must pin a complete family: `torch`, `torchvision`, and non-null `torchaudio`; it must also declare the exact Python ABI, official wheel index, matching CUDA build metadata, Linux NVIDIA driver compatibility floor, recommended/full Toolkit driver, and compute-capability/hardware policy. Keep the CUDA minor-compatibility floor distinct from the Toolkit's recommended driver. Do not silently substitute a CPU expectation for a CUDA backend. Hardware policy must be grounded in NVIDIA official release notes and the actual PyTorch wheel's compiled architecture list.
 
 For the current candidate family, official PyTorch documentation lists:
 - torch 2.11.0
