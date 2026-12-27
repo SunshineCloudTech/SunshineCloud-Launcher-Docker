@@ -291,14 +291,14 @@ class RuntimeTest(unittest.TestCase):
         self.assertIn("resolver output", str(error.exception))
         self.assertIn("last line", str(error.exception))
 
-    def test_python_package_build_constraints_use_scoped_uv_option(self):
+    def test_python_package_options_use_uv_environment_and_config_not_requirement_flags(self):
         with tempfile.TemporaryDirectory() as directory:
             environment = Path(directory) / "envs" / "forge"
             (environment / "bin").mkdir(parents=True)
             (environment / "bin" / "python").touch()
             observed = {}
 
-            def capture(command, **_kwargs):
+            def capture(command, **kwargs):
                 observed["command"] = command
                 yaml_text = Path(command[-1]).read_text(encoding="utf-8")
                 specs = [
@@ -307,10 +307,15 @@ class RuntimeTest(unittest.TestCase):
                     if line.startswith("      - ")
                 ]
                 observed["specs"] = specs
-                constraints_path = Path(specs[specs.index("--build-constraints") + 1])
+                observed["uv_environment"] = kwargs.get("env")
+                constraints_path = Path(observed["uv_environment"]["UV_BUILD_CONSTRAINT"])
+                uv_config = Path(observed["uv_environment"]["UV_CONFIG_FILE"])
                 observed["constraints_path"] = constraints_path
-                observed["constraints"] = constraints_path.read_text(encoding="utf-8")
+                observed["uv_config"] = uv_config
+                self.assertEqual(constraints_path.read_text(encoding="utf-8"), "setuptools==80.9.0\n")
+                self.assertEqual(uv_config.read_text(encoding="utf-8"), "[pip]\nno-deps = true\n")
                 self.assertTrue(constraints_path.exists())
+                self.assertTrue(uv_config.exists())
                 return subprocess.CompletedProcess(command, 0, "")
 
             with patch("sunshinecloud.runtime.run", side_effect=capture):
@@ -322,31 +327,32 @@ class RuntimeTest(unittest.TestCase):
                         "build_constraints": ["setuptools==80.9.0"],
                     }],
                 )
-            self.assertEqual(observed["constraints"], "setuptools==80.9.0\n")
-            self.assertLess(
-                observed["specs"].index("--build-constraints"),
-                observed["specs"].index("--no-deps"),
+            self.assertIn("--use-uv", observed["command"])
+            self.assertEqual(observed["specs"], ["https://example.invalid/clip.zip"])
+            self.assertEqual(
+                set(observed["uv_environment"]),
+                {"UV_BUILD_CONSTRAINT", "UV_CONFIG_FILE"},
             )
-            self.assertEqual(observed["specs"][-1], "https://example.invalid/clip.zip")
             self.assertFalse(observed["constraints_path"].parent.exists())
 
-    def test_python_package_build_failure_cleans_constraints_and_preserves_error(self):
+    def test_python_package_option_files_are_cleaned_after_failure(self):
         with tempfile.TemporaryDirectory() as directory:
             environment = Path(directory) / "envs" / "forge"
             (environment / "bin").mkdir(parents=True)
             (environment / "bin" / "python").touch()
             observed = {}
 
-            def fail(command, **_kwargs):
+            def fail(command, **kwargs):
                 yaml_text = Path(command[-1]).read_text(encoding="utf-8")
-                specs = [
+                observed["spec_lines"] = [
                     json.loads(line.split("- ", 1)[1])
                     for line in yaml_text.splitlines()
                     if line.startswith("      - ")
                 ]
-                observed["constraints_path"] = Path(
-                    specs[specs.index("--build-constraints") + 1]
-                )
+                observed["constraints_path"] = Path(kwargs["env"]["UV_BUILD_CONSTRAINT"])
+                observed["uv_config"] = Path(kwargs["env"]["UV_CONFIG_FILE"])
+                self.assertTrue(observed["constraints_path"].is_file())
+                self.assertTrue(observed["uv_config"].is_file())
                 raise SunshineCloudError("CLIP backend failed: pkg_resources missing")
 
             with patch("sunshinecloud.runtime.run", side_effect=fail):
@@ -355,9 +361,11 @@ class RuntimeTest(unittest.TestCase):
                         environment,
                         [{
                             "url": "https://example.invalid/clip.zip",
+                            "no_dependencies": True,
                             "build_constraints": ["setuptools==80.9.0"],
                         }],
                     )
+            self.assertEqual(observed["spec_lines"], ["https://example.invalid/clip.zip"])
             self.assertFalse(observed["constraints_path"].parent.exists())
 
     @patch("sunshinecloud.runtime.ensure_core_tools")
