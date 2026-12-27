@@ -87,6 +87,10 @@ def initialize_core_tools(base: Path = Path("/opt/sunshinecloud")) -> dict:
     # Standard Micromamba root-prefix layout: Base, shared package cache, named envs.
     (base / "envs").mkdir(parents=True, exist_ok=True)
     (base / "pkgs").mkdir(parents=True, exist_ok=True)
+    # Micromamba shell init writes its hook under <root-prefix>/etc/profile.d.
+    # Create this standard root-prefix directory before postinst initializes
+    # each service account's interactive shell.
+    (base / "etc" / "profile.d").mkdir(parents=True, exist_ok=True)
 
     package_tools: dict[str, dict] = {}
     sources: dict[str, Path] = {}
