@@ -160,11 +160,12 @@ class CliTest(unittest.TestCase):
             "driver_version": None,
             "compute_capabilities": [],
         }
+        adapter = SimpleNamespace(manifest=load_manifest("automatic1111"))
         with patch("sunshinecloud.cli.nvidia_status", return_value=status):
-            result = cli._validate_host_backend("cuda-12.6")
+            result = cli._validate_host_backend(adapter, "cuda-12.6")
             self.assertEqual(result["status"], "deferred")
             with self.assertRaisesRegex(cli.SunshineCloudError, "service start is deferred"):
-                cli._validate_host_backend("cuda-12.6", status, require_gpu=True)
+                cli._validate_host_backend(adapter, "cuda-12.6", status, require_gpu=True)
 
     def test_doctor_reports_missing_preload_model_as_failure(self):
         manifest = SimpleNamespace(id="automatic1111")
