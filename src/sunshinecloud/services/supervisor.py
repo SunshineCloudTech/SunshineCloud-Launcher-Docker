@@ -530,10 +530,10 @@ def wait_for_running_healthcheck(
                 return False
             status = ""
 
-        if re.search(r"\\bRUNNING\\b", status):
+        if re.search(r"\bRUNNING\b", status):
             if healthcheck():
                 return True
-        elif re.search(r"\\b(?:STOPPED|EXITED|FATAL|BACKOFF)\\b", status):
+        elif re.search(r"\b(?:STOPPED|EXITED|FATAL|BACKOFF)\b", status):
             return False
 
         remaining = deadline - time.monotonic()
