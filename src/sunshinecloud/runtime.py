@@ -703,10 +703,10 @@ def install_pytorch(environment: Path, spec: TorchSpec) -> None:
     with tempfile.TemporaryDirectory(prefix="sunshinecloud-pytorch-uv-") as temporary_directory:
         config_path = Path(temporary_directory) / "uv.toml"
         config_path.write_text(
-            "[pip]\\n"
-            'index-url = "https://pypi.org/simple"\\n'
-            f"extra-index-url = [{json.dumps(spec.index_url)}]\\n"
-            'index-strategy = "first-index"\\n',
+            "[pip]\n"
+            'index-url = "https://pypi.org/simple"\n'
+            f"extra-index-url = [{json.dumps(spec.index_url)}]\n"
+            'index-strategy = "first-index"\n',
             encoding="utf-8",
         )
         _install_uv_specs(
