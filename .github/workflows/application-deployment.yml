@@ -81,6 +81,8 @@ jobs:
           grep -Eq '^always_copy:[[:space:]]*true$' /home/sdwebui/.condarc
           if find /opt/sunshinecloud/envs/automatic1111 -type f -links +1 -print -quit | grep -q .; then echo 'AUTOMATIC1111 environment contains shared hardlinks' >&2; exit 1; fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/sdwebui/.bashrc
+          test -s /opt/sunshinecloud/etc/profile.d/mamba.sh
+          test "$(stat -c '%U:%G' /opt/sunshinecloud/etc/profile.d/mamba.sh)" = "root:root"
           test "$(sudo stat -c '%U:%G' /opt/sunshinecloud/envs/automatic1111)" = "sdwebui:sdwebui"
           test -d /opt/sunshinecloud/conda-meta
           test -d /opt/sunshinecloud/pkgs
@@ -411,6 +413,8 @@ jobs:
           grep -Eq '^always_copy:[[:space:]]*true$' /home/comfyui/.condarc
           if find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'ComfyUI environment contains shared hardlinks' >&2; exit 1; fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/comfyui/.bashrc
+          test -s /opt/sunshinecloud/etc/profile.d/mamba.sh
+          test "$(stat -c '%U:%G' /opt/sunshinecloud/etc/profile.d/mamba.sh)" = "root:root"
           sudo -u comfyui test -r "$application/main.py"
           sudo -u comfyui test -x "$python"
           sudo stat -c '%U:%G %a %n' "$environment/sunshinecloud-runtime.json"
@@ -605,6 +609,8 @@ jobs:
           grep -Eq '^always_copy:[[:space:]]*true$' /home/forge/.condarc
           if find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'Forge environment contains shared hardlinks' >&2; exit 1; fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/forge/.bashrc
+          test -s /opt/sunshinecloud/etc/profile.d/mamba.sh
+          test "$(stat -c '%U:%G' /opt/sunshinecloud/etc/profile.d/mamba.sh)" = "root:root"
           test "$(sudo -u forge env HOME="$data" git -C "$application" rev-parse HEAD)" = "dfdcbab685e57677014f05a3309b48cc87383167"
           echo "Final Forge Micromamba prefix diagnostics:"
           sudo ls -la "$environment"
