@@ -9,7 +9,7 @@
 2. **Platform Core:** application registry, common application identity and lifecycle contracts, operation orchestration, runtime policy, common error model, and capability discovery.
 3. **Shared foundation:** manifests/schemas, filesystem and permission safety, process execution, OperationManager and application locks, logging/redaction, durable operation records, versioned platform configuration, typed errors, and service interfaces.
 4. **Application adapters:** independently implemented AUTOMATIC1111, Forge, and ComfyUI adapters. Each implements the common Core contract and owns upstream-specific installation, configuration, runtime requirements, service behavior, readiness, model path mapping, and application-only features.
-5. **System backends:** Micromamba for Base and named Python environment lifecycle, with its native `use_uv: true` pip-section integration; Supervisor behind the service interface; OS package manager and NVIDIA driver/runtime interfaces.
+5. **System backends:** the standalone Micromamba executable and its root-prefix/cache layout (Base intentionally remains empty; no Base Python/pip); named Micromamba environments with native `use_uv: true` pip-section integration; Supervisor behind the service interface; OS package manager and NVIDIA driver/runtime interfaces.
 
 ## 2. Platform Core and adapter boundary
 
@@ -24,7 +24,7 @@
 
 ## 3. Runtime architecture
 
-- Micromamba is a required platform runtime component and the authoritative creator/manager of platform-owned isolated Python environments.
+- Micromamba is a required standalone platform runtime component and the authoritative creator/manager of platform-owned isolated Python environments. Its Base remains intentionally empty: no Python, pip or application packages are installed there. Python and pip belong exclusively to the per-application named environments.
 - uv is bundled and runs inside the target Micromamba-managed environment to install and resolve Python packages. It does not own environment lifecycle.
 - Application manifests declare Python version, environment path/ownership, dependency strategy, PyTorch/CUDA requirements, and runtime validation policy.
 - Runtime operations verify environment ownership before modifying or replacing an environment. Environment creation, dependency installation, and replacement are transactional where practical.
