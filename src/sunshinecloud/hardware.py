@@ -165,6 +165,8 @@ def validate_cuda_backend_host(
                 policy = "Turing (compute capability 7.5) or newer"
             elif minimum_capability == (6, 0):
                 policy = "Pascal (compute capability 6.0) or newer"
+            elif minimum_capability == (5, 0):
+                policy = "Maxwell (compute capability 5.0) or newer"
             else:
                 policy = f"compute capability {spec.minimum_compute_capability} or newer"
             raise SunshineCloudError(
