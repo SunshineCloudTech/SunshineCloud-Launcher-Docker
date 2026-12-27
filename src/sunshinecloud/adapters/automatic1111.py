@@ -255,7 +255,7 @@ def _application_source(manifest: Manifest) -> Iterator[Path]:
 
 
 def _has_checkpoint(manifest: Manifest) -> bool:
-    """Check whether a user-provided Stable Diffusion checkpoint is available."""
+    """Check whether the manifest-selected preload checkpoint is available."""
     candidates = [
         Path(manifest.data_path) / "models" / "Stable-diffusion",
         Path(manifest.application_path) / "models" / "Stable-diffusion",
@@ -277,10 +277,9 @@ def _require_checkpoint(manifest: Manifest) -> None:
         return
     expected = Path(manifest.data_path) / "models" / "Stable-diffusion"
     raise SunshineCloudError(
-        "AUTOMATIC1111 has no Stable Diffusion checkpoint and cannot start. "
-        f"Place a trusted .safetensors or .ckpt model in {expected}. "
-        "The application and Python environment may be installed successfully; "
-        "model files are user-provided and are not downloaded by SunshineCloud."
+        "AUTOMATIC1111 has no verified preload checkpoint and cannot start. "
+        f"Run the administrator install command with --model to provision it in {expected}. "
+        "The standalone download-model command has been removed; model preload is part of installation."
     )
 
 
