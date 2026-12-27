@@ -178,17 +178,35 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         self.assertIn("{data}", command)
         self.assertNotIn("pip", " ".join(command))
 
-    def test_cuda_12_1_backend_is_accepted_without_gpu_probe(self):
+    def test_cuda_12_6_backend_is_accepted_without_gpu_probe(self):
         with patch("sunshinecloud.hardware.nvidia_status", side_effect=AssertionError("must not probe GPU")):
             self.assertEqual(validate_backend("cuda-12.6"), {"backend": "cuda-12.6", "gpu": None})
 
-    def test_cuda_12_1_driver_floor(self):
+    def test_cuda_12_6_driver_floor(self):
+        manifest = load_manifest("forge")
+        spec = manifest.pytorch["cuda-12.6"]
         with self.assertRaisesRegex(SunshineCloudError, "525.60.13"):
-            validate_cuda_backend_host("cuda-12.6", {"gpu_present": True, "driver_version": "525.60.12", "compute_capabilities": ["8.6"]})
-        validate_cuda_backend_host("cuda-12.6", {"gpu_present": True, "driver_version": "525.60.13", "compute_capabilities": ["6.1"]})
-        validate_cuda_backend_host("cuda-12.6", {"gpu_present": False, "driver_version": None, "compute_capabilities": []})
-
-
+            validate_cuda_backend_host(
+                "cuda-12.6",
+                {"gpu_present": True, "driver_version": "525.60.12", "compute_capabilities": ["8.6"]},
+                spec,
+                manifest.multi_gpu_policy,
+            )
+        validate_cuda_backend_host(
+            "cuda-12.6",
+            {"gpu_present": True, "driver_version": "525.60.13", "compute_capabilities": ["5.0"]},
+            spec,
+            manifest.multi_gpu_policy,
+        )
+        self.assertEqual(
+            validate_cuda_backend_host(
+                "cuda-12.6",
+                {"gpu_present": False, "driver_version": None, "compute_capabilities": []},
+                spec,
+                manifest.multi_gpu_policy,
+            )["status"],
+            "deferred",
+        )
 class ForgeSourceSafetyTest(unittest.TestCase):
     def test_clone_verifies_exact_remote_and_commit_before_atomic_activation(self):
         with tempfile.TemporaryDirectory() as directory:
