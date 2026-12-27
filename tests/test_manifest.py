@@ -232,7 +232,16 @@ class ManifestTest(unittest.TestCase):
         expected_backends = ("cpu", "cuda-12.6", "cuda-12.8", "cuda-13.0")
         for app_id in ("automatic1111", "forge", "comfyui"):
             with self.subTest(application=app_id):
-                manifest = load_manifest(app_id)
+                manifest_path = (
+                    Path(__file__).resolve().parents[1]
+                    / "src"
+                    / "sunshinecloud"
+                    / "manifests"
+                    / f"{app_id}.json"
+                )
+                manifest = Manifest.from_dict(
+                    json.loads(manifest_path.read_text(encoding="utf-8"))
+                )
                 self.assertEqual(manifest.compute_backends, expected_backends)
                 self.assertEqual(manifest.multi_gpu_policy, "all-visible-gpus")
                 expected_abi = "cp313" if app_id == "comfyui" else "cp310"
