@@ -26,7 +26,7 @@ Use one root prefix:
     └── comfyui/
 ```
 
-1. Set `MAMBA_ROOT_PREFIX=/opt/sunshinecloud` for every Core/CLI/Supervisor-side Micromamba invocation, and prepend `/opt/sunshinecloud/bin` to that child process's `PATH` so Micromamba can resolve the release-bundled `uv` executable for its native `use_uv` integration.
+1. Set `MAMBA_ROOT_PREFIX=/opt/sunshinecloud` for every Core/CLI/Supervisor-side Micromamba invocation, and prepend `/opt/sunshinecloud/bin` to that child process's `PATH` so Micromamba can resolve the release-bundled `uv` executable for its native `use_uv` integration. For backend-specific PyTorch installation, pass the official PyTorch wheel index to uv using the child-process environment variable `UV_DEFAULT_INDEX`; never place `--index-url` or its URL in a Micromamba YAML `pip:` requirement list.
 2. Initialize the Base environment with a platform Python (currently 3.13) and pip. Base is a real Conda environment; it is not an application runtime.
 3. Create application environments using `micromamba create -n <app>`; their canonical paths are `/opt/sunshinecloud/envs/<app>`.
 4. Enable native uv-backed pip installation through root-prefix configuration `use_uv: true`. Python requirements are submitted through Micromamba environment YAML `pip:` sections; do not bypass this with a separate `uv pip install` implementation.
@@ -46,7 +46,7 @@ Use one root prefix:
 ## Consequences
 
 - `micromamba env list` and `micromamba run -n <app>` become the standard discovery and execution interface.
-- Python package installation uses Micromamba's native uv integration; the Conda inventory alone is not a complete Python dependency inventory.
+- Python package installation uses Micromamba's native uv integration; the Conda inventory alone is not a complete Python dependency inventory. PyTorch backend index selection is supplied as `UV_DEFAULT_INDEX` to the Micromamba child process, while the YAML `pip:` section contains package requirements only. The platform currently uses the built-in official PyPI/PyTorch indexes; no mirror or Proxy Index is configured.
 - Base Python, root-prefix config, named environment paths, user homes, ownership, permissions, backup/rollback, and exact-head integration tests become mandatory installer acceptance criteria.
 
 ## Evidence and implementation tracking
