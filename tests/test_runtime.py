@@ -211,15 +211,16 @@ class RuntimeTest(unittest.TestCase):
         run_mock.side_effect = capture
         runtime.install_pytorch(Path("/tmp/envs/automatic1111"), spec)
         self.assertEqual(observed["command"][1:3], ["env", "update"])
-        self.assertIn("torch==2.7.1", observed["yaml"])
-        self.assertIn("torchvision==0.22.1", observed["yaml"])
+        self.assertIn("--use-uv", observed["command"])
+        self.assertIn("torch==2.11.0", observed["yaml"])
+        self.assertIn("torchvision==0.26.0", observed["yaml"])
         self.assertNotIn("--index-url", observed["yaml"])
         self.assertNotIn("https://download.pytorch.org/whl/cu128", observed["yaml"])
         self.assertEqual(
             observed["environment"],
             {"UV_DEFAULT_INDEX": "https://download.pytorch.org/whl/cu128"},
         )
-        self.assertNotIn("torchaudio==", observed["yaml"])
+        self.assertIn("torchaudio==2.11.0", observed["yaml"])
         self.assertEqual(spec.verification, "unverified")
 
     @patch("sunshinecloud.runtime.ensure_core_tools")
