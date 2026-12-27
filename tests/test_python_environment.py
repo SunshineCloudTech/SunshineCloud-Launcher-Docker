@@ -229,7 +229,9 @@ class PythonEnvironmentTest(unittest.TestCase):
                     return subprocess.CompletedProcess(command, 0, "numpy==2.1.0\n")
                 return subprocess.CompletedProcess(command, 0, "")
 
-            with patch.object(python_env, "_ensure_uv"), patch.object(
+            with patch.object(python_env, "_ensure_uv"), patch(
+                "sunshinecloud.runtime.run", side_effect=fake_run
+            ), patch.object(
                 python_env, "run", side_effect=fake_run
             ), patch.object(
                 python_env, "inspect_python",
@@ -240,6 +242,7 @@ class PythonEnvironmentTest(unittest.TestCase):
                     dependency_input="requirements.txt@abc123",
                 )
 
+            self.assertEqual(commands[0][0], python_env.MICROMAMBA)
             self.assertEqual(commands[0][1:3], ["env", "update"])
             self.assertEqual(len(yaml_inputs), 1)
             self.assertIn("pip:", yaml_inputs[0])
