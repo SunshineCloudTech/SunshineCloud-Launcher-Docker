@@ -38,7 +38,7 @@ class ApplicationDeploymentWorkflowStructureTest(unittest.TestCase):
         self.assertIn('"UV_INDEX": spec.index_url', runtime)
         self.assertIn('"UV_DEFAULT_INDEX": "https://pypi.org/simple"', runtime)
         self.assertIn('"UV_INDEX_STRATEGY": "first-index"', runtime)
-        self.assertIn('"python=3.13", "pip"', runtime)
+        self.assertIn("Keep Base intentionally empty.", runtime)
 
     def test_pytorch_family_workflow_checks_compiled_architecture_policy(self):
         workflow = (

@@ -55,8 +55,6 @@ class RuntimeTest(unittest.TestCase):
                 commands.append(command)
                 executable = Path(command[0]).name
                 tool = "uv" if executable.startswith(".uv.") or executable == "uv" else "micromamba"
-                if command[1:2] == ["run"]:
-                    return subprocess.CompletedProcess(command, 0, "3.13\n")
                 version = "uv 0.14.0" if tool == "uv" else "2.10.0"
                 return subprocess.CompletedProcess(command, 0, version + "\n")
 
@@ -70,9 +68,8 @@ class RuntimeTest(unittest.TestCase):
             self.assertEqual(record["micromamba"]["release"], "2.10.0-1")
             self.assertEqual(record["uv"]["archive_sha256"], "a" * 64)
             self.assertEqual(record["base_environment"]["root_prefix"], str(base))
-            self.assertEqual(record["base_environment"]["python"], "3.13")
-            self.assertTrue(any(command[1:2] == ["install"] for command in commands if Path(command[0]).name == "micromamba"))
-            self.assertTrue(any(command[1:2] == ["run"] for command in commands if Path(command[0]).name == "micromamba"))
+            self.assertEqual(record["base_environment"]["python"], "not-installed")
+            self.assertFalse((base / "bin" / "python").exists())
             self.assertTrue(any(command[1:] == ["info"] for command in commands if Path(command[0]).name == "micromamba"))
             self.assertFalse(any(command[1:3] == ["install", "--name"] for command in commands))
             self.assertEqual(

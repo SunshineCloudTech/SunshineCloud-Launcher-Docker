@@ -27,7 +27,7 @@ Use one root prefix:
 ```
 
 1. Set `MAMBA_ROOT_PREFIX=/opt/sunshinecloud` for every Core/CLI/Supervisor-side Micromamba invocation, and prepend `/opt/sunshinecloud/bin` to that child process's `PATH` so Micromamba can resolve the release-bundled `uv` executable for its native `use_uv` integration. For backend-specific PyTorch installation, set `UV_INDEX` to the selected official PyTorch wheel index (primary) and `UV_DEFAULT_INDEX=https://pypi.org/simple` (official PyPI fallback); never reverse the priority or place `--index-url`/index URLs in a Micromamba YAML `pip:` requirement list. Use documented uv variables/config for package options: `UV_BUILD_CONSTRAINT` for build constraints, `UV_CONFIG_FILE` with `[pip] no-deps = true` for no-deps installs, and `UV_NO_INDEX`/`UV_FIND_LINKS` for a local wheelhouse.
-2. Initialize the Base environment with a platform Python (currently 3.13) and pip. Base is a real Conda environment; it is not an application runtime.
+2. Keep Micromamba Base intentionally empty. Micromamba is a standalone executable and does not require Base Python or pip. Preserve any legacy Base Python found during an upgrade without modifying or using it; all application Python/pip packages belong only in named app environments.
 3. Create application environments using `micromamba create -n <app>`; their canonical paths are `/opt/sunshinecloud/envs/<app>`.
 4. Enable native uv-backed pip installation through root-prefix configuration `use_uv: true`. Python requirements are submitted through Micromamba environment YAML `pip:` sections; do not bypass this with a separate `uv pip install` implementation.
 5. Use Micromamba 2.5.0 or newer for native uv package inventory support (the fix is included in the bundled 2.10.0 release). Verify Python distribution metadata and Micromamba's integrated inventory; neither should be replaced by assumptions from a single package database.
@@ -47,7 +47,7 @@ Use one root prefix:
 
 - `micromamba env list` and `micromamba run -n <app>` become the standard discovery and execution interface.
 - Python package installation uses Micromamba's native uv integration; YAML `pip:` entries contain package requirements only, never arbitrary CLI flags. PyTorch index selection is `UV_INDEX` primary and official PyPI is `UV_DEFAULT_INDEX` fallback. Build constraints, no-deps, and wheelhouse options use documented uv environment variables/configuration. Micromamba 2.5.0+ includes uv package inventory support; the bundled version is 2.10.0. No mirror or Proxy Index is configured.
-- Base Python, root-prefix config, named environment paths, user homes, ownership, permissions, backup/rollback, and exact-head integration tests become mandatory installer acceptance criteria.
+- Empty Base, root-prefix config, named environment paths, user homes, ownership, permissions, backup/rollback, and exact-head integration tests become mandatory installer acceptance criteria.
 
 ## Evidence and implementation tracking
 

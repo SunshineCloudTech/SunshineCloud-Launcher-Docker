@@ -184,48 +184,28 @@ def initialize_core_tools(base: Path = Path("/opt/sunshinecloud")) -> dict:
             replaced.append(tool)
 
         _configure_micromamba_root(base)
-        # ADR-002 defines a real Base environment with Python 3.13 and pip.
-        # Existing Base Python is treated as legacy state and is never changed.
-        legacy_base_python = any(
+        # Micromamba is a standalone executable: its root prefix is a cache and
+        # named-environment container, not a Python runtime. Keep Base empty.
+        run(
+            [MICROMAMBA, "info"],
+            env={"MAMBA_ROOT_PREFIX": str(base)},
+        )
+        base_python_present = any(
             candidate.exists() or candidate.is_symlink()
             for candidate in (bin_dir / "python", bin_dir / "python3")
         )
         conda_meta = base / "conda-meta"
         if conda_meta.is_dir():
-            legacy_base_python = legacy_base_python or any(conda_meta.glob("python-*.json"))
-        if not legacy_base_python:
-            run(
-                [
-                    MICROMAMBA, "install", "--yes", "--prefix", str(base),
-                    "--channel", "conda-forge", "--strict-channel-priority",
-                    "python=3.13", "pip",
-                ],
-                env={"MAMBA_ROOT_PREFIX": str(base)},
-            )
-            base_python = run(
-                [
-                    MICROMAMBA, "run", "--prefix", str(base), "python",
-                    "-c", "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')",
-                ],
-                env={"MAMBA_ROOT_PREFIX": str(base)},
-            ).stdout.strip()
-            if base_python != "3.13":
-                raise SunshineCloudError(
-                    f"Micromamba Base Python must be 3.13 after initialization; detected {base_python!r}"
-                )
-        else:
-            logging.getLogger("sunshinecloud.runtime").warning(
-                "legacy Python detected in Micromamba Base; leaving it untouched. "
-                "Platform application dependencies must use named environments."
-            )
-        run(
-            [MICROMAMBA, "info"],
-            env={"MAMBA_ROOT_PREFIX": str(base)},
-        )
+            base_python_present = base_python_present or any(conda_meta.glob("python-*.json"))
         package_tools["base_environment"] = {
             "root_prefix": str(base),
-            "python": "legacy-present" if legacy_base_python else "3.13",
+            "python": "legacy-present" if base_python_present else "not-installed",
         }
+        if base_python_present:
+            logging.getLogger("sunshinecloud.runtime").warning(
+                "legacy Python detected in Micromamba Base; leaving it untouched. "
+                "Platform Python dependencies must use named application environments."
+            )
         record_install(record_path, package_tools)
     except Exception as install_error:
         for tool in reversed(replaced):
