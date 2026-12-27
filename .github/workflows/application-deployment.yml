@@ -212,6 +212,7 @@ jobs:
           test "$actual_commit" = "82a973c04367123ae98bd9abdf80d9eda9b910e2"
           printf 'Verified AUTOMATIC1111 commit as sdwebui: %s\\n' "$actual_commit"
           sudo env BACKEND="$BACKEND" python3 - <<'PY'
+          import hashlib
           import json
           from pathlib import Path
           import os
@@ -224,8 +225,12 @@ jobs:
           preload = state["preloaded_model"]
           assert preload["id"] == "meinamix-v11", preload
           assert preload["sha256"] == "e41d394706ad1147c779b01545ba56b996cb6bd302f4ccfde72d168df716b365", preload
-          assert Path(preload["target_path"]).is_symlink(), preload
-          assert Path(preload["target_path"]).resolve() == Path(preload["storage_path"]).resolve(), preload
+          target = Path(preload["target_path"])
+          store = Path(preload["storage_path"])
+          assert target.is_symlink() and target.resolve() == store.resolve(), preload
+          assert hashlib.sha256(store.read_bytes()).hexdigest() == preload["sha256"], preload
+          registry = json.loads(Path("/var/lib/sunshinecloud/models/registry.json").read_text())
+          assert "automatic1111" in registry["models"]["meinamix-v11"]["references"], registry
           assert state["service_state"] == "installed", state
           print(json.dumps({k: state[k] for k in ("backend", "commit", "model_state", "service_state")}, indent=2))
           PY
