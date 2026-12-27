@@ -277,6 +277,29 @@ class RuntimeTest(unittest.TestCase):
         run_mock.assert_not_called()
 
     @patch("sunshinecloud.runtime.ensure_core_tools")
+    @patch("sunshinecloud.runtime.run")
+    def test_requirements_file_cli_options_are_rejected_instead_of_becoming_packages(
+        self, run_mock, _ensure_mock
+    ):
+        with tempfile.TemporaryDirectory() as directory:
+            requirement = Path(directory) / "requirements.txt"
+            requirement.write_text(
+                "--build-constraints /tmp/constraints.txt\n"
+                "--no-deps\n"
+                "https://github.com/openai/CLIP/archive/example.zip\n",
+                encoding="utf-8",
+            )
+            environment = Path(directory) / "envs" / "forge"
+            (environment / "bin").mkdir(parents=True)
+            (environment / "bin" / "python").touch()
+            with self.assertRaisesRegex(
+                SunshineCloudError,
+                "declare option-bearing URL packages in manifest.python_packages",
+            ):
+                runtime.install_python_requirements(environment, [requirement])
+        run_mock.assert_not_called()
+
+    @patch("sunshinecloud.runtime.ensure_core_tools")
     @patch("sunshinecloud.runtime.subprocess.run")
     def test_requirements_failure_preserves_full_command_output(
         self, subprocess_mock, _ensure_mock
