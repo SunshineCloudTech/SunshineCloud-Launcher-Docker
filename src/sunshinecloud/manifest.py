@@ -11,6 +11,7 @@ from .errors import UnsupportedApplicationError
 _APP_ID = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
+SUPPORTED_COMPUTE_BACKENDS = ("cpu", "cuda-12.6", "cuda-12.8", "cuda-13.0")
 _VERSION = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 _ALLOWED_PLACEHOLDERS = {"application", "environment", "data"}
@@ -196,6 +197,10 @@ class Manifest:
                 or any(not isinstance(item, str) for item in backends)
                 or len(set(backends)) != len(backends)):
             raise ValueError("runtime.compute_backends must be a non-empty list of unique backend IDs")
+        if set(backends) != set(SUPPORTED_COMPUTE_BACKENDS):
+            raise ValueError(
+                "runtime.compute_backends must be exactly CPU, CUDA 12.6, CUDA 12.8, and CUDA 13.0"
+            )
         if set(backends) != set(pytorch_raw):
             raise ValueError("runtime.pytorch must define exactly the declared compute backends")
         pytorch = {backend: _torch_spec(backend, spec) for backend, spec in pytorch_raw.items()}
@@ -491,7 +496,7 @@ def _torch_spec(backend: str, value: object) -> TorchSpec:
     }.get(backend)
     if expected_index is None or index_url != expected_index:
         raise ValueError(f"runtime.pytorch.{backend} has an unsupported official wheel index")
-    expected_cuda = {"cuda-12.1": "12.1", "cuda-12.6": "12.6", "cuda-12.8": "12.8", "cuda-13.0": "13.0", "cuda-13.2": "13.2"}.get(backend)
+    expected_cuda = {"cuda-12.6": "12.6", "cuda-12.8": "12.8", "cuda-13.0": "13.0"}.get(backend)
     if spec.get("cuda") != expected_cuda:
         raise ValueError(f"runtime.pytorch.{backend}.cuda does not match the backend")
     if spec["verification"] not in ("verified", "unverified"):
