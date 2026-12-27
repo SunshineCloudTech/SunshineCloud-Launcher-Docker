@@ -1,5 +1,6 @@
 import hashlib
 import json
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -91,6 +92,12 @@ class ModelManagerTest(unittest.TestCase):
         target_path = self.data_root / self.spec.target_directory / self.spec.filename
         self.assertEqual(result["state"], "ready")
         self.assertEqual(store_path.read_bytes(), self.content)
+        for directory in (
+            self.data_root,
+            self.data_root / "models",
+            self.data_root / "models" / "Stable-diffusion",
+        ):
+            self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o750)
         self.assertTrue(target_path.is_symlink())
         self.assertEqual(target_path.resolve(), store_path.resolve())
         download.assert_called_once()
