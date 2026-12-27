@@ -9,6 +9,11 @@ on:
       - ".github/workflows/install-scripts.yml"
       - "README.md"
       - "docs/INSTALL.md"
+      - "src/sunshinecloud/**"
+      - "tests/test_*.py"
+      - "debian/**"
+      - "pyproject.toml"
+      - "Makefile"
   pull_request:
     paths:
       - "scripts/**"
@@ -16,6 +21,11 @@ on:
       - ".github/workflows/install-scripts.yml"
       - "README.md"
       - "docs/INSTALL.md"
+      - "src/sunshinecloud/**"
+      - "tests/test_*.py"
+      - "debian/**"
+      - "pyproject.toml"
+      - "Makefile"
   workflow_dispatch:
 
 permissions:
