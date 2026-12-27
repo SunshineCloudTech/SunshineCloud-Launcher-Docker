@@ -320,7 +320,9 @@ def application_lifecycle(argv: list[str]) -> int:
         if args.command == "uninstall":
             authorize_command("uninstall")
             uninstall_record_path = Path("/var/lib/sunshinecloud/apps") / f"{args.application}.json"
-            if uninstall_record_path.is_symlink():
+            if uninstall_record_path.is_symlink() or (
+                uninstall_record_path.exists() and not uninstall_record_path.is_file()
+            ):
                 raise SunshineCloudError(f"installation record path is unsafe: {uninstall_record_path}")
             installed_backend = (
                 _read_install_record(adapter).get("backend")
