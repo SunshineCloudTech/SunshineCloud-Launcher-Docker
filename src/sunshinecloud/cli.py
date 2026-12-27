@@ -240,7 +240,7 @@ def application_lifecycle(argv: list[str]) -> int:
                 postcondition=lambda: _verify_operation(adapter, "install"),
             ) as log_path:
                 print(f"Deployment log: {log_path}", file=sys.stderr)
-                _validate_host_backend(backend)
+                _validate_host_backend(adapter, backend)
                 adapter.install(backend)
                 model = ensure_preloaded_model(adapter.manifest, model_id)
             print(f"{args.application}: installed (model {model['id']} ready)")
@@ -265,7 +265,7 @@ def application_lifecycle(argv: list[str]) -> int:
             authorize_command("restart")
             installed_backend = _read_install_record(adapter).get("backend")
             with _operation_manager().run(args.application, "restart", installed_backend, ["restart", args.application], precondition=lambda: _validate_operation(adapter, "restart"), postcondition=lambda: _verify_operation(adapter, "restart")):
-                _validate_host_backend(installed_backend, require_gpu=True)
+                _validate_host_backend(adapter, installed_backend, require_gpu=True)
                 verify_preloaded_model(adapter.manifest)
                 adapter.restart()
             print(f"{args.application}: restarted")
