@@ -1,8 +1,8 @@
 # SunshineCloud AI Platform — Development Roadmap V1.0
 
 **Status:** Authoritative delivery sequence.  
-**Current stage:** P2.5 Forge adapter implementation and acceptance. PR #37 is Draft/Open; the 12-combination deployment matrix now creates jobs, but exact-head package/installer/ABI/deployment acceptance remains pending. Hardware metadata #109 and V1.0 F04/F07 #110/#111 are still open.  
-**Last reconciled:** 2026-12-26; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for exact evidence.
+**Current stage:** P2.5 Forge adapter implementation and acceptance. PR #37 is Draft/Open; the 12-combination deployment matrix now creates jobs, but exact-head package/installer/ABI/deployment acceptance remains pending. Hardware/driver policy #109, full F04 #110 and generic F07 #111 remain open; the initial shared model-preload slice is tracked by #112 and A1111 path compatibility by #113.  
+**Last reconciled:** 2026-12-27; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for exact evidence.
 
 ## 1. Numbering policy: sequence versus capability groups
 
@@ -34,9 +34,9 @@ P1 completion does not imply all V1.0 functional modules are complete. P1 establ
 | **P2.2 Shared lifecycle foundation** | Generic adapter registration/capabilities, operation records/outcomes, command execution, shared lifecycle primitives, logs/redaction and permission/path contracts. | P2.1 | Core contract and failure-path tests; real package/deployment checks for changed surfaces. |
 | **P2.3 Python runtime/dependency primitives** | Micromamba-owned prefixes, uv inside managed environments, manifest runtime policy, dependency installation/inventory and ownership/rollback validation. | P2.2 | Real Micromamba + uv integration, isolation/ownership/rollback, package and supported OS checks. |
 | **P2.4 ComfyUI adapter** | Independent ComfyUI manifest/adapter, pinned upstream/dependencies, CPU/CUDA software setup, service/readiness and data lifecycle. | P2.2, P2.3 | Exact-head package/installer/deployment matrix and app-specific lifecycle evidence; merged PR #33. |
-| **P2.5 Forge adapter** | Independent Forge manifest/adapter, pinned dependencies/auxiliary repositories, upstream bootstrap bypass, service/readiness, data/config_states safety, rollback, and complete PyTorch family across CPU/cu126/cu128/cu130 for all three adapters. | P2.2, P2.3; P2.4 provides regression surface, not implementation inheritance | Exact-head package/installer/ABI checks and all 12 app/backend deployment combinations pass; child Issues and final gate close with evidence. The previous zero-job workflow defect is repaired; fresh runs are pending. |
+| **P2.5 Forge adapter** | Independent Forge manifest/adapter, pinned dependencies/auxiliary repositories, upstream bootstrap bypass, service/readiness, data/config_states safety, rollback, and complete PyTorch family across CPU/cu126/cu128/cu130 for all three adapters, install-time model preload and A1111 legacy source-path conflict handling. | P2.2, P2.3; P2.4 provides regression surface, not implementation inheritance | Exact-head package/installer/ABI checks and all 12 app/backend deployment combinations pass; child Issues and final gate close with evidence. The previous zero-job workflow defect is repaired; fresh runs are pending. |
 | **P2.6 Cross-application integration** | Three-app isolation and simultaneous operation, independent environments/accounts/ports/data, locks, operation records, upgrade/reconfigure/uninstall and rollback interactions. | P2.4 and P2.5 accepted | Issues #47–#51 and full cross-app regression matrix pass on final head. |
-| **P2.7 V1.0 release gate** | Full F01–F09 acceptance, F04 Model Management, F05 hardware/driver policy, F07 generic User Data Management, support matrix, clean install/upgrade/recovery/uninstall, security/data review, release docs/assets and sign-off. | P2.4–P2.6 and required functional modules | Issues #52–#55 plus #109/#110/#111 and all mandatory F01–F09 criteria pass; Release artifacts/checksums verified; known limitations published. |
+| **P2.7 V1.0 release gate** | Full F01–F09 acceptance, F04 Model Management, F05 hardware/driver policy, F07 generic User Data Management, support matrix, clean install/upgrade/recovery/uninstall, security/data review, release docs/assets and sign-off. | P2.4–P2.6 and required functional modules | Issues #52–#55 plus #109/#110/#111/#112/#113 and all mandatory F01–F09 criteria pass; Release artifacts/checksums verified; known limitations published. |
 
 ### Stage dependencies
 
@@ -65,7 +65,7 @@ F01–F09 are product requirements, not stage names. A stage may contribute to s
 
 - F01/F02: shared platform contracts and application lifecycle.
 - F03/F05: runtime and hardware capabilities, with evidence levels kept distinct.
-- F04/F07: model and user-data domain; generic model-management scope is not satisfied by an A1111-only convenience download command. F04 implementation is tracked by #110; generic F07 backup/restore/retention/migration/purge is tracked by #111.
+- F04/F07: model and user-data domain; generic model-management scope is not satisfied by an A1111-only convenience download command. The #112 install-time shared model-preload slice is a prerequisite/bootstrap, not full F04. Provider/catalog/task lifecycle, scan/register, broader format support, and reference-aware safe deletion remain in #110; generic F07 backup/restore/retention/migration/purge is tracked by #111.
 - F06/F08: service abstraction, diagnostics, logging, health and redaction.
 - F09: packages, Release assets, supported installation/upgrade/removal.
 
