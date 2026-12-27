@@ -116,6 +116,8 @@ def _ensure_shared_model(spec: ModelSpec) -> Path:
             raise OperationError(
                 f"existing shared model does not match the manifest SHA-256: {store_path}"
             )
+        os.chown(store_path, 0, 0)
+        os.chmod(store_path, 0o644)
         return store_path
 
     staging = Path(tempfile.mkdtemp(prefix=f".{spec.id}.staging-", dir=store_directory))
