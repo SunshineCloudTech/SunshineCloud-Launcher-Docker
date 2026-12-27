@@ -46,7 +46,7 @@ class AdapterLifecycleTest(unittest.TestCase):
             code = command[-1]
             self.assertIn("torch.version.cuda == '12.8'", code)
             self.assertIn("torchaudio.__version__", code)
-            self.assertIn("'sm_50' in (torch._C._cuda_getArchFlags() or '').split()", code)
+            self.assertIn("'sm_60' in (torch._C._cuda_getArchFlags() or '').split()", code)
             self.assertNotIn("torch.cuda.is_available()", code)
             self.assertNotIn("torch.cuda.synchronize()", code)
 
@@ -329,7 +329,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                     patch("sunshinecloud.adapters.automatic1111._has_checkpoint",
                           return_value=False), \
                     patch("sunshinecloud.adapters.automatic1111.supervisor.control") as control:
-                with self.assertRaisesRegex(SunshineCloudError, "no Stable Diffusion checkpoint"):
+                with self.assertRaisesRegex(SunshineCloudError, "no verified preload checkpoint"):
                     adapter.start()
             control.assert_not_called()
 
