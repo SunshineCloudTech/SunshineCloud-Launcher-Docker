@@ -162,9 +162,7 @@ class ManifestTest(unittest.TestCase):
                 str(fresh),
             )
 
-            legacy.mkdir(parents=True)
-            ((legacy / ".git").mkdir())
-            (legacy / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+            self._make_a1111_git_checkout(legacy)
             self.assertEqual(
                 _resolve_automatic1111_application_path(
                     str(fresh), expected_repository="https://github.com/AUTOMATIC1111/stable-diffusion-webui.git",
