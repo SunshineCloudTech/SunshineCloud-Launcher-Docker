@@ -24,7 +24,7 @@
 - Micromamba owns platform-managed Python environment prefixes; uv installs packages only inside the managed environment.
 - Supervisor is accessed through the platform service interface, not directly from Core application logic.
 - Existing A1111 source `/apps/automatic1111` and environment `/opt/sunshinecloud/envs/automatic1111` remain supported and are never silently moved or removed.
-- New source roots: `/app/stable-diffusion-webui/`, `/app/stable-diffusion-webui-forge/`, `/app/stable-diffusion-comfyui/`.
+- Fresh source roots: `/app/stable-diffusion-webui/`, `/app/stable-diffusion-webui-forge/`, `/app/stable-diffusion-comfyui/`. If only a valid legacy `/apps/automatic1111` Git checkout exists, use it in place; if both A1111 paths exist or the legacy tree is unsafe, fail safely without moving or deleting either.
 - New named Micromamba environments: `/opt/sunshinecloud/envs/<app>/`; root prefix `/opt/sunshinecloud` with Base Python 3.13, shared `pkgs/`, and `use_uv: true`; user data: `/var/lib/sunshinecloud/<app>/`; config: `/etc/sunshinecloud/`; Supervisor config: `/etc/supervisor/conf.d/`.
 - Ordinary upgrade/uninstall preserves user data. Purge is explicit, scoped, and confirmed.
 - Any migration includes preflight, backup, verification, rollback, and compatibility tests.
