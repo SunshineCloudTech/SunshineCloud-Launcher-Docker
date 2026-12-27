@@ -46,6 +46,7 @@ class AdapterLifecycleTest(unittest.TestCase):
             code = command[-1]
             self.assertIn("torch.version.cuda == '12.8'", code)
             self.assertIn("torchaudio.__version__", code)
+            self.assertIn("'sm_60' in (torch._C._cuda_getArchFlags() or '').split()", code)
             self.assertNotIn("torch.cuda.is_available()", code)
             self.assertNotIn("torch.cuda.synchronize()", code)
 
@@ -65,6 +66,19 @@ class AdapterLifecycleTest(unittest.TestCase):
             self.assertNotIn("torch.cuda.is_available()", code)
             self.assertNotIn("torch.cuda.synchronize()", code)
 
+    def test_cuda_13_environment_validation_requires_turing_wheel_architecture(self):
+        manifest = load_manifest("automatic1111")
+        with tempfile.TemporaryDirectory() as directory:
+            environment = Path(directory)
+            with patch(
+                "sunshinecloud.adapters.automatic1111.run",
+                return_value=SimpleNamespace(stdout=""),
+            ) as run_mock:
+                _validate_environment(environment, manifest, "cuda-13.0")
+            code = run_mock.call_args.args[0][-1]
+            self.assertIn("torch.version.cuda == '13.0'", code)
+            self.assertIn("'sm_75' in (torch._C._cuda_getArchFlags() or '').split()", code)
+            self.assertNotIn("torch.cuda.is_available()", code)
     def test_torch_load_compatibility_patch_is_idempotent(self):
         with tempfile.TemporaryDirectory() as directory:
             application = Path(directory)
