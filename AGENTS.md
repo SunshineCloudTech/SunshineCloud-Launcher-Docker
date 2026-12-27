@@ -55,7 +55,7 @@ Preferred official references:
 - Use official PyTorch as the primary index (`UV_INDEX=<selected PyTorch wheel index>`) and official PyPI as the default/fallback (`UV_DEFAULT_INDEX=https://pypi.org/simple`). This preserves PyTorch wheel priority while resolving ordinary dependencies from PyPI. Do not reverse this priority, introduce mirrors, proxy indexes, or third-party artifact URLs.
 - Every application has an independent service account, environment, data directory, lock, and lifecycle state.
 - Preserve user data on normal upgrade/uninstall. Destructive purge must be explicit.
-- Keep source, environment, configuration, and user data separate. Do not silently move or delete existing installations.
+- Keep source, environment, configuration, and user data separate. Fresh A1111 source is `/app/stable-diffusion-webui`; preserve and use a valid existing `/apps/automatic1111` checkout in place only when the fresh path is absent. If both paths exist or the legacy tree is unsafe, fail safely; never move/delete either tree silently. All named environments use `/opt/sunshinecloud/envs/<app>`. Do not silently move or delete existing installations.
 - Upgrades and migrations require preflight, backup, validation, atomic switch, rollback, and restoration of the prior service state.
 
 ## 5. PyTorch and CUDA acceptance rules
