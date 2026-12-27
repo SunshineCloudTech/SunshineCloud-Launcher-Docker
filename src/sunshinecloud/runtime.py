@@ -641,9 +641,8 @@ def install_pytorch(environment: Path, spec: TorchSpec) -> None:
     specs = [
         f"torch=={spec.torch}",
         f"torchvision=={spec.torchvision}",
+        f"torchaudio=={spec.torchaudio}",
     ]
-    if spec.torchaudio is not None:
-        specs.append(f"torchaudio=={spec.torchaudio}")
     _install_uv_specs(
         Path(environment),
         specs,
