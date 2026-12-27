@@ -206,7 +206,7 @@ def application_lifecycle(argv: list[str]) -> int:
                     adapter.install(backend, defer_start=True)
                     model = ensure_preloaded_model(adapter.manifest, install_model_id)
                     _validate_host_backend(adapter, backend, require_gpu=True)
-                    adapter.start()
+                    _start_and_verify_adapter(adapter)
                 print(f"{args.application}: {adapter.status()} (model {model['id']} ready)")
             else:
                 installed_backend = _read_install_record(adapter).get("backend")
@@ -236,7 +236,7 @@ def application_lifecycle(argv: list[str]) -> int:
                         if model_id
                         else verify_preloaded_model(adapter.manifest)
                     )
-                    adapter.start()
+                    _start_and_verify_adapter(adapter)
                 print(f"{args.application}: {adapter.status()} (model {model['id']} ready)")
             return 0
         if args.command == "install":
@@ -276,7 +276,7 @@ def application_lifecycle(argv: list[str]) -> int:
             with _operation_manager().run(args.application, "start", installed_backend, ["start", args.application], precondition=lambda: _validate_operation(adapter, "start"), postcondition=lambda: _verify_operation(adapter, "start")):
                 _validate_host_backend(adapter, installed_backend, require_gpu=True)
                 verify_preloaded_model(adapter.manifest)
-                adapter.start()
+                _start_and_verify_adapter(adapter)
             print(f"{args.application}: started")
             return 0
         if args.command == "stop":
