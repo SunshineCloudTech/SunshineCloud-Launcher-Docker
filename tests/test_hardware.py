@@ -151,7 +151,7 @@ class HardwareTest(unittest.TestCase):
     def test_host_check_is_deferred_without_visible_gpu(self):
         for backend in ("cuda-12.6", "cuda-12.8", "cuda-13.0"):
             with self.subTest(backend=backend):
-                result = validate_cuda_backend_host(backend, {
+                result = self.validate_host(backend, {
                     "gpu_present": False,
                     "driver_version": None,
                     "compute_capabilities": [],
