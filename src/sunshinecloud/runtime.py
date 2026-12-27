@@ -503,10 +503,13 @@ def _write_pytorch_uv_policy(environment: Path, spec: TorchSpec) -> None:
     if parsed.scheme != "https" or parsed.netloc != "download.pytorch.org" or not parsed.path.startswith("/whl/"):
         raise SunshineCloudError(f"unsupported PyTorch wheel index URL: {spec.index_url!r}")
 
+    wheel_channel = parsed.path.rstrip("/").split("/")[-1]
+    if wheel_channel != "cpu" and not re.fullmatch(r"cu\\d{3}", wheel_channel):
+        raise SunshineCloudError(f"unsupported PyTorch wheel channel: {wheel_channel!r}")
     constraints = (
-        f"torch=={spec.torch}\n"
-        f"torchvision=={spec.torchvision}\n"
-        f"torchaudio=={spec.torchaudio}\n"
+        f"torch=={spec.torch}+{wheel_channel}\n"
+        f"torchvision=={spec.torchvision}+{wheel_channel}\n"
+        f"torchaudio=={spec.torchaudio}+{wheel_channel}\n"
     )
     constraints_path = environment / _PYTORCH_UV_CONSTRAINTS_FILE
     policy_path = environment / _PYTORCH_UV_POLICY_FILE
@@ -518,6 +521,7 @@ def _write_pytorch_uv_policy(environment: Path, spec: TorchSpec) -> None:
         "default_index_url": "https://pypi.org/simple",
         "index_strategy": "first-index",
         "constraints_file": _PYTORCH_UV_CONSTRAINTS_FILE,
+        "wheel_channel": wheel_channel,
         "torch": spec.torch,
         "torchvision": spec.torchvision,
         "torchaudio": spec.torchaudio,
@@ -572,10 +576,17 @@ def _pytorch_uv_environment(environment: Path) -> dict[str, str]:
     constraints_path = environment / _PYTORCH_UV_CONSTRAINTS_FILE
     if constraints_path.is_symlink() or not constraints_path.is_file():
         raise SunshineCloudError(f"PyTorch uv constraints file is missing or unsafe: {constraints_path}")
+    wheel_channel = policy.get("wheel_channel")
+    if not isinstance(wheel_channel, str) or (
+        wheel_channel != "cpu" and not re.fullmatch(r"cu\\d{3}", wheel_channel)
+    ):
+        raise SunshineCloudError(f"unsupported PyTorch wheel channel in policy: {policy_path}")
+    if parsed.path.rstrip("/").split("/")[-1] != wheel_channel:
+        raise SunshineCloudError(f"PyTorch wheel channel does not match index URL: {policy_path}")
     expected_constraints = (
-        f"torch=={policy['torch']}\n"
-        f"torchvision=={policy['torchvision']}\n"
-        f"torchaudio=={policy['torchaudio']}\n"
+        f"torch=={policy['torch']}+{wheel_channel}\n"
+        f"torchvision=={policy['torchvision']}+{wheel_channel}\n"
+        f"torchaudio=={policy['torchaudio']}+{wheel_channel}\n"
     )
     try:
         actual_constraints = constraints_path.read_text(encoding="utf-8")
@@ -585,10 +596,11 @@ def _pytorch_uv_environment(environment: Path) -> dict[str, str]:
         raise SunshineCloudError(f"PyTorch uv constraints do not match policy: {constraints_path}")
     if default_index_url != "https://pypi.org/simple" or index_strategy != "first-index":
         raise SunshineCloudError(f"unsupported PyTorch uv index policy: {policy_path}")
+    # Only the initial PyTorch install uses the dedicated wheel index. Later
+    # requirements use PyPI plus exact local-version constraints so common
+    # packages (e.g. setuptools) can resolve from PyPI without changing torch.
     return {
-        "UV_INDEX": index_url,
         "UV_DEFAULT_INDEX": default_index_url,
-        "UV_INDEX_STRATEGY": index_strategy,
         "UV_CONSTRAINT": str(constraints_path),
     }
 
@@ -816,7 +828,14 @@ def install_pytorch(environment: Path, spec: TorchSpec) -> None:
         spec.index_url,
     )
     _write_pytorch_uv_policy(Path(environment), spec)
-    _install_uv_specs(Path(environment), specs)
+    pytorch_uv_environment = _pytorch_uv_environment(Path(environment))
+    pytorch_uv_environment.update(
+        {
+            "UV_INDEX": spec.index_url,
+            "UV_INDEX_STRATEGY": "first-index",
+        }
+    )
+    _install_uv_specs(Path(environment), specs, uv_environment=pytorch_uv_environment)
 
 
 def record_install(path: Path, data: dict) -> None:

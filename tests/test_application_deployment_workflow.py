@@ -36,10 +36,11 @@ class ApplicationDeploymentWorkflowStructureTest(unittest.TestCase):
         self.assertIn("Fresh A1111 source is", rules)
         runtime = (repository / "src/sunshinecloud/runtime.py").read_text(encoding="utf-8")
         self.assertIn('"index_url": spec.index_url', runtime)
-        self.assertIn('"UV_INDEX": index_url', runtime)
+        self.assertIn('"UV_INDEX": spec.index_url', runtime)
+        self.assertIn('"UV_INDEX_STRATEGY": "first-index"', runtime)
         self.assertIn('"UV_DEFAULT_INDEX": default_index_url', runtime)
-        self.assertIn('"UV_INDEX_STRATEGY": index_strategy', runtime)
         self.assertIn('"UV_CONSTRAINT": str(constraints_path)', runtime)
+        self.assertIn('f"torch=={spec.torch}+{wheel_channel}', runtime)
         self.assertIn('_PYTORCH_UV_CONSTRAINTS_FILE', runtime)
         self.assertIn("Keep Base intentionally empty:", rules)
 

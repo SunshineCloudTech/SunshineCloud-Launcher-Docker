@@ -312,7 +312,7 @@ class RuntimeTest(unittest.TestCase):
             )
             self.assertEqual(
                 constraints_path.read_text(encoding="utf-8"),
-                "torch==2.11.0\ntorchvision==0.26.0\ntorchaudio==2.11.0\n",
+                "torch==2.11.0+cu128\ntorchvision==0.26.0+cu128\ntorchaudio==2.11.0+cu128\n",
             )
             policy = json.loads((environment / runtime._PYTORCH_UV_POLICY_FILE).read_text(encoding="utf-8"))
             self.assertEqual(policy["index_url"], spec.index_url)
@@ -347,14 +347,14 @@ class RuntimeTest(unittest.TestCase):
 
             self.assertEqual(len(observed_envs), 2)
             for uv_environment in observed_envs:
-                self.assertEqual(uv_environment["UV_INDEX"], spec.index_url)
+                self.assertNotIn("UV_INDEX", uv_environment)
+                self.assertNotIn("UV_INDEX_STRATEGY", uv_environment)
                 self.assertEqual(uv_environment["UV_DEFAULT_INDEX"], "https://pypi.org/simple")
-                self.assertEqual(uv_environment["UV_INDEX_STRATEGY"], "first-index")
                 constraints_path = Path(uv_environment["UV_CONSTRAINT"])
                 self.assertTrue(constraints_path.is_file())
                 self.assertEqual(
                     constraints_path.read_text(encoding="utf-8"),
-                    "torch==2.11.0\ntorchvision==0.26.0\ntorchaudio==2.11.0\n",
+                    "torch==2.11.0+cpu\ntorchvision==0.26.0+cpu\ntorchaudio==2.11.0+cpu\n",
                 )
 
     @patch("sunshinecloud.runtime.ensure_core_tools")
@@ -492,13 +492,13 @@ class RuntimeTest(unittest.TestCase):
             self.assertEqual(
                 set(observed["uv_environment"]),
                 {
-                    "UV_INDEX", "UV_DEFAULT_INDEX", "UV_INDEX_STRATEGY", "UV_CONSTRAINT",
+                    "UV_DEFAULT_INDEX", "UV_CONSTRAINT",
                     "UV_BUILD_CONSTRAINT", "UV_CONFIG_FILE",
                 },
             )
             self.assertEqual(
                 observed["pytorch_constraints_path"].read_text(encoding="utf-8"),
-                "torch==2.11.0\ntorchvision==0.26.0\ntorchaudio==2.11.0\n",
+                "torch==2.11.0+cpu\ntorchvision==0.26.0+cpu\ntorchaudio==2.11.0+cpu\n",
             )
             self.assertFalse(observed["constraints_path"].parent.exists())
 
