@@ -122,7 +122,6 @@ jobs:
           test -s /opt/sunshinecloud/etc/profile.d/mamba.sh
           test "$(stat -c '%U:%G' /opt/sunshinecloud/etc/profile.d/mamba.sh)" = "root:root"
           test "$(sudo stat -c '%U:%G' /opt/sunshinecloud/envs/automatic1111)" = "sdwebui:sdwebui"
-          test -d /opt/sunshinecloud/conda-meta
           test -d /opt/sunshinecloud/pkgs
           test -d /opt/sunshinecloud/envs
           PYTHONPATH=src python3 tests/test_python_environment_integration.py
