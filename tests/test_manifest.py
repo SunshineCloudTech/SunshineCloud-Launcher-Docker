@@ -310,6 +310,29 @@ class ManifestTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     Manifest.from_dict(document)
 
+    def test_a1111_and_forge_pin_torch_2_11_compatible_clip_source(self):
+        for app_id in ("automatic1111", "forge"):
+            with self.subTest(app=app_id):
+                path = (
+                    Path(__file__).resolve().parents[1]
+                    / "src"
+                    / "sunshinecloud"
+                    / "manifests"
+                    / f"{app_id}.json"
+                )
+                document = json.loads(path.read_text(encoding="utf-8"))
+                urls = [
+                    package["url"]
+                    for package in document["runtime"]["dependencies"]["python_packages"]
+                ]
+                self.assertIn("packaging==25.0", urls)
+                self.assertIn(
+                    "https://github.com/openai/CLIP/archive/"
+                    "d05afc436d78f1c48dc0dbf8e5980a9d471f35f6.zip",
+                    urls,
+                )
+                self.assertFalse(any("d50d76daa670286dd6cacf3bcd80b5e4823fc8e1" in url for url in urls))
+
     def test_manifest_rejects_invalid_python_abi_and_cuda_hardware_metadata(self):
         invalid_mutations = (
             (
