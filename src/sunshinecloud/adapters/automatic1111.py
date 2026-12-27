@@ -5,7 +5,6 @@ import os
 import pwd
 import shutil
 import tempfile
-import time
 import urllib.error
 import urllib.request
 import uuid

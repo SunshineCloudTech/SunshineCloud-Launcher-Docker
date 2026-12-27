@@ -4,7 +4,6 @@ import logging
 import os
 import pwd
 import shutil
-import time
 import urllib.error
 import urllib.request
 import uuid

@@ -13,7 +13,6 @@ import pwd
 import re
 import shutil
 import stat
-import time
 import urllib.error
 import urllib.request
 import uuid
