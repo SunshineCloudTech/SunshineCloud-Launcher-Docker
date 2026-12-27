@@ -16,8 +16,9 @@ from .hardware import cuda_runtime_status, nvidia_status, validate_cuda_backend_
 from .logging import configure_logging, operation_log, read_operation_logs
 from .operation_manager import OperationManager
 from .manifest import list_manifests, load_manifest
-from .permissions import assert_no_symlink_components, authorize_command
-from .runtime import initialize_core_tools, run, sha256
+from .permissions import authorize_command
+from .runtime import initialize_core_tools
+from .models import ensure_preloaded_model, release_model_reference, verify_preloaded_model
 
 
 def adapter_for(application_id: str):
@@ -77,16 +78,14 @@ def build_parser() -> argparse.ArgumentParser:
         item.add_argument("application")
         if command in ("launch", "install", "upgrade"):
             item.add_argument("--backend", help="select an application-supported compute backend")
+        if command in ("launch", "install"):
+            item.add_argument("--model", help="preload a manifest-declared model during installation")
         if command == "logs":
             item.add_argument("--lines", type=int, default=200)
             item.add_argument("--operations", action="store_true", help="show the latest administrative operation log")
             item.add_argument("--list-operations", action="store_true", help="list saved administrative operation logs")
         if command == "uninstall":
             item.add_argument("--purge-data", action="store_true")
-
-    download = subcommands.add_parser("download-model")
-    download.add_argument("application", choices=("automatic1111",))
-    download.add_argument("model", choices=("meinamix-v11",))
 
     subcommands.add_parser("list")
     subcommands.add_parser("version")
@@ -123,64 +122,71 @@ def application_lifecycle(argv: list[str]) -> int:
 
         adapter = adapter_for(args.application)
         backend = _resolve_backend(adapter, getattr(args, "backend", None), config)
-        if args.command == "download-model":
-            authorize_command("download-model")
-            manifest = adapter.manifest
-            destination = Path(manifest.data_path) / "models" / "Stable-diffusion"
-            assert_no_symlink_components(destination)
-            destination.mkdir(parents=True, exist_ok=True)
-            account = pwd.getpwnam(manifest.user)
-            os.chown(destination, account.pw_uid, account.pw_gid)
-            os.chmod(destination, 0o2775)
-            filename = "meinamix_meinaV11.safetensors"
-            target = destination / filename
-            expected_sha256 = "54ef3e3610eee7f0f6c9f9b82eee26aa404598512d800494d1db344e3bc560b1"
-            if target.is_symlink():
-                raise SunshineCloudError(f"refusing to replace model symlink: {target}")
-            if target.exists():
-                if target.is_file() and sha256(target) == expected_sha256:
-                    print(f"{args.model}: already downloaded ({target})")
-                    return 0
-                raise SunshineCloudError(f"model destination already exists with unexpected content: {target}")
-            run(["aria2c", "--continue=true", "--max-connection-per-server=8", "--split=8", "--min-split-size=1M", f"--checksum=sha-256={expected_sha256}", "--allow-overwrite=false", "--auto-file-renaming=false", "--dir", str(destination), "--out", filename, "https://huggingface.co/digiplay/MeinaMix_v11/resolve/main/meinamix_meinaV11.safetensors"])
-            os.chown(target, account.pw_uid, account.pw_gid)
-            os.chmod(target, 0o644)
-            print(f"{args.model}: downloaded to {target}")
-            print("Run: sudo sunshinecloud-start automatic1111")
-            return 0
         if args.command == "launch":
             state = Path("/var/lib/sunshinecloud/apps") / f"{args.application}.json"
             authorize_command("launch", application_installed=state.is_file())
+            model_id = getattr(args, "model", None)
+            command = ["launch", args.application]
+            if backend:
+                command.extend(["--backend", backend])
+            if model_id:
+                command.extend(["--model", model_id])
             if not state.is_file():
-                with _operation_manager().run(args.application, "launch", backend, ["launch", args.application] + (["--backend", backend] if backend else []), precondition=lambda: _validate_operation(adapter, "launch", backend), postcondition=lambda: _verify_operation(adapter, "launch")) as log_path:
+                with _operation_manager().run(
+                    args.application,
+                    "launch",
+                    backend,
+                    command,
+                    precondition=lambda: _validate_operation(adapter, "launch", backend),
+                    postcondition=lambda: _verify_operation(adapter, "launch"),
+                ) as log_path:
                     print(f"Deployment log: {log_path}", file=sys.stderr)
                     adapter.install(backend)
-                    report = adapter.installation_report() if adapter.capabilities.installation_report else {}
-                    if report.get("model_state") == "missing":
-                        print(
-                            f"{args.application}: installed; service remains stopped "
-                            "because no Stable Diffusion checkpoint is present. "
-                            "Add a trusted model or run the model download command, "
-                            "then run sunshinecloud-start automatic1111."
-                        )
-                    else:
-                        adapter.start()
-                        print(f"{args.application}: {adapter.status()}")
-            else:
-                with _operation_manager().run(args.application, "start", None, ["start", args.application], precondition=lambda: _validate_operation(adapter, "start"), postcondition=lambda: _verify_operation(adapter, "start")):
+                    model = ensure_preloaded_model(adapter.manifest, model_id)
                     adapter.start()
-                print(f"{args.application}: {adapter.status()}")
+                print(f"{args.application}: {adapter.status()} (model {model['id']} ready)")
+            else:
+                with _operation_manager().run(
+                    args.application,
+                    "start",
+                    None,
+                    command,
+                    precondition=lambda: _validate_operation(adapter, "start"),
+                    postcondition=lambda: _verify_operation(adapter, "start"),
+                ):
+                    model = (
+                        ensure_preloaded_model(adapter.manifest, model_id)
+                        if model_id
+                        else verify_preloaded_model(adapter.manifest)
+                    )
+                    adapter.start()
+                print(f"{args.application}: {adapter.status()} (model {model['id']} ready)")
             return 0
         if args.command == "install":
             authorize_command("install")
-            with _operation_manager().run(args.application, "install", backend, ["install", args.application] + (["--backend", backend] if backend else []), precondition=lambda: _validate_operation(adapter, "install", backend), postcondition=lambda: _verify_operation(adapter, "install")) as log_path:
+            model_id = getattr(args, "model", None)
+            command = ["install", args.application]
+            if backend:
+                command.extend(["--backend", backend])
+            if model_id:
+                command.extend(["--model", model_id])
+            with _operation_manager().run(
+                args.application,
+                "install",
+                backend,
+                command,
+                precondition=lambda: _validate_operation(adapter, "install", backend),
+                postcondition=lambda: _verify_operation(adapter, "install"),
+            ) as log_path:
                 print(f"Deployment log: {log_path}", file=sys.stderr)
                 adapter.install(backend)
-            print(f"{args.application}: installed")
+                model = ensure_preloaded_model(adapter.manifest, model_id)
+            print(f"{args.application}: installed (model {model['id']} ready)")
             return 0
         if args.command == "start":
             authorize_command("start")
             with _operation_manager().run(args.application, "start", None, ["start", args.application], precondition=lambda: _validate_operation(adapter, "start"), postcondition=lambda: _verify_operation(adapter, "start")):
+                verify_preloaded_model(adapter.manifest)
                 adapter.start()
             print(f"{args.application}: started")
             return 0
@@ -193,6 +199,7 @@ def application_lifecycle(argv: list[str]) -> int:
         if args.command == "restart":
             authorize_command("restart")
             with _operation_manager().run(args.application, "restart", None, ["restart", args.application], precondition=lambda: _validate_operation(adapter, "restart"), postcondition=lambda: _verify_operation(adapter, "restart")):
+                verify_preloaded_model(adapter.manifest)
                 adapter.restart()
             print(f"{args.application}: restarted")
             return 0
@@ -214,6 +221,7 @@ def application_lifecycle(argv: list[str]) -> int:
             with _operation_manager().run(args.application, "upgrade", backend, ["upgrade", args.application] + (["--backend", backend] if backend else []), precondition=lambda: _validate_operation(adapter, "upgrade", backend), postcondition=lambda: _verify_operation(adapter, "upgrade")) as log_path:
                 print(f"Upgrade log: {log_path}", file=sys.stderr)
                 adapter.upgrade(backend)
+                verify_preloaded_model(adapter.manifest)
             print(f"{args.application}: upgraded")
             return 0
         if args.command == "reconfigure":
@@ -242,6 +250,8 @@ def application_lifecycle(argv: list[str]) -> int:
             with _operation_manager().run(args.application, "uninstall", None, ["uninstall", args.application] + (["--purge-data"] if args.purge_data else []), precondition=lambda: _validate_operation(adapter, "uninstall"), postcondition=lambda: _verify_operation(adapter, "uninstall")) as log_path:
                 print(f"Uninstall log: {log_path}", file=sys.stderr)
                 adapter.uninstall(args.purge_data)
+                if args.purge_data:
+                    release_model_reference(adapter.manifest)
             print(f"{args.application}: uninstalled")
             return 0
         if args.command == "health":
@@ -280,6 +290,16 @@ def doctor() -> int:
         print(f"{manifest.id}: {state}")
         if state in ("incomplete", "unhealthy"):
             failed = True
+        record_path = Path("/var/lib/sunshinecloud/apps") / f"{manifest.id}.json"
+        if record_path.is_file():
+            try:
+                model = verify_preloaded_model(manifest)
+                print(f"  Preloaded model: {model['id']} ({model['state']})")
+            except SunshineCloudError as exc:
+                print(f"  Preloaded model: missing or invalid ({exc})")
+                failed = True
+        else:
+            print("  Preloaded model: not installed")
         for issue in issues:
             print(f"  {issue}")
         record_loader = getattr(adapter, "_installation_record", None)
