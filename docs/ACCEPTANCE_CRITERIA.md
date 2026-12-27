@@ -65,7 +65,7 @@
 
 ### F05 — Hardware Management
 - Hardware facts and confidence/evidence levels are explicit.
-- Each backend declares NVIDIA minor-compatibility driver floor, recommended/full Toolkit driver and compute-capability policy. CUDA 12.6/12.8 use a 525.60.13 Linux minor-compatibility floor with recommended drivers 560.35.05/570.124.06 and Pascal (6.0+) wheel architecture; CUDA 13.0 uses a 580+ floor, recommended 580.65.06 and Turing (7.5+) wheel architecture.
+- Each backend declares NVIDIA minor-compatibility driver floor, recommended/full Toolkit driver and compute-capability policy. CUDA 12.6/12.8 use a 525.60.13 Linux minor-compatibility floor with recommended drivers 560.35.05/570.124.06; PyTorch 2.11 cu126 includes Maxwell (SM 5.0)+, cu128 requires Pascal (SM 6.0)+ because Volta is dropped, and cu130 uses a 580+ floor, recommended 580.65.06 and Turing (SM 7.5)+.
 - Driver/CUDA stack identification is distinguished from physical GPU access.
 - CUDA tensor checks run in the target application environment on a physical GPU.
 - Real inference is reported only after a real model inference has run on suitable hardware.
