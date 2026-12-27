@@ -33,6 +33,15 @@ class ApplicationDeploymentWorkflowStructureTest(unittest.TestCase):
         self.assertIn("Hosted CI may prove wheel resolution", rules)
         self.assertIn("compute-capability/hardware policy", rules)
 
+    def test_pytorch_family_workflow_checks_compiled_architecture_policy(self):
+        workflow = (
+            Path(__file__).resolve().parents[1]
+            / ".github/workflows/pytorch-family-compatibility.yml"
+        ).read_text(encoding="utf-8")
+        self.assertIn("torch.cuda.get_arch_list()", workflow)
+        self.assertIn('"sm_60"', workflow)
+        self.assertIn('"sm_75"', workflow)
+
     def test_all_three_adapters_cover_the_complete_four_backend_matrix(self):
         workflow = (
             Path(__file__).resolve().parents[1]
