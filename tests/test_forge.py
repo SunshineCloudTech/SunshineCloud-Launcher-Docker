@@ -180,13 +180,13 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
 
     def test_cuda_12_1_backend_is_accepted_without_gpu_probe(self):
         with patch("sunshinecloud.hardware.nvidia_status", side_effect=AssertionError("must not probe GPU")):
-            self.assertEqual(validate_backend("cuda-12.1"), {"backend": "cuda-12.1", "gpu": None})
+            self.assertEqual(validate_backend("cuda-12.6"), {"backend": "cuda-12.6", "gpu": None})
 
     def test_cuda_12_1_driver_floor(self):
         with self.assertRaisesRegex(SunshineCloudError, "525.60.13"):
-            validate_cuda_backend_host("cuda-12.1", {"gpu_present": True, "driver_version": "525.60.12", "compute_capabilities": ["8.6"]})
-        validate_cuda_backend_host("cuda-12.1", {"gpu_present": True, "driver_version": "525.60.13", "compute_capabilities": ["6.1"]})
-        validate_cuda_backend_host("cuda-12.1", {"gpu_present": False, "driver_version": None, "compute_capabilities": []})
+            validate_cuda_backend_host("cuda-12.6", {"gpu_present": True, "driver_version": "525.60.12", "compute_capabilities": ["8.6"]})
+        validate_cuda_backend_host("cuda-12.6", {"gpu_present": True, "driver_version": "525.60.13", "compute_capabilities": ["6.1"]})
+        validate_cuda_backend_host("cuda-12.6", {"gpu_present": False, "driver_version": None, "compute_capabilities": []})
 
 
 class ForgeSourceSafetyTest(unittest.TestCase):
