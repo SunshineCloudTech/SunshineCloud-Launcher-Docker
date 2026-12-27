@@ -49,7 +49,7 @@
 - Real Micromamba environment creation, interpreter checks, dependency install/import, isolation, metadata, replacement, and rollback pass.
 - uv operates through Micromamba's native use_uv integration inside Micromamba-managed named environments only; no uv venv or direct production uv/pip bypass.
 - Official PyTorch wheel index is primary and official PyPI is fallback; no mirror or proxy index.
-- Every app/backend pins torch, torchvision and non-null torchaudio, exact Python ABI, official wheel index and CUDA metadata.
+- Every app/backend pins torch, torchvision and non-null torchaudio, exact Python ABI, official wheel index and CUDA metadata. CUDA expected metadata is CPU=None, cu126="12.6", cu128="12.8", cu130="13.0".
 - PyTorch/CUDA package compatibility is validated independently from physical GPU access.
 
 ### F04 — Model Management
@@ -58,12 +58,13 @@
 - Downloads stage before activation and verify integrity where expected.
 - Failure/interruption cannot register partial data as usable.
 - References prevent unsafe deletion; adapter path mappings resolve correctly.
-- Model preload/selection is part of each adapter's install/configure flow; no standalone model-download CLI remains in the target interface.
+- A bootstrap slice (#112) preloads a manifest-declared model during every adapter install, verifies SHA-256 before activation, stores bytes in a root-owned shared store, tracks per-app references, and maps the model into each app's native path. Service start rechecks the managed link and immutable file metadata without rehashing multi-gigabyte weights on every restart. No standalone model-download CLI remains in the target interface.
+- Full F04 remains open in #110: provider/catalog/authentication, download task lifecycle, scan/register, broader format support, reference-aware safe deletion and generic model lifecycle.
 - No downloaded model content is executed.
 
 ### F05 — Hardware Management
 - Hardware facts and confidence/evidence levels are explicit.
-- Each backend declares NVIDIA minor-compatibility driver floor, recommended/full Toolkit driver and compute-capability policy.
+- Each backend declares NVIDIA minor-compatibility driver floor, recommended/full Toolkit driver and compute-capability policy. CUDA 12.6/12.8 use a 525.60.13 Linux minor-compatibility floor with recommended drivers 560.35.05/570.124.06 and Pascal (6.0+) wheel architecture; CUDA 13.0 uses a 580+ floor, recommended 580.65.06 and Turing (7.5+) wheel architecture.
 - Driver/CUDA stack identification is distinguished from physical GPU access.
 - CUDA tensor checks run in the target application environment on a physical GPU.
 - Real inference is reported only after a real model inference has run on suitable hardware.
@@ -126,6 +127,7 @@ Independent adapter/manifest, pinned inputs, CPU and supported CUDA software set
 - Data ownership, source-local config_states, rollback, reconfigure, and default-uninstall retention are verified.
 - All three adapters pass CPU, CUDA 12.6, CUDA 12.8 and CUDA 13.0 software installation/import and no-GPU deferred-start checks (12 combinations total); complete torch/torchvision/torchaudio family and exact CUDA metadata are verified.
 - CUDA13 hardware policy requires compatible Turing-or-newer GPUs; no physical GPU inference claim from hosted CI.
+- All adapters install and verify the default model during install; the shared store, registry references, app-native symlinks and safe no-GPU service deferral are checked in deployment tests. A1111 reuses a valid legacy `/apps/automatic1111` checkout only when the new source path is absent; conflicting/unsafe paths fail without destructive movement (#113).
 - The exact final PR head's deployment workflow creates and passes all 12 application/backend combinations. Package, installer and PyTorch family/ABI/architecture workflows also pass.
 - All required child Issues and final gate have evidence-backed closure. Zero-job deployment workflows are blockers, not passes.
 
@@ -133,7 +135,7 @@ Independent adapter/manifest, pinned inputs, CPU and supported CUDA software set
 Three applications can operate concurrently with independent environments/accounts/ports/data. Locking, operations, upgrades, reconfigure, rollback, uninstall, package and installer lifecycle pass the full matrix. Issues #47–#51 are closed with evidence.
 
 ### P2.7 — V1.0 release gate
-All mandatory F01–F09 requirements pass, including F04 Model Management (#110), F05 driver/compute-capability policy (#109), and generic F07 User Data Management (#111). Clean install/upgrade/recovery/uninstall, support matrix, security/data review, docs, versioned artifacts/checksums and release sign-off are complete. Issues #52–#55 and #109–#111 are closed with evidence.
+All mandatory F01–F09 requirements pass, including F04 Model Management (#110), F05 driver/compute-capability policy (#109), and generic F07 User Data Management (#111). Clean install/upgrade/recovery/uninstall, support matrix, security/data review, docs, versioned artifacts/checksums and release sign-off are complete. Issues #52–#55 and #109–#113 are closed with evidence.
 
 ## 5. Hardware evidence taxonomy
 
