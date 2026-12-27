@@ -167,7 +167,8 @@ class ManifestTest(unittest.TestCase):
             (legacy / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
             self.assertEqual(
                 _resolve_automatic1111_application_path(
-                    str(fresh), fresh_path=fresh, legacy_path=legacy
+                    str(fresh), expected_repository="https://github.com/AUTOMATIC1111/stable-diffusion-webui.git",
+                    fresh_path=fresh, legacy_path=legacy
                 ),
                 str(legacy),
             )
@@ -203,7 +204,8 @@ class ManifestTest(unittest.TestCase):
             (legacy / ".git").mkdir()
             with self.assertRaisesRegex(ValueError, "both .* exist"):
                 _resolve_automatic1111_application_path(
-                    str(fresh), fresh_path=fresh, legacy_path=legacy
+                    str(fresh), expected_repository="https://github.com/AUTOMATIC1111/stable-diffusion-webui.git",
+                    fresh_path=fresh, legacy_path=legacy
                 )
 
         with tempfile.TemporaryDirectory() as temporary:
@@ -213,7 +215,8 @@ class ManifestTest(unittest.TestCase):
             legacy.mkdir(parents=True)
             with self.assertRaisesRegex(ValueError, "not a safe managed Git checkout"):
                 _resolve_automatic1111_application_path(
-                    str(fresh), fresh_path=fresh, legacy_path=legacy
+                    str(fresh), expected_repository="https://github.com/AUTOMATIC1111/stable-diffusion-webui.git",
+                    fresh_path=fresh, legacy_path=legacy
                 )
 
         with tempfile.TemporaryDirectory() as temporary:
@@ -343,7 +346,7 @@ class ManifestTest(unittest.TestCase):
 
         document = copy.deepcopy(self.document)
         document["runtime"]["pytorch"]["cpu"].pop("torchaudio")
-        with self.assertRaisesRegex(ValueError, "torchaudio must be a pinned version"):
+        with self.assertRaisesRegex(ValueError, "torchaudio is required"):
             Manifest.from_dict(document)
 
     def test_manifest_declares_pascal_cuda_backend_and_native_libraries(self):
