@@ -126,14 +126,14 @@ jobs:
           PYTHONPATH=upstream python - <<'PY'
           import importlib
           import os
-          import sys
 
-          # ComfyUI's model_management module probes the selected torch device
-          # during import. Hosted runners have no physical GPU and this job
-          # deliberately installs the CPU wheel family, so select ComfyUI's
-          # documented CPU mode before importing its CLI/runtime modules.
+          # ComfyUI's CLI parser is intentionally disabled for library imports;
+          # assigning sys.argv alone does not update its module-level args.
+          # Set the parsed CPU flag before importing model_management, which
+          # probes the selected device during module initialization.
           if os.environ["APPLICATION"] == "comfyui":
-              sys.argv = ["comfyui", "--cpu"]
+              from comfy.cli_args import args
+              args.cpu = True
 
           module = importlib.import_module(os.environ["SMOKE_MODULE"])
           print("Imported application module:", module.__name__)
