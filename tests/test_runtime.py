@@ -287,9 +287,9 @@ class RuntimeTest(unittest.TestCase):
         self.assertNotIn("https://download.pytorch.org/whl/cu128", observed["yaml"])
         self.assertEqual(
             observed["uv_config"],
-            '[pip]\\nindex-url = "https://pypi.org/simple"\\n'
-            'extra-index-url = ["https://download.pytorch.org/whl/cu128"]\\n'
-            'index-strategy = "first-index"\\n',
+            '[pip]\nindex-url = "https://pypi.org/simple"\n'
+            'extra-index-url = ["https://download.pytorch.org/whl/cu128"]\n'
+            'index-strategy = "first-index"\n',
         )
         self.assertIn("torchaudio==2.11.0", observed["yaml"])
         self.assertEqual(spec.verification, "unverified")
