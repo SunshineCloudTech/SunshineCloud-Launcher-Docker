@@ -103,6 +103,8 @@ jobs:
           sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/automatic1111'
           sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n automatic1111 python --version
           sudo -u sdwebui env HOME=/home/sdwebui XDG_CONFIG_HOME=/home/sdwebui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/automatic1111'
+          sudo -u sdwebui env HOME=/home/sdwebui CONDARC=/home/sdwebui/.condarc MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list | grep -F '/var/cache/sunshinecloud/sdwebui/pkgs'
+          test "$(sudo stat -c '%U:%G' /var/cache/sunshinecloud/sdwebui/pkgs)" = "sdwebui:sdwebui"
           sudo -u sdwebui env HOME=/home/sdwebui XDG_CONFIG_HOME=/home/sdwebui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n automatic1111 python --version
           # The root prefix is a tool/config/cache prefix, not a Conda Base environment.
           test ! -d /opt/sunshinecloud/conda-meta

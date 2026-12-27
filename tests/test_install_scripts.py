@@ -14,6 +14,7 @@ class OfficialInstallerScriptsTest(unittest.TestCase):
         cls.ubuntu = (SCRIPTS / "install-ubuntu.sh").read_text(encoding="utf-8")
         cls.debian = (SCRIPTS / "install-debian.sh").read_text(encoding="utf-8")
         cls.control = (ROOT / "debian/control").read_text(encoding="utf-8")
+        cls.postinst = (ROOT / "debian/postinst").read_text(encoding="utf-8")
 
     def test_platform_wrappers_are_separate_and_pin_supported_releases(self):
         self.assertIn('sunshinecloud_install ubuntu "24.04 26.04"', self.ubuntu)
@@ -39,6 +40,12 @@ class OfficialInstallerScriptsTest(unittest.TestCase):
         self.assertIn('dpkg-deb --extract "$deb_file" "$payload_dir"', self.common)
         self.assertIn('binary_sha256', self.common)
         self.assertIn('sunshinecloud-admin init-runtime', self.common)
+
+    def test_service_accounts_use_isolated_micromamba_package_caches(self):
+        self.assertIn('cache_dir="/var/cache/sunshinecloud/$account/pkgs"', self.postinst)
+        self.assertIn('micromamba config append pkgs_dirs "$cache_dir"', self.postinst)
+        self.assertIn('install -d -m 0750 -o "$account" -g "$account" "$cache_dir"', self.postinst)
+        self.assertIn('micromamba config list | grep -Fq "$cache_dir"', self.postinst)
 
     def test_installer_upgrades_in_place_without_removing_or_purging(self):
         self.assertIn('install -y "$deb_file"', self.common)

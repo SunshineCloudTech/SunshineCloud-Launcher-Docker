@@ -15,6 +15,7 @@ case "$1" in
     usermod -a -G micromamba forge
     install -d -m 3770 -o root -g micromamba /run/lock/sunshinecloud
     install -d -m 0755 -o root -g root /opt/sunshinecloud/bin
+    install -d -m 0755 -o root -g root /var/cache/sunshinecloud
     install -d -m 0755 -o root -g root /opt/sunshinecloud/envs
     install -d -m 0755 -o root -g root /opt/sunshinecloud/pkgs
     install -d -m 0755 -o root -g root /opt/sunshinecloud/etc/profile.d
@@ -57,6 +58,17 @@ case "$1" in
         /opt/sunshinecloud/bin/micromamba config set use_uv true
       runuser -u "$account" -- env HOME="$home" CONDARC="$home/.condarc" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
         /opt/sunshinecloud/bin/micromamba config set always_copy true
+
+      # Isolate the mutable package cache per application identity. The shared
+      # root prefix and named environments remain common, but an app user cannot
+      # write another app's cached artifacts or the root-owned shared lockfile.
+      cache_dir="/var/cache/sunshinecloud/$account/pkgs"
+      install -d -m 0750 -o "$account" -g "$account" "$cache_dir"
+      if ! runuser -u "$account" -- env HOME="$home" CONDARC="$home/.condarc" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
+          /opt/sunshinecloud/bin/micromamba config list | grep -Fq "$cache_dir"; then
+        runuser -u "$account" -- env HOME="$home" CONDARC="$home/.condarc" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
+          /opt/sunshinecloud/bin/micromamba config append pkgs_dirs "$cache_dir"
+      fi
     done
 
     install -d -m 0755 /apps

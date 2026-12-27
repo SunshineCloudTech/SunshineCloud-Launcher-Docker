@@ -242,7 +242,13 @@ class CliTest(unittest.TestCase):
             _installation_record=lambda: {"backend": "cuda-12.6"},
         )
         output = io.StringIO()
-        with patch("sunshinecloud.cli.list_manifests", return_value=[manifest]), \
+        original_is_file = Path.is_file
+        def isolated_record_path(path):
+            if path == Path("/var/lib/sunshinecloud/apps/automatic1111.json"):
+                return False
+            return original_is_file(path)
+        with patch.object(Path, "is_file", autospec=True, side_effect=isolated_record_path), \
+                patch("sunshinecloud.cli.list_manifests", return_value=[manifest]), \
                 patch("sunshinecloud.cli.adapter_for", return_value=adapter), \
                 patch("sunshinecloud.cli.nvidia_status", return_value={
                     "gpu_present": False, "nvidia_smi": False, "gpus": [],
@@ -330,7 +336,7 @@ class CliTest(unittest.TestCase):
             self.assertEqual(application_lifecycle(["uninstall", "automatic1111"]), 0)
         authorize.assert_called_once_with("uninstall")
         operation.assert_called_once_with(
-            "automatic1111", "uninstall", None, ["uninstall", "automatic1111"]
+            "automatic1111", "uninstall", "cpu", ["uninstall", "automatic1111"]
         )
 
     def test_admin_entry_accepts_reconfigure_subcommand(self):

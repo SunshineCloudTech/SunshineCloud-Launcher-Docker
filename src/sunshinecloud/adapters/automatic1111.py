@@ -1129,19 +1129,25 @@ class Automatic1111Adapter(ApplicationAdapter):
                     )
 
             config_path = supervisor.CONFIG_DIR / f"{self.manifest.supervisor_program}.conf"
-            expected_config = supervisor.render_config(self.manifest).encode("utf-8")
-            config_changed = (
-                not config_path.is_file()
-                or config_path.is_symlink()
-                or config_path.read_bytes() != expected_config
-            )
             was_running = record.get("service_state") == "running"
             manager_running = supervisor.manager_is_running()
             if manager_running and config_path.is_file():
                 current = supervisor.control(
                     self.manifest.supervisor_program, "status", self.manifest.id
                 )
+                # Live Supervisor state is authoritative; the durable record is
+                # the fallback when dpkg has already removed the program/config.
                 was_running = "RUNNING" in current
+
+            backend_manifest = self._manifest_for_backend()
+            expected_config = supervisor.render_config(
+                backend_manifest, autostart=was_running
+            ).encode("utf-8")
+            config_changed = (
+                not config_path.is_file()
+                or config_path.is_symlink()
+                or config_path.read_bytes() != expected_config
+            )
 
             # Existing checkouts are root-owned while AUTOMATIC1111 runs as the
             # service account. Trust only the exact pinned repositories it uses;
@@ -1160,7 +1166,12 @@ class Automatic1111Adapter(ApplicationAdapter):
 
             # Never call install()/upgrade() here: package upgrades must preserve
             # the existing source, micromamba environment, models and user data.
-            supervisor.generate_config(self._manifest_for_backend(), allow_inactive=True)
+            # Preserve the pre-upgrade service state across dpkg reconfiguration.
+            # A stopped CUDA install must not be auto-started on a host without
+            # compatible NVIDIA hardware.
+            supervisor.generate_config(
+                backend_manifest, allow_inactive=True, autostart=was_running
+            )
             if not manager_running:
                 return True
 

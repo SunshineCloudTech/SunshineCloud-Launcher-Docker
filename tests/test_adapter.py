@@ -54,6 +54,7 @@ class AdapterLifecycleTest(unittest.TestCase):
             patch("sunshinecloud.adapters.automatic1111._require_checkpoint"),
             patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate_config,
             patch("sunshinecloud.adapters.automatic1111.supervisor.control"),
+            patch.object(adapter, "_set_service_state"),
         ):
             adapter.start()
         generated_manifest = generate_config.call_args.args[0]
@@ -379,11 +380,12 @@ class AdapterLifecycleTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             adapter = Automatic1111Adapter(self._manifest(Path(directory)))
             with patch.object(adapter, "_installed", return_value=True), \
+                    patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}), \
                     patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate, \
                     patch("sunshinecloud.adapters.automatic1111.supervisor.control") as control, \
                     patch.object(adapter, "_set_service_state") as set_state:
                 adapter.stop()
-            generate.assert_called_once_with(adapter.manifest, autostart=False)
+            generate.assert_called_once_with(adapter._manifest_for_backend(), autostart=False)
             control.assert_called_once_with(
                 adapter.manifest.supervisor_program, "stop", adapter.manifest.id
             )
@@ -394,6 +396,7 @@ class AdapterLifecycleTest(unittest.TestCase):
             adapter = Automatic1111Adapter(self._manifest(Path(directory)))
             with patch.object(adapter, "_installed", return_value=True), \
                     patch("sunshinecloud.adapters.automatic1111._has_checkpoint", return_value=True), \
+                    patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}), \
                     patch(
                         "sunshinecloud.adapters.automatic1111.supervisor.control",
                         side_effect=("STOPPED", "started"),
@@ -401,7 +404,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                     patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate, \
                     patch.object(adapter, "_set_service_state") as set_state:
                 adapter.restart()
-            generate.assert_called_once_with(adapter.manifest, autostart=True)
+            generate.assert_called_once_with(adapter._manifest_for_backend(), autostart=True)
             self.assertEqual(
                 [entry.args[1] for entry in control.call_args_list],
                 ["status", "start"],
@@ -413,6 +416,7 @@ class AdapterLifecycleTest(unittest.TestCase):
             adapter = Automatic1111Adapter(self._manifest(Path(directory)))
             with patch.object(adapter, "_installed", return_value=True), \
                     patch("sunshinecloud.adapters.automatic1111._has_checkpoint", return_value=True), \
+                    patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}), \
                     patch(
                         "sunshinecloud.adapters.automatic1111.supervisor.control",
                         side_effect=("RUNNING pid 1234", "restarted"),
@@ -420,7 +424,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                     patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate, \
                     patch.object(adapter, "_set_service_state") as set_state:
                 adapter.restart()
-            generate.assert_called_once_with(adapter.manifest, autostart=True)
+            generate.assert_called_once_with(adapter._manifest_for_backend(), autostart=True)
             self.assertEqual(
                 [call.args[1] for call in control.call_args_list],
                 ["status", "restart"],
@@ -1126,7 +1130,9 @@ class AdapterLifecycleTest(unittest.TestCase):
                 ))
                 self.assertTrue(adapter.reconfigure_service())
             configure_git.assert_called_once_with(manifest)
-            generate.assert_called_once_with(manifest, allow_inactive=True)
+            generate.assert_called_once_with(
+                adapter._manifest_for_backend(), allow_inactive=True, autostart=False
+            )
             self.assertEqual([call.args[1] for call in control.call_args_list], ["status", "status", "stop"])
             self.assertTrue(Path(manifest.environment_path).is_dir())
             self.assertTrue(Path(manifest.data_path).is_dir())

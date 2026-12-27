@@ -131,3 +131,11 @@ These are mandatory V1.0 release blockers, not optional post-release work. Issue
 ## 8. Durable engineering and handoff rules
 
 Read repository-root AGENTS.md, Issue #34, Issue #35, relevant child Issues, live PR head/reviews/comments and latest exact-head Actions at the start of every new session. Official vendor documentation is required before third-party integration work. GitHub Issues/PRs/commits/Actions are the durable project record; chat history is not authoritative.
+
+
+## 2026-12-27 A1111 reconfigure and Micromamba cache correction submitted
+
+- AUTOMATIC1111 reconfiguration now derives the backend-specific Supervisor manifest and computes the expected config using the pre-upgrade running/stopped state. The generated Supervisor config receives the same `autostart` value, preventing dpkg postinst from starting a service that was stopped before upgrade.
+- Debian postinst provisions an owner-only package cache for each service account under `/var/cache/sunshinecloud/<account>/pkgs` and configures it in that account's Micromamba `.condarc` `pkgs_dirs`. The shared `/opt/sunshinecloud` root prefix and named environments remain unchanged; application users no longer need write access to the root-owned shared cache or lockfile.
+- Regression tests cover backend-specific A1111 Supervisor commands, stopped-state autostart preservation, per-account package-cache provisioning, and the uninstall operation's installed-backend audit field.
+- This correction has not yet been validated by exact-head Actions. All workflows must be reviewed on the new head before acceptance. Physical GPU tensor and model-inference validation remain hardware-dependent.
