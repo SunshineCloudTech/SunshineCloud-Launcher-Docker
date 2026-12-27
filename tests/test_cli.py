@@ -195,9 +195,13 @@ class CliTest(unittest.TestCase):
                     patch("sunshinecloud.cli.os.geteuid", return_value=1000), \
                     patch("sunshinecloud.cli.pwd.getpwuid", return_value=SimpleNamespace(pw_name=manifest.user)), \
                     patch("sunshinecloud.cli.os.chdir") as chdir, \
+                    patch("sunshinecloud.cli.verify_preloaded_model", return_value={"id": "meinamix-v11", "state": "ready"}) as verify_model, \
+                    patch("sunshinecloud.cli._validate_installed_host_backend") as validate_host, \
                     patch("sunshinecloud.cli.os.execvpe", side_effect=OSError("exec sentinel")) as execute:
                 self.assertEqual(cli.internal_run_entry(), 1)
             chdir.assert_called_once_with(application)
+            verify_model.assert_called_once_with(manifest)
+            validate_host.assert_called_once_with(adapter.manifest, require_gpu=True)
             command, args, environment = execute.call_args.args
             self.assertEqual(command, "/usr/bin/env")
             self.assertEqual(args, ["/usr/bin/env"])
