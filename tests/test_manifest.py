@@ -5,7 +5,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from sunshinecloud.manifest import Manifest, load_manifest, list_manifests
+from sunshinecloud.manifest import (
+    Manifest,
+    _resolve_automatic1111_application_path,
+    load_manifest,
+    list_manifests,
+)
 
 
 MANIFEST_PATH = (
@@ -89,7 +94,7 @@ class ManifestTest(unittest.TestCase):
             manifest.environment_path,
             "/opt/sunshinecloud/envs/automatic1111",
         )
-        self.assertEqual(manifest.application_path, "/apps/automatic1111")
+        self.assertEqual(manifest.application_path, "/app/stable-diffusion-webui")
         self.assertNotIn("--skip-prepare-environment", manifest.launch_command)
         self.assertNotIn("--skip-install", manifest.launch_command)
         self.assertNotIn("--skip-version-check", manifest.launch_command)
@@ -122,6 +127,61 @@ class ManifestTest(unittest.TestCase):
         self.assertNotIn("Stability-AI/stablediffusion.git", json.dumps(self.document))
         clip = manifest.python_packages[0]
         self.assertEqual(clip["build_constraints"], ["setuptools==80.9.0"])
+
+    def test_automatic1111_uses_fresh_path_and_preserves_valid_legacy_checkout(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            fresh = root / "app" / "stable-diffusion-webui"
+            legacy = root / "apps" / "automatic1111"
+            self.assertEqual(
+                _resolve_automatic1111_application_path(
+                    str(fresh), fresh_path=fresh, legacy_path=legacy
+                ),
+                str(fresh),
+            )
+
+            legacy.mkdir(parents=True)
+            (legacy / ".git").mkdir()
+            self.assertEqual(
+                _resolve_automatic1111_application_path(
+                    str(fresh), fresh_path=fresh, legacy_path=legacy
+                ),
+                str(legacy),
+            )
+
+    def test_automatic1111_path_resolver_rejects_conflicts_and_unsafe_legacy_paths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            fresh = root / "app" / "stable-diffusion-webui"
+            legacy = root / "apps" / "automatic1111"
+            fresh.mkdir(parents=True)
+            legacy.mkdir(parents=True)
+            (legacy / ".git").mkdir()
+            with self.assertRaisesRegex(ValueError, "both .* exist"):
+                _resolve_automatic1111_application_path(
+                    str(fresh), fresh_path=fresh, legacy_path=legacy
+                )
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            fresh = root / "app" / "stable-diffusion-webui"
+            legacy = root / "apps" / "automatic1111"
+            legacy.mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, "not a safe managed Git checkout"):
+                _resolve_automatic1111_application_path(
+                    str(fresh), fresh_path=fresh, legacy_path=legacy
+                )
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            fresh = root / "app" / "stable-diffusion-webui"
+            legacy = root / "apps" / "automatic1111"
+            legacy.parent.mkdir(parents=True)
+            legacy.symlink_to(root / "outside", target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "not a safe managed Git checkout"):
+                _resolve_automatic1111_application_path(
+                    str(fresh), fresh_path=fresh, legacy_path=legacy
+                )
 
     def test_all_application_manifests_pin_complete_family_for_all_required_backends(self):
         expected_backends = ("cpu", "cuda-12.6", "cuda-12.8", "cuda-13.0")
