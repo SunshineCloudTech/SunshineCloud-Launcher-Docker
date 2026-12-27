@@ -30,7 +30,11 @@
         "index_url": "https://download.pytorch.org/whl/cpu",
         "cuda": null,
         "verification": "unverified",
-        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 CPU family. CPython 3.10 wheels are published; exact AUTOMATIC1111 application compatibility remains pending exact-head deployment acceptance."
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 CPU family. CPython 3.10 wheels are published; exact AUTOMATIC1111 application compatibility remains pending exact-head deployment acceptance.",
+        "python_abi": "cp310",
+        "minimum_driver": null,
+        "recommended_driver": null,
+        "minimum_compute_capability": null
       },
       "cuda-12.6": {
         "torch": "2.11.0",
@@ -39,7 +43,11 @@
         "index_url": "https://download.pytorch.org/whl/cu126",
         "cuda": "12.6",
         "verification": "unverified",
-        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu126 family. Earlier 2.7.1+cu126 was tested on a GTX 1050 Ti, but this 2.11.0 candidate has not been revalidated on physical Pascal hardware; exact-head app and hardware acceptance remain pending."
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu126 family. Earlier 2.7.1+cu126 was tested on a GTX 1050 Ti, but this 2.11.0 candidate has not been revalidated on physical Pascal hardware; exact-head app and hardware acceptance remain pending.",
+        "python_abi": "cp310",
+        "minimum_driver": "525.60.13",
+        "recommended_driver": "560.35.05",
+        "minimum_compute_capability": "6.0"
       },
       "cuda-12.8": {
         "torch": "2.11.0",
@@ -48,7 +56,11 @@
         "index_url": "https://download.pytorch.org/whl/cu128",
         "cuda": "12.8",
         "verification": "unverified",
-        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu128 family. CPython 3.10 wheels are published; exact AUTOMATIC1111 compatibility and GPU execution remain pending."
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu128 family. CPython 3.10 wheels are published; exact AUTOMATIC1111 compatibility and GPU execution remain pending.",
+        "python_abi": "cp310",
+        "minimum_driver": "525.60.13",
+        "recommended_driver": "570.124.06",
+        "minimum_compute_capability": "6.0"
       },
       "cuda-13.0": {
         "torch": "2.11.0",
@@ -57,7 +69,11 @@
         "index_url": "https://download.pytorch.org/whl/cu130",
         "cuda": "13.0",
         "verification": "unverified",
-        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu130 family. CPython 3.10 wheels are published; hardware support requires a compatible NVIDIA GPU/driver and remains pending physical validation."
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu130 family. CPython 3.10 wheels are published; hardware support requires a compatible NVIDIA GPU/driver and remains pending physical validation.",
+        "python_abi": "cp310",
+        "minimum_driver": "580",
+        "recommended_driver": "580.65.06",
+        "minimum_compute_capability": "7.5"
       }
     },
     "dependencies": {
@@ -110,6 +126,9 @@
           "commit": "48211a1594f1321b00f14c9f7a5b4813144b2fb9"
         }
       ]
+    },
+    "hardware": {
+      "multi_gpu_policy": "all-visible-gpus"
     }
   },
   "service": {
