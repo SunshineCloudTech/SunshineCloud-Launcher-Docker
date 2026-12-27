@@ -474,8 +474,14 @@ def _install_uv_specs(
     *,
     cwd: Path | None = None,
     timeout: float | None = None,
+    uv_environment: dict[str, str] | None = None,
 ) -> None:
-    """Install Python packages through Micromamba's native use_uv pip-section support."""
+    """Install Python packages through Micromamba's native use_uv pip-section support.
+
+    uv configuration belongs in the child process environment, not in the YAML
+    pip requirement list: Micromamba treats each pip-section item as a package
+    requirement and otherwise forwards CLI options as malformed requirements.
+    """
     environment = Path(environment)
     name = _environment_name(environment)
     values = tuple(specs)
@@ -510,6 +516,7 @@ def _install_uv_specs(
             [MICROMAMBA, "env", "update", "--name", name, "--file", str(spec_file)],
             cwd=working_directory or spec_file.parent,
             timeout=timeout,
+            env=uv_environment,
         )
     finally:
         spec_file.unlink(missing_ok=True)
@@ -617,14 +624,16 @@ def install_system_packages(groups: Iterable[Iterable[str]]) -> None:
 
 def install_pytorch(environment: Path, spec: TorchSpec) -> None:
     specs = [
-        "--index-url",
-        spec.index_url,
         f"torch=={spec.torch}",
         f"torchvision=={spec.torchvision}",
     ]
     if spec.torchaudio is not None:
         specs.append(f"torchaudio=={spec.torchaudio}")
-    _install_uv_specs(Path(environment), specs)
+    _install_uv_specs(
+        Path(environment),
+        specs,
+        uv_environment={"UV_DEFAULT_INDEX": spec.index_url},
+    )
 
 
 def record_install(path: Path, data: dict) -> None:
