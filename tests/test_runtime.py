@@ -274,6 +274,7 @@ class RuntimeTest(unittest.TestCase):
             observed["command"] = command
             observed["yaml"] = Path(command[-1]).read_text(encoding="utf-8")
             observed["environment"] = kwargs.get("env")
+            observed["uv_config"] = Path(kwargs["env"]["UV_CONFIG_FILE"]).read_text(encoding="utf-8")
             return subprocess.CompletedProcess(command, 0, "")
 
         run_mock.side_effect = capture
@@ -284,9 +285,8 @@ class RuntimeTest(unittest.TestCase):
         self.assertIn("torchvision==0.26.0", observed["yaml"])
         self.assertNotIn("--index-url", observed["yaml"])
         self.assertNotIn("https://download.pytorch.org/whl/cu128", observed["yaml"])
-        config_path = Path(observed["environment"]["UV_CONFIG_FILE"])
         self.assertEqual(
-            config_path.read_text(encoding="utf-8"),
+            observed["uv_config"],
             '[pip]\\nindex-url = "https://pypi.org/simple"\\n'
             'extra-index-url = ["https://download.pytorch.org/whl/cu128"]\\n'
             'index-strategy = "first-index"\\n',
