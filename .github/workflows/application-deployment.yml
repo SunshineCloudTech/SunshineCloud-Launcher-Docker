@@ -100,14 +100,14 @@ jobs:
           test -x /opt/sunshinecloud/bin/micromamba
           test -x /opt/sunshinecloud/bin/uv
           export MAMBA_ROOT_PREFIX=/opt/sunshinecloud
-          sudo env HOME=/root MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/automatic1111'
-          sudo env HOME=/root MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n automatic1111 python --version
+          sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/automatic1111'
+          sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n automatic1111 python --version
           sudo -u sdwebui env HOME=/home/sdwebui XDG_CONFIG_HOME=/home/sdwebui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/automatic1111'
           sudo -u sdwebui env HOME=/home/sdwebui XDG_CONFIG_HOME=/home/sdwebui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n automatic1111 python --version
           sudo -u sdwebui env HOME=/home/sdwebui XDG_CONFIG_HOME=/home/sdwebui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python --version
           sudo -u sdwebui env HOME=/home/sdwebui XDG_CONFIG_HOME=/home/sdwebui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python -c 'import sys; assert sys.version_info[:2] == (3, 13), sys.version'
           grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
-          sudo env HOME=/root MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
+          sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
           grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           grep -Eq '^use_uv:[[:space:]]*true$' /home/sdwebui/.condarc
           sudo -u sdwebui env HOME=/home/sdwebui XDG_CONFIG_HOME=/home/sdwebui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
@@ -473,13 +473,13 @@ jobs:
           python="$environment/bin/python"
           id comfyui
           id -Gn comfyui | grep -qw micromamba
-          sudo env HOME=/root MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/comfyui'
-          sudo env HOME=/root MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n comfyui python --version
+          sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/comfyui'
+          sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n comfyui python --version
           sudo -u comfyui env HOME=/home/comfyui XDG_CONFIG_HOME=/home/comfyui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/comfyui'
           sudo -u comfyui env HOME=/home/comfyui XDG_CONFIG_HOME=/home/comfyui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n comfyui python --version
           test "$(sudo stat -c '%U:%G' "$environment")" = "comfyui:comfyui"
           grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
-          sudo env HOME=/root MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
+          sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
           grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           sudo -u comfyui env HOME=/home/comfyui XDG_CONFIG_HOME=/home/comfyui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python --version
           sudo -u comfyui env HOME=/home/comfyui XDG_CONFIG_HOME=/home/comfyui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python -c 'import sys; assert sys.version_info[:2] == (3, 13), sys.version'
@@ -722,13 +722,13 @@ jobs:
           python="$environment/bin/python"
           id forge
           id -Gn forge | grep -qw micromamba
-          sudo env HOME=/root MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/forge'
-          sudo env HOME=/root MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n forge python --version
+          sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/forge'
+          sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n forge python --version
           sudo -u forge env HOME=/home/forge XDG_CONFIG_HOME=/home/forge/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/forge'
           sudo -u forge env HOME=/home/forge XDG_CONFIG_HOME=/home/forge/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n forge python --version
           test "$(sudo stat -c '%U:%G' "$environment")" = "forge:forge"
           grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
-          sudo env HOME=/root MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
+          sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
           grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           sudo -u forge env HOME=/home/forge XDG_CONFIG_HOME=/home/forge/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python --version
           sudo -u forge env HOME=/home/forge XDG_CONFIG_HOME=/home/forge/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python -c 'import sys; assert sys.version_info[:2] == (3, 13), sys.version'
@@ -746,7 +746,7 @@ jobs:
           sudo readlink -f "$environment"
           echo "Check conda-meta before micromamba inventory query"
           sudo test -d "$environment/conda-meta"
-          sudo env HOME=/root MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba list --json --name forge >/tmp/forge-final-prefix-packages.json || true
+          sudo env HOME=/root XDG_CONFIG_HOME=/root/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba list --json --name forge >/tmp/forge-final-prefix-packages.json || true
           echo "Final prefix immediately after micromamba inventory query:"
           sudo ls -ld "$environment/conda-meta" || true
           sudo cat /tmp/forge-final-prefix-packages.json | head -c 1000 || true
