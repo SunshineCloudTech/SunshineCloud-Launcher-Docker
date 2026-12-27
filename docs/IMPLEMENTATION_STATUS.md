@@ -53,13 +53,13 @@ The family pins remain unverified until exact-head CI passes. A prior physical A
 
 ### Last code-validation head and runs
 
-The current PR head is `0a3ba77da6daf66fe800ca96a88fc7d07f569c77`. Fresh exact-head runs are pending:
-- Debian Package `52061988634`
-- Installer validation `52061988726`
-- PyTorch family/ABI/compiled architecture `52061988709`
-- 12-job Deployment Integration `52061988691`
+The current code head is `9c2d705d4082431738fa77a5a95eccac900a7a81`. Fresh exact-head runs are pending:
+- Debian Package `52062636671`
+- Installer validation `52062636738`
+- PyTorch family/ABI/compiled architecture `52062636784`
+- 12-job Deployment Integration `52062636667`
 
-The previous exact-head failures were inspected. The CPU PyTorch wheel exposed no CUDA compile-flags symbol; the workflow now skips CUDA-only inspection for CPU wheels. The manifest SHA assertion has been restored to the actual manifest-pinned `54ef3e...` value. All four runs above are pending/in progress and are not acceptance evidence until every job completes and logs are reviewed. Physical GPU validation remains hardware-dependent and cannot be claimed from hosted runners.
+The latest test correction accounts for the CI-only safetensors fixture: the deployment workflow intentionally replaces the manifest SHA with the fixture's digest, so the manifest unit test validates the 64-character SHA-256 contract instead of hard-coding the production checkpoint digest. The previous cu128 wheel inspection found SM 7.5 minimum; all manifests, host checks, adapter tests and CI expectations now use Turing SM 7.5 for cu128 and cu130. All four current runs are pending/in progress and are not acceptance evidence until every job completes and logs are reviewed. Physical GPU validation remains hardware-dependent and cannot be claimed from hosted runners.
 
 ### Remaining P2.5 blockers
 
