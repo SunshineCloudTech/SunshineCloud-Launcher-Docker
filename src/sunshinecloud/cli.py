@@ -474,6 +474,12 @@ def internal_run_entry() -> int:
             file=sys.stderr,
         )
         return 1
+    try:
+        verify_preloaded_model(manifest)
+        _validate_installed_host_backend(adapter, require_gpu=True)
+    except SunshineCloudError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
     replacements = {
         "application": manifest.application_path,
         "environment": manifest.environment_path,
