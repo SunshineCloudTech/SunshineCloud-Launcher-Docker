@@ -35,10 +35,10 @@ class ApplicationDeploymentWorkflowStructureTest(unittest.TestCase):
         self.assertIn("official PyTorch as the primary index", rules)
         self.assertIn("Fresh A1111 source is", rules)
         runtime = (repository / "src/sunshinecloud/runtime.py").read_text(encoding="utf-8")
-        self.assertIn('"UV_CONFIG_FILE": str(config_path)', runtime)
-        self.assertIn('extra-index-url = ', runtime)
-        self.assertIn('index-strategy = "first-index"', runtime)
-        self.assertNotIn('"UV_INDEX":', runtime)
+        self.assertIn('"UV_INDEX": spec.index_url', runtime)
+        self.assertIn('"UV_DEFAULT_INDEX": "https://pypi.org/simple"', runtime)
+        self.assertIn('"UV_INDEX_STRATEGY": "first-index"', runtime)
+        self.assertIn('"python=3.13", "pip"', runtime)
 
     def test_pytorch_family_workflow_checks_compiled_architecture_policy(self):
         workflow = (

@@ -184,28 +184,48 @@ def initialize_core_tools(base: Path = Path("/opt/sunshinecloud")) -> dict:
             replaced.append(tool)
 
         _configure_micromamba_root(base)
-        # Micromamba is a standalone executable: its root prefix is a cache and
-        # named-environment container, not a Python runtime. Keep Base empty.
-        run(
-            [MICROMAMBA, "info"],
-            env={"MAMBA_ROOT_PREFIX": str(base)},
-        )
-        base_python_present = any(
+        # ADR-002 defines a real Base environment with Python 3.13 and pip.
+        # Existing Base Python is treated as legacy state and is never changed.
+        legacy_base_python = any(
             candidate.exists() or candidate.is_symlink()
             for candidate in (bin_dir / "python", bin_dir / "python3")
         )
         conda_meta = base / "conda-meta"
         if conda_meta.is_dir():
-            base_python_present = base_python_present or any(conda_meta.glob("python-*.json"))
-        package_tools["base_environment"] = {
-            "root_prefix": str(base),
-            "python": "legacy-present" if base_python_present else "not-installed",
-        }
-        if base_python_present:
+            legacy_base_python = legacy_base_python or any(conda_meta.glob("python-*.json"))
+        if not legacy_base_python:
+            run(
+                [
+                    MICROMAMBA, "install", "--yes", "--prefix", str(base),
+                    "--channel", "conda-forge", "--strict-channel-priority",
+                    "python=3.13", "pip",
+                ],
+                env={"MAMBA_ROOT_PREFIX": str(base)},
+            )
+            base_python = run(
+                [
+                    MICROMAMBA, "run", "--prefix", str(base), "python",
+                    "-c", "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')",
+                ],
+                env={"MAMBA_ROOT_PREFIX": str(base)},
+            ).stdout.strip()
+            if base_python != "3.13":
+                raise SunshineCloudError(
+                    f"Micromamba Base Python must be 3.13 after initialization; detected {base_python!r}"
+                )
+        else:
             logging.getLogger("sunshinecloud.runtime").warning(
                 "legacy Python detected in Micromamba Base; leaving it untouched. "
-                "Platform Python dependencies must use named application environments."
+                "Platform application dependencies must use named environments."
             )
+        run(
+            [MICROMAMBA, "info"],
+            env={"MAMBA_ROOT_PREFIX": str(base)},
+        )
+        package_tools["base_environment"] = {
+            "root_prefix": str(base),
+            "python": "legacy-present" if legacy_base_python else "3.13",
+        }
         record_install(record_path, package_tools)
     except Exception as install_error:
         for tool in reversed(replaced):
@@ -706,20 +726,17 @@ def install_pytorch(environment: Path, spec: TorchSpec) -> None:
         spec.cuda or "CPU",
         spec.index_url,
     )
-    with tempfile.TemporaryDirectory(prefix="sunshinecloud-pytorch-uv-") as temporary_directory:
-        config_path = Path(temporary_directory) / "uv.toml"
-        config_path.write_text(
-            "[pip]\n"
-            f"index-url = {json.dumps(spec.index_url)}\n"
-            'extra-index-url = ["https://pypi.org/simple"]\n'
-            'index-strategy = "first-index"\n',
-            encoding="utf-8",
-        )
-        _install_uv_specs(
-            Path(environment),
-            specs,
-            uv_environment={"UV_CONFIG_FILE": str(config_path)},
-        )
+    _install_uv_specs(
+        Path(environment),
+        specs,
+        uv_environment={
+            # The selected official PyTorch wheel index is the primary source;
+            # PyPI remains the fallback for ordinary dependencies.
+            "UV_INDEX": spec.index_url,
+            "UV_DEFAULT_INDEX": "https://pypi.org/simple",
+            "UV_INDEX_STRATEGY": "first-index",
+        },
+    )
 
 
 def record_install(path: Path, data: dict) -> None:
