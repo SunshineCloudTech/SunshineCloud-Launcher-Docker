@@ -14,7 +14,7 @@ import pwd
 import shutil
 import stat
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from .errors import ConfigurationError, OperationError, PermissionDeniedError
@@ -166,17 +166,26 @@ def _ensure_shared_model(spec: ModelSpec) -> Path:
 def _target_path(manifest: Manifest, spec: ModelSpec) -> tuple[Path, Path]:
     data_root = Path(manifest.data_path)
     assert_no_symlink_components(data_root)
-    target_directory = data_root / spec.target_directory
-    assert_no_symlink_components(target_directory)
-    target_directory.mkdir(parents=True, exist_ok=True)
     try:
         account = pwd.getpwnam(manifest.user)
         group = grp.getgrnam(manifest.user)
     except KeyError as exc:
         raise OperationError(f"application service identity is missing: {manifest.user}") from exc
-    os.chown(target_directory, account.pw_uid, group.gr_gid)
-    os.chmod(target_directory, 0o750)
-    return target_directory, target_directory / spec.filename
+
+    # Every directory component under the app data root must remain writable
+    # by the service account; creating only the leaf would leave "models/"
+    # root-owned and break normal application model management.
+    data_root.mkdir(parents=True, exist_ok=True)
+    os.chown(data_root, account.pw_uid, group.gr_gid)
+    os.chmod(data_root, 0o750)
+    current = data_root
+    for component in PurePosixPath(spec.target_directory).parts:
+        current = current / component
+        assert_no_symlink_components(current)
+        current.mkdir(exist_ok=True)
+        os.chown(current, account.pw_uid, group.gr_gid)
+        os.chmod(current, 0o750)
+    return current, current / spec.filename
 
 
 def _ensure_target_link(target_path: Path, store_path: Path, spec: ModelSpec) -> None:
