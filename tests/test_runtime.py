@@ -269,7 +269,6 @@ class RuntimeTest(unittest.TestCase):
             self.assertFalse((environment / runtime._PYTORCH_UV_POLICY_FILE).exists())
 
     @patch("sunshinecloud.runtime.run")
-    @patch("sunshinecloud.runtime.run")
     def test_pytorch_backend_configuration_comes_from_manifest(self, run_mock):
         manifest = load_manifest("automatic1111")
         spec = manifest.pytorch["cuda-12.8"]
