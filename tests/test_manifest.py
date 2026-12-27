@@ -190,6 +190,16 @@ class ManifestTest(unittest.TestCase):
             with self.subTest(application=app_id):
                 manifest = load_manifest(app_id)
                 self.assertEqual(manifest.compute_backends, expected_backends)
+                self.assertEqual(manifest.default_model, "meinamix-v11")
+                preload = manifest.models[manifest.default_model]
+                self.assertEqual(preload.sha256, "54ef3e3610eee7f0f6c9f9b82eee26aa404598512d800494d1db344e3bc560b1")
+                self.assertEqual(preload.license_id, "other")
+                self.assertEqual(preload.model_type, "checkpoint")
+                self.assertEqual(preload.file_format, "safetensors")
+                self.assertEqual(
+                    preload.target_directory,
+                    "models/checkpoints" if app_id == "comfyui" else "models/Stable-diffusion",
+                )
                 for backend in expected_backends:
                     spec = manifest.pytorch[backend]
                     self.assertEqual(spec.torch, "2.11.0")
@@ -210,6 +220,26 @@ class ManifestTest(unittest.TestCase):
                             "cuda-13.0": "https://download.pytorch.org/whl/cu130",
                         }[backend],
                     )
+
+    def test_manifest_rejects_unsafe_preload_model_metadata(self):
+        invalid_mutations = (
+            (lambda document: document["models"]["preload"]["meinamix-v11"].update(
+                target_directory="../outside"
+            ), "safe relative POSIX directory"),
+            (lambda document: document["models"]["preload"]["meinamix-v11"].update(
+                sha256="not-a-sha256"
+            ), "64-character lowercase SHA-256"),
+            (lambda document: document["models"]["preload"]["meinamix-v11"].update(
+                download_url="http://example.com/model.safetensors"
+            ), "HTTPS URL"),
+            (lambda document: document["models"].update(default="unknown-model"), "models.default"),
+        )
+        for mutate, message in invalid_mutations:
+            with self.subTest(message=message):
+                document = copy.deepcopy(self.document)
+                mutate(document)
+                with self.assertRaisesRegex(ValueError, message):
+                    Manifest.from_dict(document)
 
     def test_manifest_rejects_missing_or_null_torchaudio(self):
         for invalid_value in (None, "", "latest"):
@@ -252,52 +282,16 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("{data}", manifest.launch_command)
         self.assertEqual(manifest.user, "comfyui")
 
-    def test_manifest_supports_official_cuda_12_1_wheel_index(self):
-        document = copy.deepcopy(self.document)
-        document["runtime"]["compute_backends"].append("cuda-12.1")
-        document["runtime"]["pytorch"]["cuda-12.1"] = {
-            "torch": "2.3.1",
-            "torchvision": "0.18.1",
-            "torchaudio": "2.3.1",
-            "index_url": "https://download.pytorch.org/whl/cu121",
-            "cuda": "12.1",
-            "verification": "unverified",
-            "note": "Forge compatibility candidate; CI verifies software installation only.",
-        }
-        manifest = Manifest.from_dict(document)
-        self.assertEqual(manifest.pytorch["cuda-12.1"].cuda, "12.1")
-        self.assertEqual(manifest.pytorch["cuda-12.1"].index_url, "https://download.pytorch.org/whl/cu121")
-
-        invalid = copy.deepcopy(document)
-        invalid["runtime"]["pytorch"]["cuda-12.1"]["index_url"] = "https://download.pytorch.org/whl/cu126"
-        with self.assertRaisesRegex(ValueError, "unsupported official wheel index"):
-            Manifest.from_dict(invalid)
-
-    def test_manifest_supports_official_cuda_13_2_wheel_index(self):
-        document = copy.deepcopy(self.document)
-        document["runtime"]["compute_backends"].append("cuda-13.2")
-        document["runtime"]["pytorch"]["cuda-13.2"] = {
-            "torch": "2.15.0",
-            "torchvision": "0.29.2",
-            "torchaudio": "2.11.0",
-            "index_url": "https://download.pytorch.org/whl/cu132",
-            "cuda": "13.2",
-            "verification": "unverified",
-            "note": "CI software validation only.",
-        }
-        manifest = Manifest.from_dict(document)
-        self.assertEqual(manifest.pytorch["cuda-13.2"].cuda, "13.2")
-        self.assertEqual(
-            manifest.pytorch["cuda-13.2"].index_url,
-            "https://download.pytorch.org/whl/cu132",
-        )
-
-        invalid = copy.deepcopy(document)
-        invalid["runtime"]["pytorch"]["cuda-13.2"]["index_url"] = (
-            "https://download.pytorch.org/whl/cu130"
-        )
-        with self.assertRaisesRegex(ValueError, "unsupported official wheel index"):
-            Manifest.from_dict(invalid)
+    def test_manifest_rejects_unsupported_cuda_12_1_and_13_2_backends(self):
+        for backend in ("cuda-12.1", "cuda-13.2"):
+            with self.subTest(backend=backend):
+                document = copy.deepcopy(self.document)
+                document["runtime"]["compute_backends"].append(backend)
+                with self.assertRaisesRegex(
+                    ValueError,
+                    "runtime.compute_backends must be exactly CPU, CUDA 12.6, CUDA 12.8, and CUDA 13.0",
+                ):
+                    Manifest.from_dict(document)
 
     def test_package_manifest_loader_preserves_clip_build_constraints(self):
         with tempfile.TemporaryDirectory() as directory:
