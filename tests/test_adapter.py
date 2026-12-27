@@ -46,6 +46,19 @@ class AdapterLifecycleTest(unittest.TestCase):
             command = adapter.launch_command
         self.assertNotIn("--use-cpu", command)
 
+    def test_automatic1111_start_generates_cpu_specific_supervisor_command(self):
+        adapter = Automatic1111Adapter(load_manifest("automatic1111"))
+        with (
+            patch.object(adapter, "_installed", return_value=True),
+            patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}),
+            patch("sunshinecloud.adapters.automatic1111._require_checkpoint"),
+            patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate_config,
+            patch("sunshinecloud.adapters.automatic1111.supervisor.control"),
+        ):
+            adapter.start()
+        generated_manifest = generate_config.call_args.args[0]
+        self.assertEqual(generated_manifest.launch_command[-2:], ("--use-cpu", "all"))
+
     def test_cuda_environment_validation_does_not_require_a_visible_gpu(self):
         manifest = load_manifest("automatic1111")
         with tempfile.TemporaryDirectory() as directory:

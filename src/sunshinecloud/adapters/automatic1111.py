@@ -5,6 +5,7 @@ import os
 import pwd
 import shutil
 import tempfile
+from dataclasses import replace
 import urllib.error
 import urllib.request
 import uuid
@@ -446,13 +447,18 @@ class Automatic1111Adapter(ApplicationAdapter):
             service_reconfiguration=True,
         )
 
+    def _manifest_for_backend(self, backend: str | None = None) -> Manifest:
+        if backend is None:
+            record = self._installation_record()
+            backend = record.get("backend") if record else None
+        command = self.manifest.launch_command
+        if backend == "cpu" and "--use-cpu" not in command:
+            command = (*command, "--use-cpu", "all")
+        return replace(self.manifest, launch_command=command)
+
     @property
     def launch_command(self) -> tuple[str, ...]:
-        command = list(super().launch_command)
-        record = self._installation_record()
-        if record and record.get("backend") == "cpu":
-            command.extend(("--use-cpu", "all"))
-        return tuple(command)
+        return self._manifest_for_backend().launch_command
 
     def _state_path(self) -> Path:
         return STATE_DIR / f"{self.manifest.id}.json"
@@ -770,7 +776,7 @@ class Automatic1111Adapter(ApplicationAdapter):
                         try:
                             logging.getLogger("sunshinecloud.install").info("phase: generate Supervisor configuration and write installation record")
                             supervisor.generate_config(
-                                self.manifest, autostart=not defer_start
+                                self._manifest_for_backend(backend), autostart=not defer_start
                             )
                             record_install(state_path, {
                                 "application": self.manifest.id,
@@ -817,7 +823,7 @@ class Automatic1111Adapter(ApplicationAdapter):
                                 # The CLI preloads and verifies the selected model
                                 # after installation. Keep Supervisor autostart disabled
                                 # until that preflight has completed.
-                                supervisor.generate_config(self.manifest, autostart=False)
+                                supervisor.generate_config(self._manifest_for_backend(backend), autostart=False)
                                 self._ensure_service_stopped()
                                 self._set_service_state("installed")
                                 if defer_start:
@@ -990,7 +996,7 @@ class Automatic1111Adapter(ApplicationAdapter):
                 f"{self.manifest.id} is not installed; run sunshinecloud-admin install {self.manifest.id}"
             )
         _require_checkpoint(self.manifest)
-        supervisor.generate_config(self.manifest, autostart=True)
+        supervisor.generate_config(self._manifest_for_backend(), autostart=True)
         supervisor.control(
             self.manifest.supervisor_program, "start", self.manifest.id
         )
@@ -999,7 +1005,7 @@ class Automatic1111Adapter(ApplicationAdapter):
     def stop(self) -> None:
         if not self._installed():
             raise NotInstalledError(f"{self.manifest.id} is not installed")
-        supervisor.generate_config(self.manifest, autostart=False)
+        supervisor.generate_config(self._manifest_for_backend(), autostart=False)
         supervisor.control(
             self.manifest.supervisor_program, "stop", self.manifest.id
         )
@@ -1009,7 +1015,7 @@ class Automatic1111Adapter(ApplicationAdapter):
         if not self._installed():
             raise NotInstalledError(f"{self.manifest.id} is not installed")
         _require_checkpoint(self.manifest)
-        supervisor.generate_config(self.manifest, autostart=True)
+        supervisor.generate_config(self._manifest_for_backend(), autostart=True)
         current = supervisor.control(
             self.manifest.supervisor_program, "status", self.manifest.id
         )
@@ -1154,7 +1160,7 @@ class Automatic1111Adapter(ApplicationAdapter):
 
             # Never call install()/upgrade() here: package upgrades must preserve
             # the existing source, micromamba environment, models and user data.
-            supervisor.generate_config(self.manifest, allow_inactive=True)
+            supervisor.generate_config(self._manifest_for_backend(), allow_inactive=True)
             if not manager_running:
                 return True
 
