@@ -264,7 +264,7 @@ class ManifestTest(unittest.TestCase):
                     expected_hardware = {
                         "cpu": (None, None, None),
                         "cuda-12.6": ("525.60.13", "560.35.05", "5.0"),
-                        "cuda-12.8": ("525.60.13", "570.124.06", "6.0"),
+                        "cuda-12.8": ("525.60.13", "570.124.06", "7.5"),
                         "cuda-13.0": ("580", "580.65.06", "7.5"),
                     }[backend]
                     self.assertEqual(
