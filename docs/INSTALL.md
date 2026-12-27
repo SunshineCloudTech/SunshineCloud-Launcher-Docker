@@ -60,6 +60,19 @@ sudo sunshinecloud-admin init-runtime
 
 The V1.0 adapter set is AUTOMATIC1111, Forge, and ComfyUI. Each adapter declares CPU, CUDA 12.6, CUDA 12.8, and CUDA 13.0 backends, subject to the exact release support matrix. Select the backend appropriate for the host GPU and driver:
 
+The NVIDIA Linux driver policy separates the **minor-version compatibility floor** from the **recommended full Toolkit release driver**. The lower floor can run CUDA applications within the same major family with documented limitations; it is not the preferred production driver.
+
+| Backend | Minimum Linux driver (minor compatibility) | Recommended Linux driver (Toolkit release) | Minimum GPU compute capability |
+|---|---:|---:|---:|
+| CPU | Not required | Not required | Not required |
+| CUDA 12.6 | 525.60.13 | 560.35.05 (12.6 Update 3) | 6.0 (Pascal) |
+| CUDA 12.8 | 525.60.13 | 570.124.06 (12.8 Update 1) | 6.0 (Pascal) |
+| CUDA 13.0 | 580 or newer | 580.65.06 (13.0 GA) | 7.5 (Turing) |
+
+The platform rejects a driver below the compatibility floor or a visible GPU below the backend's architecture floor. A driver between the compatibility floor and recommended Toolkit driver is allowed with a warning. Every GPU visible to the application must satisfy the selected architecture policy; isolate a compatible device set with `CUDA_VISIBLE_DEVICES` when operating a mixed-generation host.
+
+Official references: [NVIDIA CUDA minor-version compatibility](https://docs.nvidia.com/deploy/cuda-compatibility/latest/minor-version-compatibility.html), [CUDA 12.8 release notes](https://docs.nvidia.com/cuda/archive/12.8.0/cuda-toolkit-release-notes/), and [CUDA 13.0 release notes](https://docs.nvidia.com/cuda/archive/13.0.0/cuda-toolkit-release-notes/).
+
 ```bash
 # CPU
 sudo sunshinecloud-admin install automatic1111 --backend cpu
