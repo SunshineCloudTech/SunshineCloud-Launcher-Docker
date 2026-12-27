@@ -310,6 +310,19 @@ class ManifestTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     Manifest.from_dict(document)
 
+    def test_python_package_url_allows_only_sha256_fragment(self):
+        document = copy.deepcopy(self.document)
+        package = document["runtime"]["dependencies"]["python_packages"][0]
+        package["url"] = (
+            "https://files.pythonhosted.org/packages/packaging-25.0.whl"
+            "#sha256=29572ef2b1f17581046b3a2227d5c611fb25ec70ca1ba8554b24b0e69331a484"
+        )
+        Manifest.from_dict(document)
+
+        package["url"] = "https://files.pythonhosted.org/packages/packaging-25.0.whl#egg=packaging"
+        with self.assertRaisesRegex(ValueError, "must be an HTTPS URL"):
+            Manifest.from_dict(document)
+
     def test_a1111_and_forge_pin_torch_2_11_compatible_clip_source(self):
         for app_id in ("automatic1111", "forge"):
             with self.subTest(app=app_id):
