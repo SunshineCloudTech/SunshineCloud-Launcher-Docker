@@ -43,7 +43,8 @@ class ApplicationDeploymentWorkflowStructureTest(unittest.TestCase):
             Path(__file__).resolve().parents[1]
             / ".github/workflows/pytorch-family-compatibility.yml"
         ).read_text(encoding="utf-8")
-        self.assertIn("torch.cuda.get_arch_list()", workflow)
+        self.assertIn("torch._C._cuda_getArchFlags()", workflow)
+        self.assertIn('"sm_50"', workflow)
         self.assertIn('"sm_60"', workflow)
         self.assertIn('"sm_75"', workflow)
 
