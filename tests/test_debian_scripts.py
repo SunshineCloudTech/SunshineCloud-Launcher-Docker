@@ -123,7 +123,7 @@ class DebianMaintainerScriptTest(unittest.TestCase):
     def test_postinst_creates_forge_service_identity_and_data_root(self):
         contents = (REPOSITORY / "debian/postinst").read_text(encoding="utf-8")
         self.assertIn("getent group forge >/dev/null || addgroup --system forge", contents)
-        self.assertIn("adduser --system --group --home /var/lib/sunshinecloud/forge", contents)
+        self.assertIn("adduser --system --group --home /home/forge", contents)
         self.assertIn("usermod -a -G micromamba forge", contents)
         self.assertIn("install -d -m 0750 -o forge -g forge /var/lib/sunshinecloud/forge", contents)
 
