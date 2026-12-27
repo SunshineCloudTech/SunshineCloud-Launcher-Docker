@@ -117,7 +117,7 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         self.assertIn('"cuda-12.6": ("2.7.1", "0.22.1", "12.6")', content)
         self.assertIn('if: startsWith(matrix.backend, \'cuda-\')', content)
         self.assertNotIn("grep -q -- '--skip-prepare-environment' /tmp/forge-help.txt", content)
-        self.assertIn('micromamba list --json -p "$environment"', content)
+        self.assertIn('micromamba list --json --name forge', content)
         self.assertIn("import joblib", content)
         self.assertIn("for name in models extensions outputs; do", content)
         self.assertIn('sudo -u forge test -d "$application/config_states"', content)
