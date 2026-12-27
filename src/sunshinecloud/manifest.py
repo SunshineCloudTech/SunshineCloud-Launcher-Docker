@@ -83,6 +83,8 @@ class ModelSpec:
     download_url: str
     sha256: str
     model_page_url: str
+    license_id: str
+    license_url: str
     model_type: str
     file_format: str
     storage_subdirectory: str
@@ -413,7 +415,7 @@ def _model_spec(model_id: str, value: object) -> ModelSpec:
     spec = _mapping(value, f"models.preload.{model_id}")
     required = (
         "filename", "download_url", "sha256", "model_page_url",
-        "model_type", "format", "storage_subdirectory", "target_directory",
+        "license_id", "license_url", "model_type", "format", "storage_subdirectory", "target_directory",
     )
     for key in required:
         if key not in spec:
@@ -436,6 +438,12 @@ def _model_spec(model_id: str, value: object) -> ModelSpec:
     digest = spec["sha256"]
     if not isinstance(digest, str) or not _SHA256.fullmatch(digest):
         raise ValueError(f"models.preload.{model_id}.sha256 must be a 64-character lowercase SHA-256")
+    license_id = spec["license_id"]
+    if not isinstance(license_id, str) or not license_id.strip():
+        raise ValueError(f"models.preload.{model_id}.license_id must be a non-empty string")
+    license_url = _https_url(
+        spec["license_url"], f"models.preload.{model_id}.license_url"
+    )
     if spec["model_type"] != "checkpoint":
         raise ValueError(f"models.preload.{model_id}.model_type must be checkpoint")
     if spec["format"] != "safetensors":
@@ -446,6 +454,8 @@ def _model_spec(model_id: str, value: object) -> ModelSpec:
         download_url=download_url,
         sha256=digest,
         model_page_url=model_page_url,
+        license_id=license_id,
+        license_url=license_url,
         model_type=spec["model_type"],
         file_format=spec["format"],
         storage_subdirectory=_relative_directory(
