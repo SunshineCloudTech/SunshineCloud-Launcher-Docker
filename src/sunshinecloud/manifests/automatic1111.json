@@ -92,11 +92,12 @@
       ],
       "python_packages": [
         {
-          "url": "https://github.com/openai/CLIP/archive/d50d76daa670286dd6cacf3bcd80b5e4823fc8e1.zip",
-          "no_dependencies": true,
-          "build_constraints": [
-            "setuptools==80.9.0"
-          ]
+          "url": "packaging==25.0",
+          "no_dependencies": true
+        },
+        {
+          "url": "https://github.com/openai/CLIP/archive/d05afc436d78f1c48dc0dbf8e5980a9d471f35f6.zip",
+          "no_dependencies": true
         }
       ],
       "repositories": [
