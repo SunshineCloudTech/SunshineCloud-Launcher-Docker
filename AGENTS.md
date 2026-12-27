@@ -52,7 +52,7 @@ Preferred official references:
 - uv is used through Micromamba's native `use_uv` integration in the YAML `pip:` section. Do not bypass Micromamba with direct `uv pip install`, bare `pip install`, or `python -m pip install` in production runtime code.
 - Set and verify Micromamba's effective `use_uv: true` configuration. Use the native `--use-uv` option where supported to make the intended package manager explicit.
 - YAML `pip:` entries are requirement-file entries, not arbitrary CLI arguments. Do not put CLI flags into the requirement list. Use documented uv environment variables/configuration instead: `UV_BUILD_CONSTRAINT` for build constraints, `UV_NO_INDEX` and `UV_FIND_LINKS` for an isolated wheelhouse, and `UV_CONFIG_FILE` pointing to a temporary uv config containing `[pip] no-deps = true` when dependency resolution must be disabled. Do not invent `UV_NO_DEPS`; it is not a documented uv environment variable.
-- Use official PyPI and official PyTorch indexes only. Do not introduce mirrors, proxy indexes, or third-party artifact URLs.
+- Use official PyTorch as the primary index (`UV_INDEX=<selected PyTorch wheel index>`) and official PyPI as the default/fallback (`UV_DEFAULT_INDEX=https://pypi.org/simple`). This preserves PyTorch wheel priority while resolving ordinary dependencies from PyPI. Do not reverse this priority, introduce mirrors, proxy indexes, or third-party artifact URLs.
 - Every application has an independent service account, environment, data directory, lock, and lifecycle state.
 - Preserve user data on normal upgrade/uninstall. Destructive purge must be explicit.
 - Keep source, environment, configuration, and user data separate. Do not silently move or delete existing installations.
