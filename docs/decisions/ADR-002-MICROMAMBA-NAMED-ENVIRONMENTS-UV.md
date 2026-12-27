@@ -26,7 +26,7 @@ Use one root prefix:
     └── comfyui/
 ```
 
-1. Set `MAMBA_ROOT_PREFIX=/opt/sunshinecloud` for every Core/CLI/Supervisor-side Micromamba invocation.
+1. Set `MAMBA_ROOT_PREFIX=/opt/sunshinecloud` for every Core/CLI/Supervisor-side Micromamba invocation, and prepend `/opt/sunshinecloud/bin` to that child process's `PATH` so Micromamba can resolve the release-bundled `uv` executable for its native `use_uv` integration.
 2. Initialize the Base environment with a platform Python (currently 3.13) and pip. Base is a real Conda environment; it is not an application runtime.
 3. Create application environments using `micromamba create -n <app>`; their canonical paths are `/opt/sunshinecloud/envs/<app>`.
 4. Enable native uv-backed pip installation through root-prefix configuration `use_uv: true`. Python requirements are submitted through Micromamba environment YAML `pip:` sections; do not bypass this with a separate `uv pip install` implementation.
