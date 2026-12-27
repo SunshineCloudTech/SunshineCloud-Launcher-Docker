@@ -251,13 +251,13 @@ class ManifestTest(unittest.TestCase):
                 document = copy.deepcopy(self.document)
                 document["id"] = app_id
                 document["paths"]["application"] = source_path
-                document["paths"]["environment"] = f"/opt/sunshinecloud/environments/{app_id}"
+                document["paths"]["environment"] = f"/opt/sunshinecloud/envs/{app_id}"
                 document["paths"]["data"] = f"/var/lib/sunshinecloud/{app_id}"
                 manifest = Manifest.from_dict(document)
                 self.assertEqual(manifest.application_path, source_path)
                 self.assertEqual(
                     manifest.environment_path,
-                    f"/opt/sunshinecloud/environments/{app_id}",
+                    f"/opt/sunshinecloud/envs/{app_id}",
                 )
 
     def test_manifest_rejects_unsafe_data_path(self):
