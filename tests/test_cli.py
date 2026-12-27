@@ -128,6 +128,18 @@ class CliTest(unittest.TestCase):
         self.assertIn("automatic1111: unhealthy", output.getvalue())
         self.assertIn("process is running but HTTP health check failed", output.getvalue())
 
+    def test_cuda_install_can_be_prepared_without_gpu_but_start_is_deferred(self):
+        status = {
+            "gpu_present": False,
+            "driver_version": None,
+            "compute_capabilities": [],
+        }
+        with patch("sunshinecloud.cli.nvidia_status", return_value=status):
+            result = cli._validate_host_backend("cuda-12.6")
+            self.assertEqual(result["status"], "deferred")
+            with self.assertRaisesRegex(cli.SunshineCloudError, "service start is deferred"):
+                cli._validate_host_backend("cuda-12.6", status, require_gpu=True)
+
     def test_doctor_reports_missing_preload_model_as_failure(self):
         manifest = SimpleNamespace(id="automatic1111")
         adapter = SimpleNamespace(
