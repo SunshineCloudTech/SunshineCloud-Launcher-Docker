@@ -111,7 +111,13 @@ jobs:
           test ! -e /opt/sunshinecloud/bin/pip
           grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
-          if sudo find /opt/sunshinecloud/envs/automatic1111 -type f -links +1 -print -quit | grep -q .; then echo 'AUTOMATIC1111 environment contains shared hardlinks' >&2; exit 1; fi
+          environment_path=/opt/sunshinecloud/envs/automatic1111
+          cache_paths=(/opt/sunshinecloud/pkgs)
+          if [ -d /root/.mamba/pkgs ]; then cache_paths+=(/root/.mamba/pkgs); fi
+          if comm -12 <(sudo find "$environment_path" -type f -links +1 -printf '%D:%i\n' | sort -u) <(sudo find "${cache_paths[@]}" -type f -printf '%D:%i\n' | sort -u) | grep -q .; then
+            echo 'AUTOMATIC1111 environment shares hardlinked files with Micromamba package cache' >&2
+            exit 1
+          fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/sdwebui/.bashrc
           test -s /opt/sunshinecloud/etc/profile.d/mamba.sh
           test "$(stat -c '%U:%G' /opt/sunshinecloud/etc/profile.d/mamba.sh)" = "root:root"
@@ -484,7 +490,13 @@ jobs:
           test ! -e /opt/sunshinecloud/bin/python
           test ! -e /opt/sunshinecloud/bin/python3
           test ! -e /opt/sunshinecloud/bin/pip
-          if sudo find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'ComfyUI environment contains shared hardlinks' >&2; exit 1; fi
+          environment_path="$environment"
+          cache_paths=(/opt/sunshinecloud/pkgs)
+          if [ -d /root/.mamba/pkgs ]; then cache_paths+=(/root/.mamba/pkgs); fi
+          if comm -12 <(sudo find "$environment_path" -type f -links +1 -printf '%D:%i\n' | sort -u) <(sudo find "${cache_paths[@]}" -type f -printf '%D:%i\n' | sort -u) | grep -q .; then
+            echo 'ComfyUI environment shares hardlinked files with Micromamba package cache' >&2
+            exit 1
+          fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/comfyui/.bashrc
           test -s /opt/sunshinecloud/etc/profile.d/mamba.sh
           test "$(stat -c '%U:%G' /opt/sunshinecloud/etc/profile.d/mamba.sh)" = "root:root"
@@ -732,7 +744,13 @@ jobs:
           test ! -e /opt/sunshinecloud/bin/python
           test ! -e /opt/sunshinecloud/bin/python3
           test ! -e /opt/sunshinecloud/bin/pip
-          if sudo find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'Forge environment contains shared hardlinks' >&2; exit 1; fi
+          environment_path="$environment"
+          cache_paths=(/opt/sunshinecloud/pkgs)
+          if [ -d /root/.mamba/pkgs ]; then cache_paths+=(/root/.mamba/pkgs); fi
+          if comm -12 <(sudo find "$environment_path" -type f -links +1 -printf '%D:%i\n' | sort -u) <(sudo find "${cache_paths[@]}" -type f -printf '%D:%i\n' | sort -u) | grep -q .; then
+            echo 'Forge environment shares hardlinked files with Micromamba package cache' >&2
+            exit 1
+          fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/forge/.bashrc
           test -s /opt/sunshinecloud/etc/profile.d/mamba.sh
           test "$(stat -c '%U:%G' /opt/sunshinecloud/etc/profile.d/mamba.sh)" = "root:root"

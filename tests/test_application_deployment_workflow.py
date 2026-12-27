@@ -69,6 +69,8 @@ class ApplicationDeploymentWorkflowStructureTest(unittest.TestCase):
         self.assertIn('torchaudio.__version__.split("+")[0] == "2.11.0"', workflow)
         self.assertIn("grep -Eq '^use_uv:", workflow)
         self.assertNotIn("micromamba config list --sources", workflow)
+        self.assertIn("comm -12", workflow)
+        self.assertIn("shares hardlinked files with Micromamba package cache", workflow)
         self.assertIn("UV_NO_INDEX=1", workflow)
         self.assertIn('UV_FIND_LINKS="$wheelhouse"', workflow)
         self.assertIn("check_path /app/stable-diffusion-webui directory", workflow)
