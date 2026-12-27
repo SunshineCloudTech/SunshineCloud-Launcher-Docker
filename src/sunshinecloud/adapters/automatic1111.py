@@ -425,10 +425,15 @@ def _validate_environment(environment: Path, manifest: Manifest, backend: str) -
     if backend == "cpu":
         code += "; assert torch.version.cuda is None, torch.version.cuda"
     else:
-        # Validate the wheel's CUDA build metadata here. Architecture support
-        # is documented from the official PyTorch release notes; get_arch_list()
-        # is empty on some headless builds and is not a valid no-GPU gate.
+        # Validate wheel metadata and compile-time SASS flags without requiring
+        # a visible GPU. The public get_arch_list() API returns [] headlessly.
         code += f"; assert torch.version.cuda == {spec.cuda!r}, torch.version.cuda"
+        required_arch = "sm_" + spec.minimum_compute_capability.replace(".", "")
+        code += (
+            f"; assert {required_arch!r} in "
+            "(torch._C._cuda_getArchFlags() or '').split(), "
+            "torch._C._cuda_getArchFlags()"
+        )
     run([str(python), "-c", code])
 
 
