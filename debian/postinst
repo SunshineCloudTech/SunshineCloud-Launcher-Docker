@@ -17,6 +17,7 @@ case "$1" in
     install -d -m 0755 -o root -g root /opt/sunshinecloud/bin
     install -d -m 0755 -o root -g root /opt/sunshinecloud/envs
     install -d -m 0755 -o root -g root /opt/sunshinecloud/pkgs
+    install -d -m 0755 -o root -g root /opt/sunshinecloud/etc/profile.d
     if ! sunshinecloud-admin init-runtime; then
       echo "SunshineCloud: failed to install the package-bundled micromamba/uv tools" >&2
       exit 1
@@ -27,6 +28,18 @@ case "$1" in
       home="/home/$account"
       install -d -m 0750 -o "$account" -g "$account" "$home"
       usermod -d "$home" "$account"
+      # CONDARC must refer to an existing regular file. Preserve any existing
+      # user configuration; create an empty private file only on first install.
+      if [ -L "$home/.condarc" ] || { [ -e "$home/.condarc" ] && [ ! -f "$home/.condarc" ]; }; then
+        echo "SunshineCloud: refusing unsafe Micromamba config path: $home/.condarc" >&2
+        exit 1
+      fi
+      if [ ! -e "$home/.condarc" ]; then
+        install -m 0640 -o "$account" -g "$account" /dev/null "$home/.condarc"
+      else
+        chown "$account:$account" "$home/.condarc"
+        chmod 0640 "$home/.condarc"
+      fi
       runuser -u "$account" -- env HOME="$home" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
         /opt/sunshinecloud/bin/micromamba shell init -s bash -r /opt/sunshinecloud
       runuser -u "$account" -- env HOME="$home" CONDARC="$home/.condarc" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
