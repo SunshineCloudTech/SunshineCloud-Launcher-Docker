@@ -83,7 +83,7 @@ The current preset is MeinaMix V11. Its model page and usage terms are at [Civit
 
 There is **no standalone `download-model` command**. Model download and preload are part of `install` and first-time `launch`. Starting an already installed app performs a read-only preload integrity check; if the model is missing or invalid, rerun the administrator install command.
 
-CUDA backend selection installs and validates the CUDA-enabled PyTorch software stack. It does not require a GPU during package installation and does not install, update, or modify NVIDIA drivers. Actual GPU inference requires a compatible NVIDIA driver and GPU device access in the deployment environment.
+CUDA backend selection installs and validates the CUDA-enabled PyTorch software stack. It does not require a GPU during software installation and does not install, update, or modify NVIDIA drivers. If no compatible NVIDIA GPU is visible, service start is deferred; the application and model remain installed. Starting the service requires a compatible driver and GPU device access.
 
 ## Source-based installation (advanced)
 
