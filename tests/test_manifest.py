@@ -238,7 +238,7 @@ class ManifestTest(unittest.TestCase):
                 expected_abi = "cp313" if app_id == "comfyui" else "cp310"
                 self.assertEqual(manifest.default_model, "meinamix-v11")
                 preload = manifest.models[manifest.default_model]
-                self.assertEqual(preload.sha256, "6e3d880e22bdc728ab9e1951ad164a48f3efeb964f4a8eadfce4183d27480be3")
+                self.assertEqual(preload.sha256, "54ef3e3610eee7f0f6c9f9b82eee26aa404598512d800494d1db344e3bc560b1")
                 self.assertEqual(preload.license_id, "other")
                 self.assertEqual(preload.model_type, "checkpoint")
                 self.assertEqual(preload.file_format, "safetensors")
