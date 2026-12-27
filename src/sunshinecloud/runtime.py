@@ -692,12 +692,21 @@ def install_pytorch(environment: Path, spec: TorchSpec) -> None:
         f"torchvision=={spec.torchvision}",
         f"torchaudio=={spec.torchaudio}",
     ]
+    logger.info(
+        "Installing PyTorch %s/%s/%s (CUDA %s) from official index %s",
+        spec.torch,
+        spec.torchvision,
+        spec.torchaudio,
+        spec.cuda or "CPU",
+        spec.index_url,
+    )
     _install_uv_specs(
         Path(environment),
         specs,
         uv_environment={
-            "UV_INDEX": spec.index_url,
+            "UV_INDEX": f"pytorch={spec.index_url}",
             "UV_DEFAULT_INDEX": "https://pypi.org/simple",
+            "UV_INDEX_STRATEGY": "first-index",
         },
     )
 
