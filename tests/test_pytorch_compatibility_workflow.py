@@ -10,11 +10,14 @@ class PyTorchApplicationCompatibilityWorkflowTest(unittest.TestCase):
             Path(__file__).resolve().parents[1]
             / ".github/workflows/pytorch-application-compatibility.yml"
         ).read_text(encoding="utf-8")
-        cpu_selection = 'sys.argv = ["comfyui", "--cpu"]'
+        cpu_import = "from comfy.cli_args import args"
+        cpu_selection = "args.cpu = True"
         import_statement = 'module = importlib.import_module(os.environ["SMOKE_MODULE"])'
         self.assertIn('APPLICATION: ${{ matrix.application }}', workflow)
+        self.assertIn(cpu_import, workflow)
         self.assertIn(cpu_selection, workflow)
         self.assertIn(import_statement, workflow)
+        self.assertLess(workflow.index(cpu_import), workflow.index(import_statement))
         self.assertLess(workflow.index(cpu_selection), workflow.index(import_statement))
 
 
