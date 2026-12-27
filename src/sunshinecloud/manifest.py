@@ -1,5 +1,6 @@
 import json
 import re
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Iterable
@@ -19,9 +20,23 @@ PACKAGE_MANIFEST_DIR = Path(__file__).resolve().parent / "manifests"
 SYSTEM_MANIFEST_DIR = Path("/etc/sunshinecloud/apps")
 
 
+def _normalize_git_repository_url(value: str) -> str:
+    remote = value.strip()
+    if remote.startswith("git@github.com:"):
+        remote = "https://github.com/" + remote.split(":", 1)[1]
+    elif remote.startswith("ssh://git@github.com/"):
+        remote = "https://github.com/" + remote.removeprefix("ssh://git@github.com/")
+    parsed = urlsplit(remote)
+    if parsed.scheme != "https" or parsed.netloc.lower() != "github.com":
+        raise ValueError("legacy A1111 Git remote must be the official HTTPS/SSH GitHub repository")
+    path = parsed.path.strip("/").removesuffix(".git").lower()
+    return f"github.com/{path}"
+
+
 def _resolve_automatic1111_application_path(
     application_path: str,
     *,
+    expected_repository: str,
     fresh_path: Path = Path("/app/stable-diffusion-webui"),
     legacy_path: Path = Path("/apps/automatic1111"),
 ) -> str:
@@ -48,18 +63,47 @@ def _resolve_automatic1111_application_path(
         )
 
     if legacy_exists:
-        git_dir = legacy_path / ".git"
+        git_metadata = legacy_path / ".git"
         if (
             legacy_path.is_symlink()
             or not legacy_path.is_dir()
-            or git_dir.is_symlink()
-            or not git_dir.is_dir()
-            or (git_dir / "HEAD").is_symlink()
-            or not (git_dir / "HEAD").is_file()
+            or git_metadata.is_symlink()
+            or not (git_metadata.is_dir() or git_metadata.is_file())
         ):
             raise ValueError(
                 "legacy /apps/automatic1111 exists but is not a safe managed Git checkout; "
                 "refusing to replace or move it"
+            )
+        try:
+            root = subprocess.run(
+                ["git", "-C", str(legacy_path), "rev-parse", "--show-toplevel"],
+                check=False, capture_output=True, text=True, timeout=10,
+            )
+            head = subprocess.run(
+                ["git", "-C", str(legacy_path), "rev-parse", "HEAD"],
+                check=False, capture_output=True, text=True, timeout=10,
+            )
+            remote = subprocess.run(
+                ["git", "-C", str(legacy_path), "remote", "get-url", "origin"],
+                check=False, capture_output=True, text=True, timeout=10,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise ValueError(
+                "cannot validate legacy /apps/automatic1111 Git checkout; "
+                "refusing to replace or move it"
+            ) from exc
+        expected_root = str(legacy_path.resolve())
+        if (
+            root.returncode != 0
+            or Path(root.stdout.strip()).resolve() != Path(expected_root)
+            or head.returncode != 0
+            or not _SHA.fullmatch(head.stdout.strip())
+            or remote.returncode != 0
+            or _normalize_git_repository_url(remote.stdout) != _normalize_git_repository_url(expected_repository)
+        ):
+            raise ValueError(
+                "legacy /apps/automatic1111 is not a valid checkout of the manifest's official "
+                "AUTOMATIC1111 repository; refusing to replace or move it"
             )
         return str(legacy_path)
 
@@ -173,6 +217,7 @@ class Manifest:
         if app_id == "automatic1111":
             application_path = _resolve_automatic1111_application_path(
                 application_path,
+                expected_repository=repository,
             )
         elif application_path != expected_application_path:
             raise ValueError(
