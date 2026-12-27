@@ -21,7 +21,6 @@ from .logging import redact_command, redact_text
 MICROMAMBA = "/opt/sunshinecloud/bin/micromamba"
 UV = "/opt/sunshinecloud/bin/uv"
 ROOT_PREFIX = Path("/opt/sunshinecloud")
-BASE_PYTHON_VERSION = "3.13"
 BUNDLED_TOOLS_DIR = Path("/usr/lib/sunshinecloud/runtime-tools")
 _TORCH_REQUIREMENT = re.compile(r"^\s*(?:-e\s+)?([A-Za-z0-9_.-]+)(?:\[.*?\])?(?:\s|[<=>!~;@]|$)")
 
@@ -183,6 +182,31 @@ def initialize_core_tools(base: Path = Path("/opt/sunshinecloud")) -> dict:
             os.replace(temporary, destination)
             replaced.append(tool)
 
+        _configure_micromamba_root(base)
+        # Micromamba is a standalone executable: its root prefix is a cache and
+        # named-environment container, not a Python runtime. Keep Base empty.
+        run(
+            [MICROMAMBA, "info"],
+            env={"MAMBA_ROOT_PREFIX": str(base)},
+        )
+        base_python_present = any(
+            candidate.exists() or candidate.is_symlink()
+            for candidate in (bin_dir / "python", bin_dir / "python3")
+        ) or any(
+            (base / "conda-meta").glob("python-*.json")
+        ) if (base / "conda-meta").is_dir() else any(
+            candidate.exists() or candidate.is_symlink()
+            for candidate in (bin_dir / "python", bin_dir / "python3")
+        )
+        package_tools["base_environment"] = {
+            "root_prefix": str(base),
+            "python": "legacy-present" if base_python_present else "not-installed",
+        }
+        if base_python_present:
+            logging.getLogger("sunshinecloud.runtime").warning(
+                "legacy Python detected in Micromamba Base; leaving it untouched. "
+                "Platform Python dependencies must use named application environments."
+            )
         record_install(record_path, package_tools)
     except Exception as install_error:
         for tool in reversed(replaced):
@@ -221,12 +245,6 @@ def initialize_core_tools(base: Path = Path("/opt/sunshinecloud")) -> dict:
             for backup in backups.values():
                 backup.unlink(missing_ok=True)
 
-    _configure_micromamba_root(base)
-    run([
-        MICROMAMBA, "install", "--name", "base", "--yes",
-        "--channel", "conda-forge", "--strict-channel-priority",
-        f"python={BASE_PYTHON_VERSION}", "pip",
-    ])
     return package_tools
 
 
@@ -289,12 +307,12 @@ def run(
         child_env = env
         if command[0] == MICROMAMBA:
             child_env = dict(os.environ) if env is None else {**os.environ, **env}
-            child_env["MAMBA_ROOT_PREFIX"] = str(ROOT_PREFIX)
+            child_env.setdefault("MAMBA_ROOT_PREFIX", str(ROOT_PREFIX))
             # Micromamba's native use_uv integration resolves the uv executable
             # through PATH. The release-bundled uv intentionally lives beside
-            # micromamba in the managed root-prefix bin directory, which is not
+            # micromamba in the selected root-prefix bin directory, which is not
             # guaranteed to be present in a non-interactive service PATH.
-            root_bin = str(ROOT_PREFIX / "bin")
+            root_bin = str(Path(child_env["MAMBA_ROOT_PREFIX"]) / "bin")
             path_entries = child_env.get("PATH", "").split(os.pathsep)
             if root_bin not in path_entries:
                 child_env["PATH"] = os.pathsep.join([root_bin, *filter(None, path_entries)])
