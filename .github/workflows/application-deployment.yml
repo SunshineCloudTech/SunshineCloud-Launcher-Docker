@@ -244,9 +244,11 @@ jobs:
           assert hashlib.sha256(store.read_bytes()).hexdigest() == preload["sha256"], preload
           registry = json.loads(Path("/var/lib/sunshinecloud/models/registry.json").read_text())
           assert "automatic1111" in registry["models"]["meinamix-v11"]["references"], registry
-          # The installer starts AUTOMATIC1111 for its HTTP health check, then stops it.
-          # The durable service state must therefore be "stopped" (not merely "installed").
-          assert state["service_state"] == "stopped", state
+          # CPU installation starts AUTOMATIC1111 for its HTTP health check, then stops it.
+          # CUDA installation on hosted runners has no compatible GPU, so startup is
+          # deliberately deferred and the durable state remains "installed".
+          expected_service_state = "stopped" if backend == "cpu" else "installed"
+          assert state["service_state"] == expected_service_state, state
           print(json.dumps({k: state[k] for k in ("backend", "commit", "model_state", "service_state")}, indent=2))
           PY
           # supervisorctl returns exit code 3 when the process is STOPPED.
