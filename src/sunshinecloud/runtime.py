@@ -538,7 +538,7 @@ def _install_uv_specs(
         handle.write("\n".join(lines) + "\n")
     try:
         run(
-            [MICROMAMBA, "update", "--yes", "--use-uv", "--name", name, "--file", str(spec_file)],
+            [MICROMAMBA, "env", "update", "--yes", "--use-uv", "--name", name, "--file", str(spec_file)],
             cwd=working_directory or spec_file.parent,
             timeout=timeout,
             env=uv_environment,

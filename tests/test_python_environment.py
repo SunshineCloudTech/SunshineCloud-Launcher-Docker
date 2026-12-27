@@ -223,7 +223,7 @@ class PythonEnvironmentTest(unittest.TestCase):
 
             def fake_run(command, **_kwargs):
                 commands.append(command)
-                if command[1] == "update":
+                if command[1:3] == ["env", "update"]:
                     yaml_inputs.append(Path(command[-1]).read_text(encoding="utf-8"))
                 if command[1:3] == ["pip", "freeze"]:
                     return subprocess.CompletedProcess(command, 0, "numpy==2.1.0\n")
@@ -243,7 +243,7 @@ class PythonEnvironmentTest(unittest.TestCase):
                 )
 
             self.assertEqual(commands[0][0], python_env.MICROMAMBA)
-            self.assertEqual(commands[0][1], "update")
+            self.assertEqual(commands[0][1:3], ["env", "update"])
             self.assertEqual(len(yaml_inputs), 1)
             self.assertIn("pip:", yaml_inputs[0])
             self.assertIn('"-r"', yaml_inputs[0])
