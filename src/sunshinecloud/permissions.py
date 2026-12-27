@@ -503,7 +503,7 @@ def verify_application_permissions(
 
 
 _ADMIN_COMMANDS = frozenset({
-    "download-model", "init-runtime", "install", "upgrade", "reconfigure", "uninstall",
+    "init-runtime", "install", "upgrade", "reconfigure", "uninstall",
 })
 _APPLICATION_COMMANDS = frozenset({
     "start", "stop", "restart", "status", "logs", "health",
