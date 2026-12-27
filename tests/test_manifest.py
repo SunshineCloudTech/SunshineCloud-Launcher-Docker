@@ -190,6 +190,8 @@ class ManifestTest(unittest.TestCase):
             with self.subTest(application=app_id):
                 manifest = load_manifest(app_id)
                 self.assertEqual(manifest.compute_backends, expected_backends)
+                self.assertEqual(manifest.multi_gpu_policy, "all-visible-gpus")
+                expected_abi = "cp313" if app_id == "comfyui" else "cp310"
                 self.assertEqual(manifest.default_model, "meinamix-v11")
                 preload = manifest.models[manifest.default_model]
                 self.assertEqual(preload.sha256, "54ef3e3610eee7f0f6c9f9b82eee26aa404598512d800494d1db344e3bc560b1")
@@ -205,6 +207,17 @@ class ManifestTest(unittest.TestCase):
                     self.assertEqual(spec.torch, "2.11.0")
                     self.assertEqual(spec.torchvision, "0.26.0")
                     self.assertEqual(spec.torchaudio, "2.11.0")
+                    self.assertEqual(spec.python_abi, expected_abi)
+                    expected_hardware = {
+                        "cpu": (None, None, None),
+                        "cuda-12.6": ("525.60.13", "560.35.05", "6.0"),
+                        "cuda-12.8": ("525.60.13", "570.124.06", "6.0"),
+                        "cuda-13.0": ("580", "580.65.06", "7.5"),
+                    }[backend]
+                    self.assertEqual(
+                        (spec.minimum_driver, spec.recommended_driver, spec.minimum_compute_capability),
+                        expected_hardware,
+                    )
                     self.assertEqual(spec.cuda, {
                         "cpu": None,
                         "cuda-12.6": "12.6",
@@ -233,6 +246,42 @@ class ManifestTest(unittest.TestCase):
                 download_url="http://example.com/model.safetensors"
             ), "HTTPS URL"),
             (lambda document: document["models"].update(default="unknown-model"), "models.default"),
+        )
+        for mutate, message in invalid_mutations:
+            with self.subTest(message=message):
+                document = copy.deepcopy(self.document)
+                mutate(document)
+                with self.assertRaisesRegex(ValueError, message):
+                    Manifest.from_dict(document)
+
+    def test_manifest_rejects_invalid_python_abi_and_cuda_hardware_metadata(self):
+        invalid_mutations = (
+            (
+                lambda document: document["runtime"]["pytorch"]["cuda-13.0"].update(python_abi="cp310"),
+                "python_abi must match runtime.python",
+            ),
+            (
+                lambda document: document["runtime"]["pytorch"]["cuda-12.8"].update(minimum_driver="not-a-version"),
+                "minimum_driver must be a numeric version",
+            ),
+            (
+                lambda document: document["runtime"]["pytorch"]["cuda-12.6"].update(
+                    minimum_driver="600.0", recommended_driver="560.35.05"
+                ),
+                "minimum driver exceeds recommended driver",
+            ),
+            (
+                lambda document: document["runtime"]["pytorch"]["cuda-13.0"].update(
+                    minimum_compute_capability="7"
+                ),
+                "minimum_compute_capability must be major.minor",
+            ),
+            (
+                lambda document: document["runtime"]["hardware"].update(
+                    multi_gpu_policy="any-visible-gpu"
+                ),
+                "multi_gpu_policy must be all-visible-gpus",
+            ),
         )
         for mutate, message in invalid_mutations:
             with self.subTest(message=message):
