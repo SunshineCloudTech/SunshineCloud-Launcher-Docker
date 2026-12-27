@@ -196,7 +196,10 @@ def _update_registry(manifest: Manifest, spec: ModelSpec, store_path: Path) -> N
         raise OperationError(f"invalid shared model registry entry for {spec.id}")
     if current and current.get("sha256") != spec.sha256:
         raise OperationError(f"shared model registry has a conflicting hash for {spec.id}")
-    references = set(current.get("references", []))
+    references_value = current.get("references", [])
+    if not isinstance(references_value, list) or any(not isinstance(item, str) for item in references_value):
+        raise OperationError(f"invalid model references for {spec.id}")
+    references = set(references_value)
     references.add(manifest.id)
     models[spec.id] = {
         "filename": spec.filename,
@@ -349,10 +352,11 @@ def release_model_reference(manifest: Manifest) -> None:
             if not isinstance(model, dict):
                 raise OperationError("invalid shared model registry entry")
             references = model.get("references", [])
-            if isinstance(references, list):
-                model["references"] = sorted(
-                    app for app in references if app != manifest.id
-                )
+            if not isinstance(references, list) or any(not isinstance(item, str) for item in references):
+                raise OperationError("invalid shared model reference list")
+            model["references"] = sorted(
+                app for app in references if app != manifest.id
+            )
         _write_json_atomic(MODEL_REGISTRY, registry, mode=0o644)
     finally:
         fcntl.flock(descriptor, fcntl.LOCK_UN)
