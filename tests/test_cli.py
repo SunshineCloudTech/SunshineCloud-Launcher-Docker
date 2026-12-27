@@ -48,22 +48,30 @@ class CliTest(unittest.TestCase):
         self._lock_stat_patch.start()
         self.addCleanup(self._lock_stat_patch.stop)
 
-    def test_download_model_command_is_registered(self):
-        args = cli.build_parser().parse_args(["download-model", "automatic1111", "meinamix-v11"])
-        self.assertEqual(args.command, "download-model")
-        self.assertEqual(args.model, "meinamix-v11")
+    def test_standalone_download_model_command_is_removed_and_model_is_an_install_option(self):
+        with self.assertRaises(SystemExit):
+            cli.build_parser().parse_args(["download-model", "automatic1111", "meinamix-v11"])
+        install = cli.build_parser().parse_args(
+            ["install", "automatic1111", "--backend", "cpu", "--model", "meinamix-v11"]
+        )
+        launch = cli.build_parser().parse_args(
+            ["launch", "comfyui", "--backend", "cuda-13.0", "--model", "meinamix-v11"]
+        )
+        self.assertEqual(install.model, "meinamix-v11")
+        self.assertEqual(launch.model, "meinamix-v11")
 
-    def test_launch_completes_installation_without_starting_when_checkpoint_missing(self):
+    def test_first_launch_preloads_model_before_starting_service(self):
+        install = unittest.mock.Mock()
+        start = unittest.mock.Mock()
         adapter = SimpleNamespace(
             manifest=SimpleNamespace(id="automatic1111"),
             capabilities=AdapterCapabilities(
-                compute_backends=("cpu", "cuda-12.6", "cuda-12.8"),
+                compute_backends=("cpu", "cuda-12.6", "cuda-12.8", "cuda-13.0"),
                 default_compute_backend="cpu",
-                installation_report=True,
             ),
-            install=lambda backend: None,
-            installation_report=lambda: {"state": "installed", "model_state": "missing"},
-            start=lambda: self.fail("service must remain stopped without a checkpoint"),
+            install=install,
+            start=start,
+            status=lambda: "running",
         )
         output = io.StringIO()
         with (
@@ -71,12 +79,16 @@ class CliTest(unittest.TestCase):
             patch("sunshinecloud.cli.adapter_for", return_value=adapter),
             patch("sunshinecloud.cli.authorize_command"),
             patch("sunshinecloud.cli.Path.is_file", return_value=False),
+            patch("sunshinecloud.cli.ensure_preloaded_model", return_value={"id": "meinamix-v11", "state": "ready"}) as preload,
             patch("sunshinecloud.cli.operation_log", return_value=nullcontext(Path("/tmp/operation.log"))),
             redirect_stdout(output),
         ):
             result = application_lifecycle(["launch", "automatic1111"])
         self.assertEqual(result, 0)
-        self.assertIn("installed; service remains stopped", output.getvalue())
+        install.assert_called_once_with("cpu")
+        preload.assert_called_once_with(adapter.manifest, None)
+        start.assert_called_once_with()
+        self.assertIn("model meinamix-v11 ready", output.getvalue())
     def test_python_package_version_matches_cli_version(self):
         project = Path(__file__).resolve().parents[1] / "pyproject.toml"
         version_line = next(line for line in project.read_text(encoding="utf-8").splitlines() if line.startswith("version = "))
@@ -116,7 +128,7 @@ class CliTest(unittest.TestCase):
         self.assertIn("automatic1111: unhealthy", output.getvalue())
         self.assertIn("process is running but HTTP health check failed", output.getvalue())
 
-    def test_doctor_accepts_installed_application_without_model(self):
+    def test_doctor_reports_missing_preload_model_as_failure(self):
         manifest = SimpleNamespace(id="automatic1111")
         adapter = SimpleNamespace(
             capabilities=AdapterCapabilities(installation_report=True),
@@ -130,24 +142,27 @@ class CliTest(unittest.TestCase):
         output = io.StringIO()
         with patch("sunshinecloud.cli.list_manifests", return_value=[manifest]), \
                 patch("sunshinecloud.cli.adapter_for", return_value=adapter), \
+                patch("sunshinecloud.cli.Path.is_file", return_value=True), \
+                patch("sunshinecloud.cli.verify_preloaded_model", side_effect=cli.SunshineCloudError("checkpoint missing")), \
                 patch("sunshinecloud.cli.nvidia_status", return_value={
                     "nvidia_smi": False, "gpus": [], "error": None,
                 }), \
                 patch("sunshinecloud.cli.shutil.which", return_value="/usr/bin/tool"), \
                 redirect_stdout(output):
             result = cli.doctor()
-        self.assertEqual(result, 0)
+        self.assertEqual(result, 1)
         self.assertIn("automatic1111: installed", output.getvalue())
+        self.assertIn("Preloaded model: missing or invalid", output.getvalue())
 
     def test_doctor_skips_cuda_kernel_execution_without_visible_gpu(self):
         manifest = SimpleNamespace(
             id="automatic1111",
-            environment_path="/opt/sunshinecloud/runtimes/environments/automatic1111",
+            environment_path="/opt/sunshinecloud/envs/automatic1111",
         )
         adapter = SimpleNamespace(
             capabilities=AdapterCapabilities(installation_report=True),
             installation_report=lambda: {"state": "installed", "issues": []},
-            _installation_record=lambda: {"backend": "cuda-12.1"},
+            _installation_record=lambda: {"backend": "cuda-12.6"},
         )
         output = io.StringIO()
         with patch("sunshinecloud.cli.list_manifests", return_value=[manifest]), \
