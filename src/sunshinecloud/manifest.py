@@ -485,7 +485,7 @@ def _model_spec(model_id: str, value: object) -> ModelSpec:
 
 
 def _version_parts(value: str, field: str) -> tuple[int, int, int]:
-    if not isinstance(value, str) or not re.fullmatch(r"\\d+(?:\\.\\d+){0,2}", value):
+    if not isinstance(value, str) or not re.fullmatch(r"\d+(?:\.\d+){0,2}", value):
         raise ValueError(f"{field} must be a numeric version")
     parts = [int(part) for part in value.split(".")]
     return tuple((parts + [0, 0, 0])[:3])
@@ -537,7 +537,7 @@ def _torch_spec(backend: str, value: object, python_version: str) -> TorchSpec:
         recommended_parts = _version_parts(recommended_driver, f"runtime.pytorch.{backend}.recommended_driver")
         if minimum_parts > recommended_parts:
             raise ValueError(f"runtime.pytorch.{backend} minimum driver exceeds recommended driver")
-        if not isinstance(minimum_compute_capability, str) or not re.fullmatch(r"\\d+\\.\\d+", minimum_compute_capability):
+        if not isinstance(minimum_compute_capability, str) or not re.fullmatch(r"\d+\.\d+", minimum_compute_capability):
             raise ValueError(
                 f"runtime.pytorch.{backend}.minimum_compute_capability must be major.minor"
             )
