@@ -315,7 +315,7 @@ class Manifest:
         if not isinstance(python_packages, list) or any(not isinstance(item, dict) for item in python_packages):
             raise ValueError("runtime.dependencies.python_packages must be a list of package objects")
         for package in python_packages:
-            _https_url(package.get("url"), "runtime.dependencies.python_packages[].url")
+            _https_url(package.get("url"), "runtime.dependencies.python_packages[].url", allow_sha256_fragment=True)
             if not isinstance(package.get("no_dependencies", False), bool):
                 raise ValueError("python package no_dependencies must be boolean")
             build_constraints = package.get("build_constraints", [])
@@ -440,17 +440,29 @@ def _absolute_path(value: object, field: str) -> str:
     return value
 
 
-def _https_url(value: object, field: str) -> str:
+def _https_url(
+    value: object,
+    field: str,
+    *,
+    allow_sha256_fragment: bool = False,
+) -> str:
     if (not isinstance(value, str) or any(char.isspace() for char in value)):
         raise ValueError(f"{field} must be an HTTPS URL")
     try:
         parsed = urlsplit(value)
+        valid_fragment = (
+            not parsed.fragment
+            or (
+                allow_sha256_fragment
+                and re.fullmatch(r"sha256=[0-9a-f]{64}", parsed.fragment) is not None
+            )
+        )
         valid = (
             parsed.scheme == "https"
             and bool(parsed.hostname)
             and parsed.username is None
             and parsed.password is None
-            and not parsed.fragment
+            and valid_fragment
             and bool(parsed.path.strip("/"))
         )
     except ValueError:
