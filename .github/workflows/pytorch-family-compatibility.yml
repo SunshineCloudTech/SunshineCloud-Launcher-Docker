@@ -86,14 +86,17 @@ jobs:
           # PyTorch 2.11's public get_arch_list() returns [] when no physical
           # CUDA device is available. Read its underlying compile-time flags
           # directly; this does not initialize CUDA or claim GPU execution.
-          arch_flags = (torch._C._cuda_getArchFlags() or "").split()
-          print("compiled CUDA architecture flags:", arch_flags)
           expected_minimum = {
               "12.6": "sm_50",  # Maxwell / Pascal / Volta
               "12.8": "sm_60",  # Pascal and newer; Volta dropped in 2.11
               "13.0": "sm_75",  # Turing and newer
           }.get(expected_cuda)
-          if expected_minimum:
+          if expected_cuda == "none":
+              arch_flags = []
+              print("compiled CUDA architecture flags: not applicable to CPU wheel")
+          else:
+              arch_flags = (torch._C._cuda_getArchFlags() or "").split()
+              print("compiled CUDA architecture flags:", arch_flags)
               assert expected_minimum in arch_flags, (expected_cuda, arch_flags)
           if expected_cuda == "13.0":
               assert not any(
