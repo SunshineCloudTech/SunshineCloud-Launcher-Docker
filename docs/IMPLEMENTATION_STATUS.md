@@ -53,7 +53,13 @@ The family pins remain unverified until exact-head CI passes. A prior physical A
 
 ### Last code-validation head and runs
 
-The previously recorded runs on head `5d2895dd0b9c61ed449f886569e3e528a8aff845` are historical and are not final-head evidence. Subsequent commits changed runtime/uv option handling, model preload, hardware policy, A1111 path resolution, and deployment assertions. The current PR head is `119effe7289851228eddef50812cb9281eaae706`; last code-bearing commit is `2ae1d47a9ab3408349b9fcfae4551e7a0776d438`. Code-bearing exact-head runs are queued: Debian Package `52053718061`, Installer `52053717997`, PyTorch family/ABI `52053718046`, and 12-job Deployment Integration `52053717983`. Latest docs-head runs are also queued: Installer `52053814146`, PyTorch family/ABI `52053814153`, and Deployment Integration `52053814096`. These are not acceptance evidence until all jobs finish and logs are inspected. Physical GPU validation remains hardware-dependent and cannot be claimed from hosted runners.
+The current PR head is `0a3ba77da6daf66fe800ca96a88fc7d07f569c77`. Fresh exact-head runs are pending:
+- Debian Package `52061988634`
+- Installer validation `52061988726`
+- PyTorch family/ABI/compiled architecture `52061988709`
+- 12-job Deployment Integration `52061988691`
+
+The previous exact-head failures were inspected. The CPU PyTorch wheel exposed no CUDA compile-flags symbol; the workflow now skips CUDA-only inspection for CPU wheels. The manifest SHA assertion has been restored to the actual manifest-pinned `54ef3e...` value. All four runs above are pending/in progress and are not acceptance evidence until every job completes and logs are reviewed. Physical GPU validation remains hardware-dependent and cannot be claimed from hosted runners.
 
 ### Remaining P2.5 blockers
 
@@ -102,7 +108,7 @@ Evidence levels:
 3. CUDA tensor operations and synchronization on physical NVIDIA hardware.
 4. Real application/model inference on physical hardware.
 
-Hosted CI can establish wheel availability, Python ABI, import, CUDA build metadata and compiled architecture flags. It cannot establish levels 3 or 4. cu126/cu128 require Pascal (6.0+) wheel architecture; cu130 requires Turing (7.5+) wheel architecture. Driver floors/recommended drivers and all-visible-GPUs policy are declared in each adapter manifest and consumed by hardware preflight.
+Hosted CI can establish wheel availability, Python ABI, import, CUDA build metadata and compiled architecture flags. It cannot establish levels 3 or 4. PyTorch 2.11: cu126 includes Maxwell/Pascal/Volta (minimum SM 5.0); cu128 drops Volta and requires Pascal (SM 6.0+) or newer; cu130 requires Turing (SM 7.5+) or newer. Headless CI reads compile-time CUDA flags only for CUDA wheels; CPU wheels skip that CUDA-only symbol. Driver floors/recommended drivers and all-visible-GPUs policy are declared in each adapter manifest and consumed by hardware preflight.
 
 ## 6. V1.0 functional blockers outside P2.5
 
