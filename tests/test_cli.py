@@ -358,7 +358,7 @@ class CliTest(unittest.TestCase):
             self.assertEqual(application_lifecycle(["uninstall", "automatic1111"]), 0)
         authorize.assert_called_once_with("uninstall")
         operation.assert_called_once_with(
-            "automatic1111", "uninstall", "cpu", ["uninstall", "automatic1111"]
+            "automatic1111", "uninstall", None, ["uninstall", "automatic1111"]
         )
 
     def test_admin_entry_accepts_reconfigure_subcommand(self):

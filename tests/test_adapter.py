@@ -370,8 +370,9 @@ class AdapterLifecycleTest(unittest.TestCase):
                           return_value="sunshinecloud-automatic1111: started") as control, \
                     patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate, \
                     patch.object(adapter, "_set_service_state") as set_state:
+                expected_manifest = adapter._manifest_for_backend()
                 adapter.start()
-            generate.assert_called_once_with(adapter._manifest_for_backend(), autostart=True)
+            generate.assert_called_once_with(expected_manifest, autostart=True)
             control.assert_called_once_with(
                 adapter.manifest.supervisor_program, "start", adapter.manifest.id
             )
@@ -385,8 +386,9 @@ class AdapterLifecycleTest(unittest.TestCase):
                     patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate, \
                     patch("sunshinecloud.adapters.automatic1111.supervisor.control") as control, \
                     patch.object(adapter, "_set_service_state") as set_state:
+                expected_manifest = adapter._manifest_for_backend()
                 adapter.stop()
-            generate.assert_called_once_with(adapter._manifest_for_backend(), autostart=False)
+            generate.assert_called_once_with(expected_manifest, autostart=False)
             control.assert_called_once_with(
                 adapter.manifest.supervisor_program, "stop", adapter.manifest.id
             )
@@ -404,8 +406,9 @@ class AdapterLifecycleTest(unittest.TestCase):
                     ) as control, \
                     patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate, \
                     patch.object(adapter, "_set_service_state") as set_state:
+                expected_manifest = adapter._manifest_for_backend()
                 adapter.restart()
-            generate.assert_called_once_with(adapter._manifest_for_backend(), autostart=True)
+            generate.assert_called_once_with(expected_manifest, autostart=True)
             self.assertEqual(
                 [entry.args[1] for entry in control.call_args_list],
                 ["status", "start"],
@@ -424,8 +427,9 @@ class AdapterLifecycleTest(unittest.TestCase):
                     ) as control, \
                     patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate, \
                     patch.object(adapter, "_set_service_state") as set_state:
+                expected_manifest = adapter._manifest_for_backend()
                 adapter.restart()
-            generate.assert_called_once_with(adapter._manifest_for_backend(), autostart=True)
+            generate.assert_called_once_with(expected_manifest, autostart=True)
             self.assertEqual(
                 [call.args[1] for call in control.call_args_list],
                 ["status", "restart"],
