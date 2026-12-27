@@ -252,7 +252,8 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "stop":
             authorize_command("stop")
-            with _operation_manager().run(args.application, "stop", None, ["stop", args.application], precondition=lambda: _validate_operation(adapter, "stop"), postcondition=lambda: _verify_operation(adapter, "stop")):
+            installed_backend = _read_install_record(adapter).get("backend")
+            with _operation_manager().run(args.application, "stop", installed_backend, ["stop", args.application], precondition=lambda: _validate_operation(adapter, "stop"), postcondition=lambda: _verify_operation(adapter, "stop")):
                 adapter.stop()
             print(f"{args.application}: stopped")
             return 0
@@ -310,6 +311,11 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "uninstall":
             authorize_command("uninstall")
+            installed_backend = (
+                _read_install_record(adapter).get("backend")
+                if (Path("/var/lib/sunshinecloud/apps") / f"{args.application}.json").is_file()
+                else None
+            )
             if args.purge_data:
                 confirm = input(
                     f"Delete persistent data for {args.application}? Type {args.application} to confirm: "
@@ -317,7 +323,7 @@ def application_lifecycle(argv: list[str]) -> int:
                 if confirm != args.application:
                     print("uninstall cancelled", file=sys.stderr)
                     return 2
-            with _operation_manager().run(args.application, "uninstall", None, ["uninstall", args.application] + (["--purge-data"] if args.purge_data else []), precondition=lambda: _validate_operation(adapter, "uninstall"), postcondition=lambda: _verify_operation(adapter, "uninstall")) as log_path:
+            with _operation_manager().run(args.application, "uninstall", installed_backend, ["uninstall", args.application] + (["--purge-data"] if args.purge_data else []), precondition=lambda: _validate_operation(adapter, "uninstall"), postcondition=lambda: _verify_operation(adapter, "uninstall")) as log_path:
                 print(f"Uninstall log: {log_path}", file=sys.stderr)
                 adapter.uninstall(args.purge_data)
                 if args.purge_data:
