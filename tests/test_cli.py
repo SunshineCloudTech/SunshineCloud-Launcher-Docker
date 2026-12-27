@@ -86,7 +86,7 @@ class CliTest(unittest.TestCase):
             result = application_lifecycle(["launch", "automatic1111"])
         self.assertEqual(result, 0)
         install.assert_called_once_with("cpu")
-        preload.assert_called_once_with(adapter.manifest, None)
+        preload.assert_called_once_with(adapter.manifest, "meinamix-v11")
         start.assert_called_once_with()
         self.assertIn("model meinamix-v11 ready", output.getvalue())
     def test_python_package_version_matches_cli_version(self):
