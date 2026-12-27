@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Iterator
+from urllib.parse import urlparse
 
 from .errors import SunshineCloudError
 from .manifest import TorchSpec
@@ -24,6 +25,8 @@ UV = "/opt/sunshinecloud/bin/uv"
 ROOT_PREFIX = Path("/opt/sunshinecloud")
 BUNDLED_TOOLS_DIR = Path("/usr/lib/sunshinecloud/runtime-tools")
 _TORCH_REQUIREMENT = re.compile(r"^\s*(?:-e\s+)?([A-Za-z0-9_.-]+)(?:\[.*?\])?(?:\s|[<=>!~;@]|$)")
+_PYTORCH_UV_POLICY_FILE = ".sunshinecloud-pytorch-uv.json"
+_PYTORCH_UV_CONSTRAINTS_FILE = ".sunshinecloud-pytorch-constraints.txt"
 
 
 @dataclass
@@ -490,6 +493,101 @@ def create_environment(
             transaction.backup = None
 
 
+def _write_pytorch_uv_policy(environment: Path, spec: TorchSpec) -> None:
+    """Persist the selected PyTorch index and exact versions for later uv installs."""
+    environment = Path(environment)
+    if environment.is_symlink():
+        raise SunshineCloudError(f"refusing to write PyTorch policy through a symlink: {environment}")
+    environment.mkdir(parents=True, exist_ok=True)
+    parsed = urlparse(spec.index_url)
+    if parsed.scheme != "https" or parsed.netloc != "download.pytorch.org" or not parsed.path.startswith("/whl/"):
+        raise SunshineCloudError(f"unsupported PyTorch wheel index URL: {spec.index_url!r}")
+
+    constraints = (
+        f"torch=={spec.torch}\n"
+        f"torchvision=={spec.torchvision}\n"
+        f"torchaudio=={spec.torchaudio}\n"
+    )
+    constraints_path = environment / _PYTORCH_UV_CONSTRAINTS_FILE
+    policy_path = environment / _PYTORCH_UV_POLICY_FILE
+    if constraints_path.is_symlink() or policy_path.is_symlink():
+        raise SunshineCloudError("refusing to replace a symlinked PyTorch uv policy file")
+    constraints_tmp = constraints_path.with_name(constraints_path.name + ".tmp")
+    policy_tmp = policy_path.with_name(policy_path.name + ".tmp")
+    try:
+        constraints_tmp.write_text(constraints, encoding="utf-8")
+        os.chmod(constraints_tmp, 0o640)
+        os.replace(constraints_tmp, constraints_path)
+        policy = {
+            "schema_version": 1,
+            "index_url": spec.index_url,
+            "default_index_url": "https://pypi.org/simple",
+            "index_strategy": "first-index",
+            "constraints_file": _PYTORCH_UV_CONSTRAINTS_FILE,
+            "torch": spec.torch,
+            "torchvision": spec.torchvision,
+            "torchaudio": spec.torchaudio,
+        }
+        policy_tmp.write_text(json.dumps(policy, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        os.chmod(policy_tmp, 0o640)
+        os.replace(policy_tmp, policy_path)
+    finally:
+        constraints_tmp.unlink(missing_ok=True)
+        policy_tmp.unlink(missing_ok=True)
+
+
+def _pytorch_uv_environment(environment: Path) -> dict[str, str]:
+    """Return the persisted PyTorch index and constraints for every later uv install."""
+    environment = Path(environment)
+    policy_path = environment / _PYTORCH_UV_POLICY_FILE
+    if not policy_path.exists():
+        return {}
+    if policy_path.is_symlink():
+        raise SunshineCloudError(f"refusing to read a symlinked PyTorch uv policy: {policy_path}")
+    try:
+        policy = json.loads(policy_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SunshineCloudError(f"invalid PyTorch uv policy {policy_path}: {exc}") from exc
+    if not isinstance(policy, dict) or policy.get("schema_version") != 1:
+        raise SunshineCloudError(f"unsupported PyTorch uv policy schema: {policy_path}")
+    index_url = policy.get("index_url")
+    default_index_url = policy.get("default_index_url")
+    index_strategy = policy.get("index_strategy")
+    if (
+        not isinstance(index_url, str)
+        or not isinstance(default_index_url, str)
+        or not isinstance(index_strategy, str)
+        or policy.get("constraints_file") != _PYTORCH_UV_CONSTRAINTS_FILE
+        or any(not isinstance(policy.get(name), str) or not policy[name] for name in ("torch", "torchvision", "torchaudio"))
+    ):
+        raise SunshineCloudError(f"incomplete PyTorch uv policy: {policy_path}")
+    parsed = urlparse(index_url)
+    if parsed.scheme != "https" or parsed.netloc != "download.pytorch.org" or not parsed.path.startswith("/whl/"):
+        raise SunshineCloudError(f"unsupported PyTorch wheel index in policy: {index_url!r}")
+    constraints_path = environment / _PYTORCH_UV_CONSTRAINTS_FILE
+    if constraints_path.is_symlink() or not constraints_path.is_file():
+        raise SunshineCloudError(f"PyTorch uv constraints file is missing or unsafe: {constraints_path}")
+    expected_constraints = (
+        f"torch=={policy['torch']}\n"
+        f"torchvision=={policy['torchvision']}\n"
+        f"torchaudio=={policy['torchaudio']}\n"
+    )
+    try:
+        actual_constraints = constraints_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise SunshineCloudError(f"cannot read PyTorch uv constraints {constraints_path}: {exc}") from exc
+    if actual_constraints != expected_constraints:
+        raise SunshineCloudError(f"PyTorch uv constraints do not match policy: {constraints_path}")
+    if default_index_url != "https://pypi.org/simple" or index_strategy != "first-index":
+        raise SunshineCloudError(f"unsupported PyTorch uv index policy: {policy_path}")
+    return {
+        "UV_INDEX": index_url,
+        "UV_DEFAULT_INDEX": default_index_url,
+        "UV_INDEX_STRATEGY": index_strategy,
+        "UV_CONSTRAINT": str(constraints_path),
+    }
+
+
 def _install_uv_specs(
     environment: Path,
     specs: Iterable[str],
@@ -537,11 +635,14 @@ def _install_uv_specs(
         spec_file = Path(handle.name)
         handle.write("\n".join(lines) + "\n")
     try:
+        effective_uv_environment = _pytorch_uv_environment(environment)
+        if uv_environment:
+            effective_uv_environment.update(uv_environment)
         run(
             [MICROMAMBA, "env", "update", "--yes", "--use-uv", "--name", name, "--file", str(spec_file)],
             cwd=working_directory or spec_file.parent,
             timeout=timeout,
-            env=uv_environment,
+            env=effective_uv_environment or None,
         )
     finally:
         spec_file.unlink(missing_ok=True)
@@ -709,17 +810,8 @@ def install_pytorch(environment: Path, spec: TorchSpec) -> None:
         spec.cuda or "CPU",
         spec.index_url,
     )
-    _install_uv_specs(
-        Path(environment),
-        specs,
-        uv_environment={
-            # The selected official PyTorch wheel index is the primary source;
-            # PyPI remains the fallback for ordinary dependencies.
-            "UV_INDEX": spec.index_url,
-            "UV_DEFAULT_INDEX": "https://pypi.org/simple",
-            "UV_INDEX_STRATEGY": "first-index",
-        },
-    )
+    _write_pytorch_uv_policy(Path(environment), spec)
+    _install_uv_specs(Path(environment), specs)
 
 
 def record_install(path: Path, data: dict) -> None:

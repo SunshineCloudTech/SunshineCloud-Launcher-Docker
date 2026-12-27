@@ -259,6 +259,7 @@ class RuntimeTest(unittest.TestCase):
         install_mock.assert_not_called()
 
     @patch("sunshinecloud.runtime.run")
+    @patch("sunshinecloud.runtime.run")
     def test_pytorch_backend_configuration_comes_from_manifest(self, run_mock):
         manifest = load_manifest("automatic1111")
         spec = manifest.pytorch["cuda-12.8"]
@@ -277,25 +278,75 @@ class RuntimeTest(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0, "")
 
         run_mock.side_effect = capture
-        runtime.install_pytorch(Path("/tmp/envs/automatic1111"), spec)
-        self.assertEqual(observed["command"][1:3], ["env", "update"])
-        self.assertIn("--use-uv", observed["command"])
-        self.assertIn("--yes", observed["command"])
-        self.assertIn("torch==2.11.0", observed["yaml"])
-        self.assertIn("  - uv", observed["yaml"])
-        self.assertIn("torchvision==0.26.0", observed["yaml"])
-        self.assertNotIn("--index-url", observed["yaml"])
-        self.assertNotIn("https://download.pytorch.org/whl/cu128", observed["yaml"])
-        self.assertEqual(
-            observed["environment"],
-            {
-                "UV_INDEX": "https://download.pytorch.org/whl/cu128",
-                "UV_DEFAULT_INDEX": "https://pypi.org/simple",
-                "UV_INDEX_STRATEGY": "first-index",
-            },
-        )
-        self.assertIn("torchaudio==2.11.0", observed["yaml"])
-        self.assertEqual(spec.verification, "unverified")
+        with tempfile.TemporaryDirectory() as directory:
+            environment = Path(directory) / "envs" / "automatic1111"
+            (environment / "bin").mkdir(parents=True)
+            (environment / "bin" / "python").touch()
+            runtime.install_pytorch(environment, spec)
+            self.assertEqual(observed["command"][1:3], ["env", "update"])
+            self.assertIn("--use-uv", observed["command"])
+            self.assertIn("--yes", observed["command"])
+            self.assertIn("torch==2.11.0", observed["yaml"])
+            self.assertIn("  - uv", observed["yaml"])
+            self.assertIn("torchvision==0.26.0", observed["yaml"])
+            self.assertNotIn("--index-url", observed["yaml"])
+            self.assertNotIn("https://download.pytorch.org/whl/cu128", observed["yaml"])
+            constraints_path = Path(observed["environment"]["UV_CONSTRAINT"])
+            self.assertEqual(
+                observed["environment"],
+                {
+                    "UV_INDEX": "https://download.pytorch.org/whl/cu128",
+                    "UV_DEFAULT_INDEX": "https://pypi.org/simple",
+                    "UV_INDEX_STRATEGY": "first-index",
+                    "UV_CONSTRAINT": str(constraints_path),
+                },
+            )
+            self.assertEqual(
+                constraints_path.read_text(encoding="utf-8"),
+                "torch==2.11.0\ntorchvision==0.26.0\ntorchaudio==2.11.0\n",
+            )
+            policy = json.loads((environment / runtime._PYTORCH_UV_POLICY_FILE).read_text(encoding="utf-8"))
+            self.assertEqual(policy["index_url"], spec.index_url)
+            self.assertEqual(spec.verification, "unverified")
+
+    @patch("sunshinecloud.runtime.ensure_core_tools")
+    @patch("sunshinecloud.runtime.run")
+    def test_followup_requirements_keep_pytorch_index_and_constraints(self, run_mock, _ensure_mock):
+        spec = load_manifest("automatic1111").pytorch["cpu"]
+        observed_envs = []
+
+        def capture(command, **kwargs):
+            if Path(command[0]).name == "python" and len(command) >= 3 and command[1] == "-c":
+                return subprocess.CompletedProcess(
+                    command,
+                    0,
+                    '{"version":"3.10","soabi":"cpython-310-x86_64-linux-gnu"}',
+                )
+            if command[1:3] == ["env", "update"]:
+                observed_envs.append(kwargs.get("env"))
+            return subprocess.CompletedProcess(command, 0, "")
+
+        run_mock.side_effect = capture
+        with tempfile.TemporaryDirectory() as directory:
+            environment = Path(directory) / "envs" / "automatic1111"
+            (environment / "bin").mkdir(parents=True)
+            (environment / "bin" / "python").touch()
+            requirements = Path(directory) / "requirements.txt"
+            requirements.write_text("fastapi>=0.90\n", encoding="utf-8")
+            runtime.install_pytorch(environment, spec)
+            runtime.install_python_requirements(environment, [requirements])
+
+            self.assertEqual(len(observed_envs), 2)
+            for uv_environment in observed_envs:
+                self.assertEqual(uv_environment["UV_INDEX"], spec.index_url)
+                self.assertEqual(uv_environment["UV_DEFAULT_INDEX"], "https://pypi.org/simple")
+                self.assertEqual(uv_environment["UV_INDEX_STRATEGY"], "first-index")
+                constraints_path = Path(uv_environment["UV_CONSTRAINT"])
+                self.assertTrue(constraints_path.is_file())
+                self.assertEqual(
+                    constraints_path.read_text(encoding="utf-8"),
+                    "torch==2.11.0\ntorchvision==0.26.0\ntorchaudio==2.11.0\n",
+                )
 
     @patch("sunshinecloud.runtime.ensure_core_tools")
     @patch("sunshinecloud.runtime.run")
