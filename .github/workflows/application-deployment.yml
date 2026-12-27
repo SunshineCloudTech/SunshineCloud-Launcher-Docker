@@ -166,6 +166,7 @@ jobs:
             - pip:
                 - chardet==5.2.0
           EOF
+          chmod 644 "$spec_file"
           sudo -u sdwebui env HOME=/home/sdwebui XDG_CONFIG_HOME=/home/sdwebui/.config UV_NO_INDEX=1 UV_FIND_LINKS="$wheelhouse" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
             /opt/sunshinecloud/bin/micromamba env update --use-uv --name automatic1111 --file "$spec_file"
           sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 \
@@ -296,6 +297,7 @@ jobs:
             - pip:
                 - chardet==5.2.0
           EOF
+          chmod 644 "$spec_file"
           sudo -u sdwebui env HOME=/home/sdwebui XDG_CONFIG_HOME=/home/sdwebui/.config UV_NO_INDEX=1 UV_FIND_LINKS="$wheelhouse" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
             /opt/sunshinecloud/bin/micromamba env update --use-uv --name automatic1111 --file "$spec_file"
           sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 \
