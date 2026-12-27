@@ -307,7 +307,7 @@ def verify_preloaded_model(manifest: Manifest, model_id: str | None = None) -> d
         )
     record = _safe_json(record_path)
     preload = record.get("preloaded_model")
-    if not isinstance(preload, dict):
+    if record.get("model_state") != "ready" or not isinstance(preload, dict) or preload.get("state") != "ready":
         raise OperationError(
             f"preloaded model metadata is missing for {manifest.id}; rerun the administrator install command"
         )
@@ -383,7 +383,7 @@ def release_model_reference(manifest: Manifest) -> None:
             return
         registry = _safe_json(MODEL_REGISTRY)
         models = registry.get("models")
-        if not isinstance(models, dict):
+        if registry.get("schema_version") != 1 or not isinstance(models, dict):
             raise OperationError(f"unsupported shared model registry format: {MODEL_REGISTRY}")
         for model in models.values():
             if not isinstance(model, dict):
