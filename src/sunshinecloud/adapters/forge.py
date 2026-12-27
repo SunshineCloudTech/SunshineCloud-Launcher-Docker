@@ -482,9 +482,10 @@ class ForgeAdapter(ApplicationAdapter):
     ) -> None:
         spec = expected_spec or self.manifest.pytorch[backend]
         script = (
-            "import json, torch, torchvision; "
+            "import json, torch, torchvision, torchaudio; "
             "print(json.dumps({'torch':torch.__version__.split('+')[0], "
             "'torchvision':torchvision.__version__.split('+')[0], "
+            "'torchaudio':torchaudio.__version__.split('+')[0], "
             "'cuda':torch.version.cuda}))"
         )
         result = run([str(python), "-B", "-c", script])
@@ -495,6 +496,7 @@ class ForgeAdapter(ApplicationAdapter):
         expected = {
             "torch": spec["torch"] if isinstance(spec, dict) else spec.torch,
             "torchvision": spec["torchvision"] if isinstance(spec, dict) else spec.torchvision,
+            "torchaudio": spec["torchaudio"] if isinstance(spec, dict) else spec.torchaudio,
             "cuda": spec["cuda"] if isinstance(spec, dict) else spec.cuda,
         }
         if actual != expected:
