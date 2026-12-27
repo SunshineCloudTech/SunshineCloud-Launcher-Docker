@@ -123,7 +123,9 @@
         "model_type": "checkpoint",
         "format": "safetensors",
         "storage_subdirectory": "checkpoints",
-        "target_directory": "models/checkpoints"
+        "target_directory": "models/checkpoints",
+        "license_id": "other",
+        "license_url": "https://civitai.com/models/7240?modelVersionId=119057"
       }
     }
   }
