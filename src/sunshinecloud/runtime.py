@@ -640,7 +640,37 @@ def install_system_packages(groups: Iterable[Iterable[str]]) -> None:
     run(["apt-get", "install", "-y", "--no-install-recommends", *packages])
 
 
+def _verify_python_abi(environment: Path, python_abi: str) -> None:
+    python = Path(environment) / "bin" / "python"
+    script = (
+        "import json, sys, sysconfig\\n"
+        "print(json.dumps({"
+        "'version': f'{sys.version_info.major}.{sys.version_info.minor}', "
+        "'soabi': sysconfig.get_config_var('SOABI')"
+        "}))\\n"
+    )
+    completed = run([str(python), "-c", script])
+    try:
+        actual = json.loads(completed.stdout.strip().splitlines()[-1])
+    except (IndexError, json.JSONDecodeError) as exc:
+        raise SunshineCloudError(
+            f"cannot determine Python ABI for {python}: {completed.stdout!r}"
+        ) from exc
+    expected_version = f"{python_abi[2]}.{python_abi[3:]}"
+    expected_soabi = f"cpython-{python_abi[2:]}"
+    if (
+        actual.get("version") != expected_version
+        or not isinstance(actual.get("soabi"), str)
+        or not actual["soabi"].startswith(expected_soabi)
+    ):
+        raise SunshineCloudError(
+            f"Python ABI mismatch in {environment}: expected {python_abi} "
+            f"({expected_version}), detected {actual}"
+        )
+
+
 def install_pytorch(environment: Path, spec: TorchSpec) -> None:
+    _verify_python_abi(Path(environment), spec.python_abi)
     specs = [
         f"torch=={spec.torch}",
         f"torchvision=={spec.torchvision}",
