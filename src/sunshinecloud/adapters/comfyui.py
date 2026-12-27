@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Iterator
 
 from ..errors import NotInstalledError, SunshineCloudError
-from ..hardware import nvidia_status, validate_backend, validate_cuda_backend_host
+from ..hardware import nvidia_status, validate_backend
 from ..locks import application_lock
 from ..manifest import Manifest
 from ..permissions import (
@@ -136,7 +136,6 @@ class ComfyUIAdapter(ApplicationAdapter):
                 f"ComfyUI backend {backend} requires a visible NVIDIA GPU; "
                 "install/enable the NVIDIA driver or select the CPU backend"
             )
-        validate_cuda_backend_host(backend, status)
         return True
 
     @property
