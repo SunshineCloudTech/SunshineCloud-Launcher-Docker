@@ -56,48 +56,34 @@ The bundled runtime is initialized during package installation. If you need to r
 sudo sunshinecloud-admin init-runtime
 ```
 
-## 4. Install an AI application
+## 4. Install an AI application and preload its model
 
-The Platform package and the AI application deployment are separate steps. Install AUTOMATIC1111 with the backend appropriate for your hardware:
+The V1.0 adapter set is AUTOMATIC1111, Forge, and ComfyUI. Each adapter declares CPU, CUDA 12.6, CUDA 12.8, and CUDA 13.0 backends, subject to the exact release support matrix. Select the backend appropriate for the host GPU and driver:
 
 ```bash
 # CPU
 sudo sunshinecloud-admin install automatic1111 --backend cpu
+sudo sunshinecloud-admin install forge --backend cpu
+sudo sunshinecloud-admin install comfyui --backend cpu
 
-# Pascal GPUs (for example GTX 1050 Ti, compute capability 6.1)
+# CUDA 12.6 / 12.8 / 13.0
 sudo sunshinecloud-admin install automatic1111 --backend cuda-12.6
-
-# Turing and newer GPUs
-sudo sunshinecloud-admin install automatic1111 --backend cuda-12.8
+sudo sunshinecloud-admin install forge --backend cuda-12.8
+sudo sunshinecloud-admin install comfyui --backend cuda-13.0
 ```
+
+Every installation also preloads the manifest's default model preset (currently `meinamix-v11`). You may select a different manifest-declared preset with `--model <id>`. The same verified SD 1.5 checkpoint is mapped into each application's native model directory:
+
+- AUTOMATIC1111 and Forge: `models/Stable-diffusion/`
+- ComfyUI: `models/checkpoints/`
+
+The model bytes are stored once in `/var/lib/sunshinecloud/models/checkpoints/`; application data contains a controlled link to the shared, read-only file. The download is staged, SHA-256 verified, and atomically promoted. A failed or partial download does not create a usable model entry. Re-running install safely reuses a verified model.
+
+The current preset is MeinaMix V11. Its model page and usage terms are at [CivitAI](https://civitai.com/models/7240?modelVersionId=119057); the download source is the [Hugging Face repository](https://huggingface.co/digiplay/MeinaMix_v11/blob/main/meinamix_meinaV11.safetensors), whose repository metadata labels the license as `other`. Review the model page and terms before deployment; SunshineCloud records the model page/license metadata but does not grant rights to the model.
+
+There is **no standalone `download-model` command**. Model download and preload are part of `install` and first-time `launch`. Starting an already installed app performs a read-only preload integrity check; if the model is missing or invalid, rerun the administrator install command.
 
 CUDA backend selection installs and validates the CUDA-enabled PyTorch software stack. It does not require a GPU during package installation and does not install, update, or modify NVIDIA drivers. Actual GPU inference requires a compatible NVIDIA driver and GPU device access in the deployment environment.
-
-## 5. Add a model and start the service
-
-AUTOMATIC1111 does not bundle a Stable Diffusion checkpoint. Without a checkpoint, application installation still completes and the service remains stopped.
-
-Download the preset MeinaMix V11 checkpoint:
-
-```bash
-sudo sunshinecloud download-model automatic1111 meinamix-v11
-sudo sunshinecloud-start automatic1111
-```
-
-Alternatively, place a trusted `.safetensors` model (preferred) or trusted `.ckpt` model in:
-
-```text
-/var/lib/sunshinecloud/automatic1111/models/Stable-diffusion/
-```
-
-Then start the service:
-
-```bash
-sudo sunshinecloud-start automatic1111
-sunshinecloud-status automatic1111
-```
-
-The preset downloads the MeinaMix V11 SD 1.5 checkpoint from [CivitAI](https://civitai.com/models/7240?modelVersionId=119057), using its [Hugging Face mirror](https://huggingface.co/digiplay/MeinaMix_v11/blob/main/meinamix_meinaV11.safetensors). The model page and its license/usage terms remain authoritative.
 
 ## Source-based installation (advanced)
 
