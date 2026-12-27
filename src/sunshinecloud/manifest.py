@@ -17,6 +17,51 @@ PACKAGE_MANIFEST_DIR = Path(__file__).resolve().parent / "manifests"
 SYSTEM_MANIFEST_DIR = Path("/etc/sunshinecloud/apps")
 
 
+def _resolve_automatic1111_application_path(
+    application_path: str,
+    *,
+    fresh_path: Path = Path("/app/stable-diffusion-webui"),
+    legacy_path: Path = Path("/apps/automatic1111"),
+) -> str:
+    """Use the new A1111 path for fresh installs and preserve a valid legacy checkout in place."""
+    declared = Path(application_path)
+    if declared not in (fresh_path, legacy_path):
+        raise ValueError(
+            "AUTOMATIC1111 application path must be /app/stable-diffusion-webui "
+            "or the existing legacy /apps/automatic1111 path"
+        )
+
+    fresh_exists = fresh_path.exists() or fresh_path.is_symlink()
+    legacy_exists = legacy_path.exists() or legacy_path.is_symlink()
+    if fresh_exists and legacy_exists:
+        raise ValueError(
+            "both /app/stable-diffusion-webui and /apps/automatic1111 exist; "
+            "refusing to guess which source tree to use"
+        )
+
+    if declared == legacy_path and not legacy_exists:
+        raise ValueError(
+            "legacy manifest points to /apps/automatic1111, but that path is missing; "
+            "an explicit path migration is required"
+        )
+
+    if legacy_exists:
+        git_dir = legacy_path / ".git"
+        if (
+            legacy_path.is_symlink()
+            or not legacy_path.is_dir()
+            or git_dir.is_symlink()
+            or not git_dir.is_dir()
+        ):
+            raise ValueError(
+                "legacy /apps/automatic1111 exists but is not a safe managed Git checkout; "
+                "refusing to replace or move it"
+            )
+        return str(legacy_path)
+
+    return str(fresh_path)
+
+
 @dataclass(frozen=True)
 class TorchSpec:
     torch: str
@@ -92,14 +137,18 @@ class Manifest:
         environment_path = _absolute_path(paths.get("environment"), "paths.environment")
         data_path = _absolute_path(paths.get("data"), "paths.data")
         expected_application_paths = {
-            "automatic1111": "/apps/automatic1111",
+            "automatic1111": "/app/stable-diffusion-webui",
             "forge": "/app/stable-diffusion-webui-forge",
             "comfyui": "/app/stable-diffusion-comfyui",
         }
         expected_application_path = expected_application_paths.get(
             app_id, f"/apps/{app_id}"
         )
-        if application_path != expected_application_path:
+        if app_id == "automatic1111":
+            application_path = _resolve_automatic1111_application_path(
+                application_path,
+            )
+        elif application_path != expected_application_path:
             raise ValueError(
                 f"application path for {app_id} must be {expected_application_path}"
             )
