@@ -224,6 +224,10 @@ def application_lifecycle(argv: list[str]) -> int:
         if args.command == "install":
             authorize_command("install")
             install_record_path = Path("/var/lib/sunshinecloud/apps") / f"{args.application}.json"
+            if install_record_path.is_symlink() or (
+                install_record_path.exists() and not install_record_path.is_file()
+            ):
+                raise SunshineCloudError(f"installation record path is unsafe: {install_record_path}")
             if install_record_path.is_file() and args.backend is None:
                 backend = _read_install_record(adapter).get("backend") or backend
             model_id = getattr(args, "model", None) or adapter.manifest.default_model
@@ -315,9 +319,12 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "uninstall":
             authorize_command("uninstall")
+            uninstall_record_path = Path("/var/lib/sunshinecloud/apps") / f"{args.application}.json"
+            if uninstall_record_path.is_symlink():
+                raise SunshineCloudError(f"installation record path is unsafe: {uninstall_record_path}")
             installed_backend = (
                 _read_install_record(adapter).get("backend")
-                if (Path("/var/lib/sunshinecloud/apps") / f"{args.application}.json").is_file()
+                if uninstall_record_path.is_file()
                 else None
             )
             if args.purge_data:
