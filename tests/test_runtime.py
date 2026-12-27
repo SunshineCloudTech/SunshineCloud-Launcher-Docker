@@ -346,16 +346,18 @@ class RuntimeTest(unittest.TestCase):
             runtime.install_python_requirements(environment, [requirements])
 
             self.assertEqual(len(observed_envs), 2)
-            for uv_environment in observed_envs:
-                self.assertNotIn("UV_INDEX", uv_environment)
-                self.assertNotIn("UV_INDEX_STRATEGY", uv_environment)
-                self.assertEqual(uv_environment["UV_DEFAULT_INDEX"], "https://pypi.org/simple")
-                constraints_path = Path(uv_environment["UV_CONSTRAINT"])
-                self.assertTrue(constraints_path.is_file())
-                self.assertEqual(
-                    constraints_path.read_text(encoding="utf-8"),
-                    "torch==2.11.0+cpu\ntorchvision==0.26.0+cpu\ntorchaudio==2.11.0+cpu\n",
-                )
+            initial_environment, followup_environment = observed_envs
+            self.assertEqual(initial_environment["UV_INDEX"], spec.index_url)
+            self.assertEqual(initial_environment["UV_INDEX_STRATEGY"], "first-index")
+            for key in ("UV_INDEX", "UV_INDEX_STRATEGY"):
+                self.assertNotIn(key, followup_environment)
+            self.assertEqual(followup_environment["UV_DEFAULT_INDEX"], "https://pypi.org/simple")
+            constraints_path = Path(followup_environment["UV_CONSTRAINT"])
+            self.assertTrue(constraints_path.is_file())
+            self.assertEqual(
+                constraints_path.read_text(encoding="utf-8"),
+                "torch==2.11.0+cpu\ntorchvision==0.26.0+cpu\ntorchaudio==2.11.0+cpu\n",
+            )
 
     @patch("sunshinecloud.runtime.ensure_core_tools")
     @patch("sunshinecloud.runtime.run")
