@@ -228,7 +228,6 @@ class RuntimeTest(unittest.TestCase):
             self.assertFalse((base / "bin/micromamba").exists())
             self.assertFalse((base / "bin/uv").exists())
 
-    @patch("sunshinecloud.runtime.run")
     def test_install_pytorch_checks_cp310_abi_before_micromamba_uv_install(self):
         spec = load_manifest("automatic1111").pytorch["cuda-12.6"]
         with (
@@ -259,6 +258,7 @@ class RuntimeTest(unittest.TestCase):
                 runtime.install_pytorch(Path("/opt/sunshinecloud/envs/comfyui"), spec)
         install_mock.assert_not_called()
 
+    @patch("sunshinecloud.runtime.run")
     def test_pytorch_backend_configuration_comes_from_manifest(self, run_mock):
         manifest = load_manifest("automatic1111")
         spec = manifest.pytorch["cuda-12.8"]
