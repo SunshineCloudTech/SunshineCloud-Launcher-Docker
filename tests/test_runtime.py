@@ -197,6 +197,36 @@ class RuntimeTest(unittest.TestCase):
             self.assertFalse((base / "bin/uv").exists())
 
     @patch("sunshinecloud.runtime.run")
+    def test_install_pytorch_checks_cp310_abi_before_micromamba_uv_install(self):
+        spec = load_manifest("automatic1111").pytorch["cuda-12.6"]
+        with (
+            patch(
+                "sunshinecloud.runtime.run",
+                return_value=SimpleNamespace(
+                    stdout='{"version":"3.10","soabi":"cpython-310-x86_64-linux-gnu"}'
+                ),
+            ) as run_mock,
+            patch("sunshinecloud.runtime._install_uv_specs") as install_mock,
+        ):
+            runtime.install_pytorch(Path("/opt/sunshinecloud/envs/automatic1111"), spec)
+        run_mock.assert_called_once()
+        install_mock.assert_called_once()
+
+    def test_install_pytorch_rejects_python_abi_mismatch_before_install(self):
+        spec = load_manifest("comfyui").pytorch["cuda-13.0"]
+        with (
+            patch(
+                "sunshinecloud.runtime.run",
+                return_value=SimpleNamespace(
+                    stdout='{"version":"3.10","soabi":"cpython-310-x86_64-linux-gnu"}'
+                ),
+            ),
+            patch("sunshinecloud.runtime._install_uv_specs") as install_mock,
+        ):
+            with self.assertRaisesRegex(SunshineCloudError, "expected cp313"):
+                runtime.install_pytorch(Path("/opt/sunshinecloud/envs/comfyui"), spec)
+        install_mock.assert_not_called()
+
     def test_pytorch_backend_configuration_comes_from_manifest(self, run_mock):
         manifest = load_manifest("automatic1111")
         spec = manifest.pytorch["cuda-12.8"]
