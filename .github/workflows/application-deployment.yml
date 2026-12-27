@@ -361,9 +361,9 @@ jobs:
               "cuda-13.0": "13.0",
           }[backend]
           assert torch.version.cuda == expected_cuda, (backend, torch.version.cuda, expected_cuda)
-          if backend in ("cuda-12.6", "cuda-12.8"):
-              assert "sm_60" in compiled_cuda_architectures, compiled_cuda_architectures
-          elif backend == "cuda-13.0":
+          if backend == "cuda-12.6":
+              assert "sm_50" in compiled_cuda_architectures, compiled_cuda_architectures
+          elif backend in ("cuda-12.8", "cuda-13.0"):
               assert "sm_75" in compiled_cuda_architectures, compiled_cuda_architectures
 
           a = torch.arange(1024, dtype=torch.float32).reshape(32, 32)
@@ -861,9 +861,9 @@ jobs:
           assert actual == expected, {"expected": expected, "actual": actual}
           arch_flag_reader = getattr(torch._C, "_cuda_getArchFlags", None)
           compiled_architectures = arch_flag_reader().split() if callable(arch_flag_reader) else []
-          if backend in ("cuda-12.6", "cuda-12.8"):
-              assert "sm_60" in compiled_architectures, compiled_architectures
-          elif backend == "cuda-13.0":
+          if backend == "cuda-12.6":
+              assert "sm_50" in compiled_architectures, compiled_architectures
+          elif backend in ("cuda-12.8", "cuda-13.0"):
               assert "sm_75" in compiled_architectures, compiled_architectures
           print(json.dumps({
               "backend": backend, "torch": torch.__version__,
