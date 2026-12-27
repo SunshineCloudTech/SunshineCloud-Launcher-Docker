@@ -18,36 +18,46 @@
     "package_manager": "uv",
     "compute_backends": [
       "cpu",
-      "cuda-12.1",
-      "cuda-12.6"
+      "cuda-12.6",
+      "cuda-12.8",
+      "cuda-13.0"
     ],
     "pytorch": {
       "cpu": {
-        "torch": "2.3.1",
-        "torchvision": "0.18.1",
-        "torchaudio": null,
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
         "index_url": "https://download.pytorch.org/whl/cpu",
         "cuda": null,
         "verification": "unverified",
-        "note": "Pinned PyTorch 2.3.1/torchvision 0.18.1 CPU pair selected from Forge upstream compatibility baseline; real deployment validation is required."
-      },
-      "cuda-12.1": {
-        "torch": "2.3.1",
-        "torchvision": "0.18.1",
-        "torchaudio": null,
-        "index_url": "https://download.pytorch.org/whl/cu121",
-        "cuda": "12.1",
-        "verification": "unverified",
-        "note": "Forge upstream recommends PyTorch 2.3.1/torchvision 0.18.1 with CUDA 12.1. Driver floor 525.60.13; hosted CI can validate wheels/imports but not GPU execution."
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 CPU family. CPython 3.10 wheels are published; Forge-specific imports and dependency resolution remain pending exact-head acceptance."
       },
       "cuda-12.6": {
-        "torch": "2.7.1",
-        "torchvision": "0.22.1",
-        "torchaudio": null,
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
         "index_url": "https://download.pytorch.org/whl/cu126",
         "cuda": "12.6",
         "verification": "unverified",
-        "note": "Compatibility candidate aligned with the PyTorch 2.7.1/torchvision 0.22.1 CUDA 12.6 family already deployed by AUTOMATIC1111. Official cu126 wheels are available for Python 3.10; Forge-specific imports and no-GPU deferred startup require exact-head deployment validation. CUDA 12.6 Update 3 toolkit driver baseline: Linux x86_64 560.35.05 or newer."
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu126 family. CPython 3.10 wheels are published; Forge-specific imports and physical GPU execution remain pending."
+      },
+      "cuda-12.8": {
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
+        "index_url": "https://download.pytorch.org/whl/cu128",
+        "cuda": "12.8",
+        "verification": "unverified",
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu128 family. CPython 3.10 wheels are published; Forge-specific imports and physical GPU execution remain pending."
+      },
+      "cuda-13.0": {
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
+        "index_url": "https://download.pytorch.org/whl/cu130",
+        "cuda": "13.0",
+        "verification": "unverified",
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu130 family. CPython 3.10 wheels are published; hardware support requires a compatible NVIDIA GPU/driver and remains pending physical validation."
       }
     },
     "dependencies": {
