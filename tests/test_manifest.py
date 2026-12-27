@@ -1,5 +1,6 @@
 import copy
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -23,6 +24,27 @@ MANIFEST_PATH = (
 
 
 class ManifestTest(unittest.TestCase):
+    def _make_a1111_git_checkout(self, path: Path) -> None:
+        path.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "init", str(path)], check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-C", str(path), "config", "user.name", "SunshineCloud Test"], check=True)
+        subprocess.run(["git", "-C", str(path), "config", "user.email", "test@example.invalid"], check=True)
+        (path / "README.md").write_text("legacy A1111 checkout fixture\\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(path), "add", "README.md"], check=True)
+        subprocess.run(
+            ["git", "-C", str(path), "commit", "-m", "test legacy checkout"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        subprocess.run(
+            [
+                "git", "-C", str(path), "remote", "add", "origin",
+                "https://github.com/AUTOMATIC1111/stable-diffusion-webui.git",
+            ],
+            check=True,
+        )
+
     def setUp(self):
         self.document = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
 
@@ -135,7 +157,7 @@ class ManifestTest(unittest.TestCase):
             legacy = root / "apps" / "automatic1111"
             self.assertEqual(
                 _resolve_automatic1111_application_path(
-                    str(fresh), fresh_path=fresh, legacy_path=legacy
+                    str(fresh), expected_repository="https://github.com/AUTOMATIC1111/stable-diffusion-webui.git", fresh_path=fresh, legacy_path=legacy
                 ),
                 str(fresh),
             )
