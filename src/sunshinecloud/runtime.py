@@ -554,10 +554,13 @@ def install_python_requirements(
             if not line.strip() or line.lstrip().startswith("#"):
                 continue
             normalized = line.strip()
-            if normalized.startswith(("--", "-e ", "-r ", "-c ", "-f ")):
-                filtered.extend(shlex.split(normalized))
-            else:
-                filtered.append(normalized)
+            if normalized.startswith("-"):
+                raise SunshineCloudError(
+                    f"unsupported pip option in upstream requirements file {requirement}: "
+                    f"{normalized!r}; declare option-bearing URL packages in manifest.python_packages "
+                    "so Micromamba can pass uv settings through its environment/config interface"
+                )
+            filtered.append(normalized)
         if not extras_added:
             filtered.extend(extras)
             extras_added = True
