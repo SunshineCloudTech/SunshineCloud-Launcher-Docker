@@ -513,10 +513,14 @@ def install_python_requirements(
     python = _python(Path(environment))
     if not python.is_file():
         raise SunshineCloudError(f"Python interpreter missing from environment: {python}")
-    extras = tuple(extra_requirements)
-    for extra in extras:
+    extras: list[str] = []
+    for extra in extra_requirements:
         if not isinstance(extra, str) or not extra or "\n" in extra or "\r" in extra:
             raise SunshineCloudError("additional Python requirements must be single-line strings")
+        match = _TORCH_REQUIREMENT.match(extra.strip())
+        if match and match.group(1).lower().replace("_", "-") in exclude:
+            continue
+        extras.append(extra)
     ensure_core_tools()
     extras_added = False
     for requirement in requirements:
