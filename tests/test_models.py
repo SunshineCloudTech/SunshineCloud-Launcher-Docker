@@ -96,6 +96,9 @@ class ModelManagerTest(unittest.TestCase):
         self.assertEqual(record["model_state"], "ready")
         self.assertEqual(record["preloaded_model"]["sha256"], self.digest)
         self.assertEqual(record["preloaded_model"]["license_id"], "other")
+        self.assertEqual(record["preloaded_model"]["file_metadata"]["mode"], 0o644)
+        self.assertEqual(record["preloaded_model"]["file_metadata"]["uid"], 0)
+        self.assertEqual(record["preloaded_model"]["file_metadata"]["gid"], 0)
 
     def test_repeated_install_reuses_verified_shared_model(self):
         with patch("sunshinecloud.models.run", side_effect=self._fake_download()) as download:
@@ -177,11 +180,23 @@ class ModelManagerTest(unittest.TestCase):
     def test_start_preflight_uses_recorded_model_and_detects_missing_file(self):
         with patch("sunshinecloud.models.run", side_effect=self._fake_download()):
             models.ensure_preloaded_model(self.manifest)
-        result = models.verify_preloaded_model(self.manifest)
+        with patch("sunshinecloud.models.sha256", side_effect=AssertionError("start preflight must not hash a 2GB model")):
+            result = models.verify_preloaded_model(self.manifest)
         self.assertEqual(result["id"], "meinamix-v11")
         (self.data_root / self.spec.target_directory / self.spec.filename).unlink()
-        with self.assertRaisesRegex(OperationError, "missing or invalid"):
+        with self.assertRaisesRegex(OperationError, "not the managed shared-model link"):
             models.verify_preloaded_model(self.manifest)
+
+    def test_start_preflight_detects_shared_file_metadata_changes_without_full_hash(self):
+        with patch("sunshinecloud.models.run", side_effect=self._fake_download()):
+            models.ensure_preloaded_model(self.manifest)
+        store_path = self.store_root / "checkpoints" / self.spec.filename
+        metadata = store_path.stat()
+        import os
+        os.utime(store_path, ns=(metadata.st_atime_ns, metadata.st_mtime_ns + 1_000_000))
+        with patch("sunshinecloud.models.sha256", side_effect=AssertionError("start preflight must not hash")):
+            with self.assertRaisesRegex(OperationError, "file metadata changed"):
+                models.verify_preloaded_model(self.manifest)
 
 
 if __name__ == "__main__":
