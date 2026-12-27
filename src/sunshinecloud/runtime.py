@@ -2,6 +2,7 @@ import hashlib
 import json
 import logging
 import os
+import pwd
 import re
 import shlex
 import shutil
@@ -305,6 +306,11 @@ def run(
         child_env = env
         if command[0] == MICROMAMBA:
             child_env = dict(os.environ) if env is None else {**os.environ, **env}
+            explicit_env = env or {}
+            if "HOME" not in explicit_env:
+                child_env["HOME"] = pwd.getpwuid(os.geteuid()).pw_dir
+            if "XDG_CONFIG_HOME" not in explicit_env:
+                child_env["XDG_CONFIG_HOME"] = str(Path(child_env["HOME"]) / ".config")
             child_env.setdefault("MAMBA_ROOT_PREFIX", str(ROOT_PREFIX))
             # Micromamba's native use_uv integration resolves the uv executable
             # through PATH. The release-bundled uv intentionally lives beside
