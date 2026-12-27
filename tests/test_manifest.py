@@ -147,8 +147,14 @@ class ManifestTest(unittest.TestCase):
             sd_repository["commit"],
         )
         self.assertNotIn("Stability-AI/stablediffusion.git", json.dumps(self.document))
-        clip = manifest.python_packages[0]
-        self.assertEqual(clip["build_constraints"], ["setuptools==80.9.0"])
+        self.assertEqual(
+            [package["url"] for package in manifest.python_packages],
+            [
+                "https://files.pythonhosted.org/packages/20/12/38679034af332785aac8774540895e234f4d07f7545804097de4b666afd8/packaging-25.0-py3-none-any.whl#sha256=29572ef2b1f17581046b3a2227d5c611fb25ec70ca1ba8554b24b0e69331a484",
+                "https://github.com/openai/CLIP/archive/d05afc436d78f1c48dc0dbf8e5980a9d471f35f6.zip",
+            ],
+        )
+        self.assertTrue(all(package["no_dependencies"] for package in manifest.python_packages))
 
     def test_automatic1111_uses_fresh_path_and_preserves_valid_legacy_checkout(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -437,14 +443,12 @@ class ManifestTest(unittest.TestCase):
                 ):
                     Manifest.from_dict(document)
 
-    def test_package_manifest_loader_preserves_clip_build_constraints(self):
+    def test_package_manifest_loader_preserves_hash_pinned_package_urls(self):
         with tempfile.TemporaryDirectory() as directory:
             with patch("sunshinecloud.manifest.SYSTEM_MANIFEST_DIR", Path(directory)):
                 manifest = load_manifest("automatic1111")
-        self.assertEqual(
-            manifest.python_packages[0]["build_constraints"],
-            ["setuptools==80.9.0"],
-        )
+        self.assertEqual(manifest.python_packages[0]["url"], "https://files.pythonhosted.org/packages/20/12/38679034af332785aac8774540895e234f4d07f7545804097de4b666afd8/packaging-25.0-py3-none-any.whl#sha256=29572ef2b1f17581046b3a2227d5c611fb25ec70ca1ba8554b24b0e69331a484")
+        self.assertEqual(manifest.python_packages[1]["url"], "https://github.com/openai/CLIP/archive/d05afc436d78f1c48dc0dbf8e5980a9d471f35f6.zip")
 
     def test_manifest_list_is_deterministic(self):
         manifests = list_manifests()
