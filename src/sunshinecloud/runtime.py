@@ -504,7 +504,7 @@ def _write_pytorch_uv_policy(environment: Path, spec: TorchSpec) -> None:
         raise SunshineCloudError(f"unsupported PyTorch wheel index URL: {spec.index_url!r}")
 
     wheel_channel = parsed.path.rstrip("/").split("/")[-1]
-    if wheel_channel != "cpu" and not re.fullmatch(r"cu\\d{3}", wheel_channel):
+    if wheel_channel != "cpu" and not re.fullmatch(r"cu\d{3}", wheel_channel):
         raise SunshineCloudError(f"unsupported PyTorch wheel channel: {wheel_channel!r}")
     constraints = (
         f"torch=={spec.torch}+{wheel_channel}\n"
@@ -546,7 +546,7 @@ def _write_pytorch_uv_policy(environment: Path, spec: TorchSpec) -> None:
 
 
 def _pytorch_uv_environment(environment: Path) -> dict[str, str]:
-    """Return the persisted PyTorch index and constraints for every later uv install."""
+    """Return the persisted PyPI fallback and constraints for later uv installs."""
     environment = Path(environment)
     policy_path = environment / _PYTORCH_UV_POLICY_FILE
     if not policy_path.exists():
@@ -578,7 +578,7 @@ def _pytorch_uv_environment(environment: Path) -> dict[str, str]:
         raise SunshineCloudError(f"PyTorch uv constraints file is missing or unsafe: {constraints_path}")
     wheel_channel = policy.get("wheel_channel")
     if not isinstance(wheel_channel, str) or (
-        wheel_channel != "cpu" and not re.fullmatch(r"cu\\d{3}", wheel_channel)
+        wheel_channel != "cpu" and not re.fullmatch(r"cu\d{3}", wheel_channel)
     ):
         raise SunshineCloudError(f"unsupported PyTorch wheel channel in policy: {policy_path}")
     if parsed.path.rstrip("/").split("/")[-1] != wheel_channel:
