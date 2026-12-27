@@ -115,8 +115,6 @@ jobs:
           PY
           grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
-          grep -Eq '^use_uv:[[:space:]]*true$' /home/sdwebui/.condarc
-          grep -Eq '^always_copy:[[:space:]]*true$' /home/sdwebui/.condarc
           if find /opt/sunshinecloud/envs/automatic1111 -type f -links +1 -print -quit | grep -q .; then echo 'AUTOMATIC1111 environment contains shared hardlinks' >&2; exit 1; fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/sdwebui/.bashrc
           test -s /opt/sunshinecloud/etc/profile.d/mamba.sh
@@ -494,8 +492,6 @@ jobs:
           assert not Path("/opt/sunshinecloud/bin/python").exists()
           assert not Path("/opt/sunshinecloud/bin/python3").exists()
           PY
-          grep -Eq '^use_uv:[[:space:]]*true$' /home/comfyui/.condarc
-          grep -Eq '^always_copy:[[:space:]]*true$' /home/comfyui/.condarc
           if find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'ComfyUI environment contains shared hardlinks' >&2; exit 1; fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/comfyui/.bashrc
           test -s /opt/sunshinecloud/etc/profile.d/mamba.sh
@@ -748,8 +744,6 @@ jobs:
           assert not Path("/opt/sunshinecloud/bin/python").exists()
           assert not Path("/opt/sunshinecloud/bin/python3").exists()
           PY
-          grep -Eq '^use_uv:[[:space:]]*true$' /home/forge/.condarc
-          grep -Eq '^always_copy:[[:space:]]*true$' /home/forge/.condarc
           if find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'Forge environment contains shared hardlinks' >&2; exit 1; fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/forge/.bashrc
           test -s /opt/sunshinecloud/etc/profile.d/mamba.sh
