@@ -51,7 +51,7 @@ Preferred official references:
 - Micromamba is mandatory and owns Base plus every named application environment. Root Prefix is `/opt/sunshinecloud`; named environments are `/opt/sunshinecloud/envs/<app>`.
 - uv is used through Micromamba's native `use_uv` integration in the YAML `pip:` section. Do not bypass Micromamba with direct `uv pip install`, bare `pip install`, or `python -m pip install` in production runtime code.
 - Set and verify Micromamba's effective `use_uv: true` configuration. Use the native `--use-uv` option where supported to make the intended package manager explicit.
-- YAML `pip:` entries are requirement-file entries, not arbitrary CLI arguments. Do not put flags such as `--build-constraints` or `--no-deps` into the requirement list. Use only documented uv environment variables/configuration for such options.
+- YAML `pip:` entries are requirement-file entries, not arbitrary CLI arguments. Do not put CLI flags into the requirement list. Use documented uv environment variables/configuration instead: `UV_BUILD_CONSTRAINT` for build constraints, `UV_NO_INDEX` and `UV_FIND_LINKS` for an isolated wheelhouse, and `UV_CONFIG_FILE` pointing to a temporary uv config containing `[pip] no-deps = true` when dependency resolution must be disabled. Do not invent `UV_NO_DEPS`; it is not a documented uv environment variable.
 - Use official PyPI and official PyTorch indexes only. Do not introduce mirrors, proxy indexes, or third-party artifact URLs.
 - Every application has an independent service account, environment, data directory, lock, and lifecycle state.
 - Preserve user data on normal upgrade/uninstall. Destructive purge must be explicit.
