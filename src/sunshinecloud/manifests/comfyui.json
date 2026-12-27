@@ -111,5 +111,20 @@
     "expected_status": [
       200
     ]
+  },
+  "models": {
+    "default": "meinamix-v11",
+    "preload": {
+      "meinamix-v11": {
+        "filename": "meinamix_meinaV11.safetensors",
+        "download_url": "https://huggingface.co/digiplay/MeinaMix_v11/resolve/main/meinamix_meinaV11.safetensors",
+        "sha256": "54ef3e3610eee7f0f6c9f9b82eee26aa404598512d800494d1db344e3bc560b1",
+        "model_page_url": "https://civitai.com/models/7240?modelVersionId=119057",
+        "model_type": "checkpoint",
+        "format": "safetensors",
+        "storage_subdirectory": "checkpoints",
+        "target_directory": "models/checkpoints"
+      }
+    }
   }
 }
