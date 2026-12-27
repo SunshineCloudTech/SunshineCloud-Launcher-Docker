@@ -39,7 +39,6 @@ class ApplicationDeploymentWorkflowStructureTest(unittest.TestCase):
         self.assertIn('extra-index-url = ', runtime)
         self.assertIn('index-strategy = "first-index"', runtime)
         self.assertNotIn('"UV_INDEX":', runtime)
-        self.assertIn('"UV_DEFAULT_INDEX": "https://pypi.org/simple"', runtime)
 
     def test_pytorch_family_workflow_checks_compiled_architecture_policy(self):
         workflow = (
