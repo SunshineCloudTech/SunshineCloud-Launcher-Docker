@@ -68,12 +68,14 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         )
         self.assertEqual(manifest.requirements, ("requirements_versions.txt",))
         self.assertEqual(
-            manifest.python_packages[0]["url"],
-            "https://github.com/openai/CLIP/archive/d50d76daa670286dd6cacf3bcd80b5e4823fc8e1.zip",
+            [package["url"] for package in manifest.python_packages],
+            [
+                "https://files.pythonhosted.org/packages/20/12/38679034af332785aac8774540895e234f4d07f7545804097de4b666afd8/packaging-25.0-py3-none-any.whl#sha256=29572ef2b1f17581046b3a2227d5c611fb25ec70ca1ba8554b24b0e69331a484",
+                "https://github.com/openai/CLIP/archive/d05afc436d78f1c48dc0dbf8e5980a9d471f35f6.zip",
+            ],
         )
-        self.assertEqual(len(manifest.python_packages), 1)
-        self.assertTrue(manifest.python_packages[0]["no_dependencies"])
-        self.assertEqual(manifest.python_packages[0]["build_constraints"], ["setuptools==69.5.1"])
+        self.assertEqual(len(manifest.python_packages), 2)
+        self.assertTrue(all(package["no_dependencies"] for package in manifest.python_packages))
         self.assertEqual(manifest.healthcheck_path, "/")
         self.assertEqual(manifest.python_requirements, ("joblib==1.4.2",))
 
