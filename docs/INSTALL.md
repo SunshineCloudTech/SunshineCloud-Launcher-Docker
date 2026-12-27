@@ -36,7 +36,7 @@ Make sure the wildcard matches exactly one downloaded package. Installing the lo
 The package post-installation process automatically:
 - creates the `micromamba` and `micromamba-admin` system groups and the application service account;
 - creates the required runtime, application, and log directories;
-- initializes the package-bundled micromamba and uv tools;
+- initializes the package-bundled micromamba and uv tools while keeping Micromamba Base empty (no Python/pip); Python is installed only in named application environments;
 - synchronizes the service configuration when an existing AUTOMATIC1111 installation is detected.
 
 No source checkout, Git installation, or build toolchain is required for this installation method.
