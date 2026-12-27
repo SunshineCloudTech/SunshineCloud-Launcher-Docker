@@ -111,7 +111,7 @@ jobs:
           test ! -e /opt/sunshinecloud/bin/pip
           grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
-          if find /opt/sunshinecloud/envs/automatic1111 -type f -links +1 -print -quit | grep -q .; then echo 'AUTOMATIC1111 environment contains shared hardlinks' >&2; exit 1; fi
+          if sudo find /opt/sunshinecloud/envs/automatic1111 -type f -links +1 -print -quit | grep -q .; then echo 'AUTOMATIC1111 environment contains shared hardlinks' >&2; exit 1; fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/sdwebui/.bashrc
           test -s /opt/sunshinecloud/etc/profile.d/mamba.sh
           test "$(stat -c '%U:%G' /opt/sunshinecloud/etc/profile.d/mamba.sh)" = "root:root"
@@ -484,7 +484,7 @@ jobs:
           test ! -e /opt/sunshinecloud/bin/python
           test ! -e /opt/sunshinecloud/bin/python3
           test ! -e /opt/sunshinecloud/bin/pip
-          if find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'ComfyUI environment contains shared hardlinks' >&2; exit 1; fi
+          if sudo find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'ComfyUI environment contains shared hardlinks' >&2; exit 1; fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/comfyui/.bashrc
           test -s /opt/sunshinecloud/etc/profile.d/mamba.sh
           test "$(stat -c '%U:%G' /opt/sunshinecloud/etc/profile.d/mamba.sh)" = "root:root"
@@ -732,7 +732,7 @@ jobs:
           test ! -e /opt/sunshinecloud/bin/python
           test ! -e /opt/sunshinecloud/bin/python3
           test ! -e /opt/sunshinecloud/bin/pip
-          if find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'Forge environment contains shared hardlinks' >&2; exit 1; fi
+          if sudo find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'Forge environment contains shared hardlinks' >&2; exit 1; fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/forge/.bashrc
           test -s /opt/sunshinecloud/etc/profile.d/mamba.sh
           test "$(stat -c '%U:%G' /opt/sunshinecloud/etc/profile.d/mamba.sh)" = "root:root"
