@@ -417,9 +417,10 @@ def _validate_environment(environment: Path, manifest: Manifest, backend: str) -
     spec = manifest.pytorch[backend]
     python = environment / "bin" / "python"
     checks = (
-        "import torch, torchvision, gradio, fastapi, pytorch_lightning, clip, open_clip",
+        "import torch, torchvision, torchaudio, gradio, fastapi, pytorch_lightning, clip, open_clip",
         f"assert torch.__version__.split('+')[0] == {spec.torch!r}, torch.__version__",
         f"assert torchvision.__version__.split('+')[0] == {spec.torchvision!r}, torchvision.__version__",
+        f"assert torchaudio.__version__.split('+')[0] == {spec.torchaudio!r}, torchaudio.__version__",
     )
     code = "; ".join(checks)
     if backend == "cpu":
