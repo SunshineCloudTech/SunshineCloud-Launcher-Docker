@@ -703,11 +703,7 @@ def install_pytorch(environment: Path, spec: TorchSpec) -> None:
     _install_uv_specs(
         Path(environment),
         specs,
-        uv_environment={
-            "UV_INDEX": f"pytorch={spec.index_url}",
-            "UV_DEFAULT_INDEX": "https://pypi.org/simple",
-            "UV_INDEX_STRATEGY": "first-index",
-        },
+        uv_index=spec.index_url,
     )
 
 
