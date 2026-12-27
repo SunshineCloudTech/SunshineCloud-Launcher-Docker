@@ -19,35 +19,45 @@
     "compute_backends": [
       "cpu",
       "cuda-12.6",
+      "cuda-12.8",
       "cuda-13.0"
     ],
     "pytorch": {
       "cpu": {
-        "torch": "2.14.1",
-        "torchvision": "0.29.1",
-        "torchaudio": null,
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
         "index_url": "https://download.pytorch.org/whl/cpu",
         "cuda": null,
         "verification": "unverified",
-        "note": "Pinned PyTorch 2.14.1/torchvision 0.29.1 CPU wheel pair. ComfyUI requires PyTorch 2.7 or newer; exact application integration is verified by the P2.4 CPU deployment workflow."
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 CPU family. CPython 3.13 wheels are published; exact ComfyUI application compatibility remains pending exact-head deployment acceptance."
       },
       "cuda-12.6": {
-        "torch": "2.14.1",
-        "torchvision": "0.29.1",
-        "torchaudio": null,
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
         "index_url": "https://download.pytorch.org/whl/cu126",
         "cuda": "12.6",
         "verification": "unverified",
-        "note": "Legacy CUDA 12.6 wheel pair retained for Pascal-class NVIDIA GPUs. PyTorch 2.14.1 is the final supported release line with CUDA 12.6 wheels; physical-device inference is not claimed."
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu126 family. CPython 3.13 wheels are published; hardware support and ComfyUI integration remain pending."
+      },
+      "cuda-12.8": {
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
+        "index_url": "https://download.pytorch.org/whl/cu128",
+        "cuda": "12.8",
+        "verification": "unverified",
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu128 family. CPython 3.13 wheels are published; hardware support and ComfyUI integration remain pending."
       },
       "cuda-13.0": {
-        "torch": "2.14.1",
-        "torchvision": "0.29.1",
-        "torchaudio": null,
-        "verification": "unverified",
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
         "index_url": "https://download.pytorch.org/whl/cu130",
         "cuda": "13.0",
-        "note": "Modern CUDA 13.0 wheel pair for Turing and newer NVIDIA GPUs. Requires NVIDIA driver 580.65.06 or newer and compute capability 7.5 or newer; hosted CI validates software only."
+        "verification": "unverified",
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu130 family. CPython 3.13 wheels are published; hardware support requires a compatible NVIDIA GPU/driver and remains pending physical validation."
       }
     },
     "dependencies": {
