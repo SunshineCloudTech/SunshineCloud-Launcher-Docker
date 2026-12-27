@@ -48,7 +48,10 @@ class RuntimeTest(unittest.TestCase):
             bundle = self._make_bundled_tools(root)
             base = root / "opt" / "sunshinecloud"
 
+            commands = []
+
             def fake_run(command, **_kwargs):
+                commands.append(command)
                 executable = Path(command[0]).name
                 tool = "uv" if executable.startswith(".uv.") or executable == "uv" else "micromamba"
                 version = "uv 0.14.0" if tool == "uv" else "2.10.0"
@@ -63,12 +66,40 @@ class RuntimeTest(unittest.TestCase):
             self.assertEqual((base / "bin/uv").read_bytes(), b"bundled-uv")
             self.assertEqual(record["micromamba"]["release"], "2.10.0-1")
             self.assertEqual(record["uv"]["archive_sha256"], "a" * 64)
+            self.assertEqual(record["base_environment"]["root_prefix"], str(base))
+            self.assertEqual(record["base_environment"]["python"], "not-installed")
+            self.assertFalse((base / "bin" / "python").exists())
+            self.assertTrue(any(command[1:] == ["info"] for command in commands if Path(command[0]).name == "micromamba"))
+            self.assertFalse(any(command[1:3] == ["install", "--name"] for command in commands))
             self.assertEqual(
                 json.loads((base / "release-tools.json").read_text()),
                 record,
             )
             self.assertEqual((base / "bin/micromamba").stat().st_mode & 0o777, 0o755)
             self.assertEqual((base / "bin/uv").stat().st_mode & 0o777, 0o755)
+
+    def test_init_runtime_preserves_legacy_base_python_without_using_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle = self._make_bundled_tools(root)
+            base = root / "opt" / "sunshinecloud"
+            (base / "bin").mkdir(parents=True)
+            legacy_python = base / "bin" / "python"
+            legacy_python.write_text("legacy base python marker", encoding="utf-8")
+
+            def fake_run(command, **_kwargs):
+                executable = Path(command[0]).name
+                tool = "uv" if executable.startswith(".uv.") or executable == "uv" else "micromamba"
+                version = "uv 0.14.0" if tool == "uv" else "2.10.0"
+                return subprocess.CompletedProcess(command, 0, version + "\\n")
+
+            with patch("sunshinecloud.runtime.BUNDLED_TOOLS_DIR", bundle), patch(
+                "sunshinecloud.runtime.run", side_effect=fake_run
+            ):
+                record = runtime.initialize_core_tools(base)
+
+            self.assertEqual(legacy_python.read_text(encoding="utf-8"), "legacy base python marker")
+            self.assertEqual(record["base_environment"]["python"], "legacy-present")
 
     def test_init_runtime_preserves_known_old_tools_until_bundle_is_verified_and_replaces_them(self):
         with tempfile.TemporaryDirectory() as directory:
