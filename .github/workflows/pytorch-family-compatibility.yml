@@ -88,7 +88,7 @@ jobs:
           # directly; this does not initialize CUDA or claim GPU execution.
           expected_minimum = {
               "12.6": "sm_50",  # Maxwell / Pascal / Volta
-              "12.8": "sm_60",  # Pascal and newer; Volta dropped in 2.11
+              "12.8": "sm_75",  # Turing and newer; Pascal/Volta absent from the 2.11 wheel
               "13.0": "sm_75",  # Turing and newer
           }.get(expected_cuda)
           if expected_cuda == "none":
