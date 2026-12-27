@@ -39,17 +39,18 @@ Supported platforms:
 
 Platform package installation does not automatically deploy an AI application. Install an application explicitly using a backend supported by that application's release manifest. See the release notes and current support matrix before selecting CUDA options.
 
-AUTOMATIC1111 examples:
+Application examples (each install also preloads the default model; `--model <id>` selects another manifest-declared preset):
 
 ```bash
 sudo sunshinecloud-admin install automatic1111 --backend cpu
-sudo sunshinecloud-admin install automatic1111 --backend cuda-12.6
-sudo sunshinecloud-admin install automatic1111 --backend cuda-12.8
+sudo sunshinecloud-admin install forge --backend cuda-12.6
+sudo sunshinecloud-admin install comfyui --backend cuda-12.8
+sudo sunshinecloud-admin install comfyui --backend cuda-13.0
 ```
 
 CUDA options install the CUDA-enabled PyTorch software stack; they do not install NVIDIA drivers. A compatible host driver and GPU access are required for actual GPU inference.
 
-AUTOMATIC1111 does not bundle a Stable Diffusion checkpoint. Use only a model source whose license and terms you have reviewed.
+Each adapter installation preloads the manifest's default model preset (currently MeinaMix V11) for AUTOMATIC1111, Forge and ComfyUI. The model is stored once in the shared model store and mapped into each application's native model directory after SHA-256 verification. The preset's model page and usage terms are at [CivitAI](https://civitai.com/models/7240?modelVersionId=119057); its Hugging Face download repository declares license metadata `other`. Review the model page and usage terms before deployment. Model download is part of installation; there is no standalone `download-model` command.
 
 ### Source-based installation (advanced)
 
