@@ -202,9 +202,10 @@ class RuntimeTest(unittest.TestCase):
         spec = manifest.pytorch["cuda-12.8"]
         observed = {}
 
-        def capture(command, **_kwargs):
+        def capture(command, **kwargs):
             observed["command"] = command
             observed["yaml"] = Path(command[-1]).read_text(encoding="utf-8")
+            observed["environment"] = kwargs.get("env")
             return subprocess.CompletedProcess(command, 0, "")
 
         run_mock.side_effect = capture
@@ -212,7 +213,12 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual(observed["command"][1:3], ["env", "update"])
         self.assertIn("torch==2.7.1", observed["yaml"])
         self.assertIn("torchvision==0.22.1", observed["yaml"])
-        self.assertIn("https://download.pytorch.org/whl/cu128", observed["yaml"])
+        self.assertNotIn("--index-url", observed["yaml"])
+        self.assertNotIn("https://download.pytorch.org/whl/cu128", observed["yaml"])
+        self.assertEqual(
+            observed["environment"],
+            {"UV_DEFAULT_INDEX": "https://download.pytorch.org/whl/cu128"},
+        )
         self.assertNotIn("torchaudio==", observed["yaml"])
         self.assertEqual(spec.verification, "unverified")
 
