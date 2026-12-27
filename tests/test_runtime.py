@@ -230,33 +230,43 @@ class RuntimeTest(unittest.TestCase):
 
     def test_install_pytorch_checks_cp310_abi_before_micromamba_uv_install(self):
         spec = load_manifest("automatic1111").pytorch["cuda-12.6"]
-        with (
-            patch(
-                "sunshinecloud.runtime.run",
-                return_value=SimpleNamespace(
-                    stdout='{"version":"3.10","soabi":"cpython-310-x86_64-linux-gnu"}'
-                ),
-            ) as run_mock,
-            patch("sunshinecloud.runtime._install_uv_specs") as install_mock,
-        ):
-            runtime.install_pytorch(Path("/opt/sunshinecloud/envs/automatic1111"), spec)
-        run_mock.assert_called_once()
-        install_mock.assert_called_once()
+        with tempfile.TemporaryDirectory() as directory:
+            environment = Path(directory) / "envs" / "automatic1111"
+            (environment / "bin").mkdir(parents=True)
+            (environment / "bin" / "python").touch()
+            with (
+                patch(
+                    "sunshinecloud.runtime.run",
+                    return_value=SimpleNamespace(
+                        stdout='{"version":"3.10","soabi":"cpython-310-x86_64-linux-gnu"}'
+                    ),
+                ) as run_mock,
+                patch("sunshinecloud.runtime._install_uv_specs") as install_mock,
+            ):
+                runtime.install_pytorch(environment, spec)
+            run_mock.assert_called_once()
+            install_mock.assert_called_once()
+            self.assertTrue((environment / runtime._PYTORCH_UV_POLICY_FILE).is_file())
 
     def test_install_pytorch_rejects_python_abi_mismatch_before_install(self):
         spec = load_manifest("comfyui").pytorch["cuda-13.0"]
-        with (
-            patch(
-                "sunshinecloud.runtime.run",
-                return_value=SimpleNamespace(
-                    stdout='{"version":"3.10","soabi":"cpython-310-x86_64-linux-gnu"}'
+        with tempfile.TemporaryDirectory() as directory:
+            environment = Path(directory) / "envs" / "comfyui"
+            (environment / "bin").mkdir(parents=True)
+            (environment / "bin" / "python").touch()
+            with (
+                patch(
+                    "sunshinecloud.runtime.run",
+                    return_value=SimpleNamespace(
+                        stdout='{"version":"3.10","soabi":"cpython-310-x86_64-linux-gnu"}'
+                    ),
                 ),
-            ),
-            patch("sunshinecloud.runtime._install_uv_specs") as install_mock,
-        ):
-            with self.assertRaisesRegex(SunshineCloudError, "expected cp313"):
-                runtime.install_pytorch(Path("/opt/sunshinecloud/envs/comfyui"), spec)
-        install_mock.assert_not_called()
+                patch("sunshinecloud.runtime._install_uv_specs") as install_mock,
+            ):
+                with self.assertRaisesRegex(SunshineCloudError, "expected cp313"):
+                    runtime.install_pytorch(environment, spec)
+            install_mock.assert_not_called()
+            self.assertFalse((environment / runtime._PYTORCH_UV_POLICY_FILE).exists())
 
     @patch("sunshinecloud.runtime.run")
     @patch("sunshinecloud.runtime.run")
@@ -461,12 +471,14 @@ class RuntimeTest(unittest.TestCase):
                 uv_config = Path(observed["uv_environment"]["UV_CONFIG_FILE"])
                 observed["constraints_path"] = constraints_path
                 observed["uv_config"] = uv_config
+                observed["pytorch_constraints_path"] = Path(observed["uv_environment"]["UV_CONSTRAINT"])
                 self.assertEqual(constraints_path.read_text(encoding="utf-8"), "setuptools==80.9.0\n")
                 self.assertEqual(uv_config.read_text(encoding="utf-8"), "[pip]\nno-deps = true\n")
                 self.assertTrue(constraints_path.exists())
                 self.assertTrue(uv_config.exists())
                 return subprocess.CompletedProcess(command, 0, "")
 
+            runtime._write_pytorch_uv_policy(environment, load_manifest("forge").pytorch["cpu"])
             with patch("sunshinecloud.runtime.run", side_effect=capture):
                 runtime.install_python_packages(
                     environment,
@@ -480,7 +492,14 @@ class RuntimeTest(unittest.TestCase):
             self.assertEqual(observed["specs"], ["https://example.invalid/clip.zip"])
             self.assertEqual(
                 set(observed["uv_environment"]),
-                {"UV_BUILD_CONSTRAINT", "UV_CONFIG_FILE"},
+                {
+                    "UV_INDEX", "UV_DEFAULT_INDEX", "UV_INDEX_STRATEGY", "UV_CONSTRAINT",
+                    "UV_BUILD_CONSTRAINT", "UV_CONFIG_FILE",
+                },
+            )
+            self.assertEqual(
+                observed["pytorch_constraints_path"].read_text(encoding="utf-8"),
+                "torch==2.11.0\ntorchvision==0.26.0\ntorchaudio==2.11.0\n",
             )
             self.assertFalse(observed["constraints_path"].parent.exists())
 

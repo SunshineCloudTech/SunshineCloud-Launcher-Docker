@@ -512,28 +512,33 @@ def _write_pytorch_uv_policy(environment: Path, spec: TorchSpec) -> None:
     policy_path = environment / _PYTORCH_UV_POLICY_FILE
     if constraints_path.is_symlink() or policy_path.is_symlink():
         raise SunshineCloudError("refusing to replace a symlinked PyTorch uv policy file")
-    constraints_tmp = constraints_path.with_name(constraints_path.name + ".tmp")
-    policy_tmp = policy_path.with_name(policy_path.name + ".tmp")
-    try:
-        constraints_tmp.write_text(constraints, encoding="utf-8")
-        os.chmod(constraints_tmp, 0o640)
-        os.replace(constraints_tmp, constraints_path)
-        policy = {
-            "schema_version": 1,
-            "index_url": spec.index_url,
-            "default_index_url": "https://pypi.org/simple",
-            "index_strategy": "first-index",
-            "constraints_file": _PYTORCH_UV_CONSTRAINTS_FILE,
-            "torch": spec.torch,
-            "torchvision": spec.torchvision,
-            "torchaudio": spec.torchaudio,
-        }
-        policy_tmp.write_text(json.dumps(policy, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        os.chmod(policy_tmp, 0o640)
-        os.replace(policy_tmp, policy_path)
-    finally:
-        constraints_tmp.unlink(missing_ok=True)
-        policy_tmp.unlink(missing_ok=True)
+    policy = {
+        "schema_version": 1,
+        "index_url": spec.index_url,
+        "default_index_url": "https://pypi.org/simple",
+        "index_strategy": "first-index",
+        "constraints_file": _PYTORCH_UV_CONSTRAINTS_FILE,
+        "torch": spec.torch,
+        "torchvision": spec.torchvision,
+        "torchaudio": spec.torchaudio,
+    }
+    for destination, content in (
+        (constraints_path, constraints),
+        (policy_path, json.dumps(policy, indent=2, sort_keys=True) + "\n"),
+    ):
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", prefix=".sunshinecloud-pytorch-",
+                dir=str(environment), delete=False,
+            ) as handle:
+                temporary = Path(handle.name)
+                handle.write(content)
+            os.chmod(temporary, 0o640)
+            os.replace(temporary, destination)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
 
 
 def _pytorch_uv_environment(environment: Path) -> dict[str, str]:
