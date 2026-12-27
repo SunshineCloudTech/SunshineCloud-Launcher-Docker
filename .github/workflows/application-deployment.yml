@@ -46,6 +46,31 @@ jobs:
       - name: Check out current SunshineCloud Platform source
         uses: actions/checkout@v4
 
+      - name: Configure tiny verified model fixture for deployment integration
+        env:
+          FIXTURE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          fixture = Path("tests/fixtures/preload-test.safetensors")
+          digest = hashlib.sha256(fixture.read_bytes()).hexdigest()
+          repository = os.environ["GITHUB_REPOSITORY"]
+          ref = os.environ["FIXTURE_REF"]
+          url = f"https://raw.githubusercontent.com/{repository}/{ref}/tests/fixtures/preload-test.safetensors"
+          for app in ("automatic1111", "forge", "comfyui"):
+              path = Path(f"src/sunshinecloud/manifests/{app}.json")
+              manifest = json.loads(path.read_text(encoding="utf-8"))
+              model = manifest["models"]["preload"]["meinamix-v11"]
+              model["download_url"] = url
+              model["sha256"] = digest
+              path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          print(f"Using CI-only model fixture: {url} (sha256={digest})")
+          PY
       - name: Show runner capacity
         run: |
           set -euxo pipefail
@@ -191,11 +216,16 @@ jobs:
           from pathlib import Path
           import os
 
-          state = json.loads(Path("/var/lib/sunshinecloud/app/stable-diffusion-webui.json").read_text())
+          state = json.loads(Path("/var/lib/sunshinecloud/apps/automatic1111.json").read_text())
           backend = os.environ["BACKEND"]
           assert state["backend"] == backend, state
           assert state["commit"] == "82a973c04367123ae98bd9abdf80d9eda9b910e2", state
-          assert state["model_state"] == "missing", state
+          assert state["model_state"] == "ready", state
+          preload = state["preloaded_model"]
+          assert preload["id"] == "meinamix-v11", preload
+          assert preload["sha256"] == "e41d394706ad1147c779b01545ba56b996cb6bd302f4ccfde72d168df716b365", preload
+          assert Path(preload["target_path"]).is_symlink(), preload
+          assert Path(preload["target_path"]).resolve() == Path(preload["storage_path"]).resolve(), preload
           assert state["service_state"] == "installed", state
           print(json.dumps({k: state[k] for k in ("backend", "commit", "model_state", "service_state")}, indent=2))
           PY
@@ -227,7 +257,7 @@ jobs:
           data_inode_before="$(sudo stat -c %i /var/lib/sunshinecloud/automatic1111)"
           python_sha_before="$(sudo sha256sum "$python" | cut -d' ' -f1)"
           source_commit_before="$(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /app/stable-diffusion-webui rev-parse HEAD)"
-          state_sha_before="$(sudo sha256sum /var/lib/sunshinecloud/app/stable-diffusion-webui.json | cut -d' ' -f1)"
+          state_sha_before="$(sudo sha256sum /var/lib/sunshinecloud/apps/automatic1111.json | cut -d' ' -f1)"
 
           # Recreate the permissions from older package versions before running
           # postinst, then prove reconfiguration repairs pip write access.
@@ -261,7 +291,7 @@ jobs:
           test "$(sudo stat -c %i /var/lib/sunshinecloud/automatic1111)" = "$data_inode_before"
           test "$(sudo sha256sum "$python" | cut -d' ' -f1)" = "$python_sha_before"
           test "$(sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 git -C /app/stable-diffusion-webui rev-parse HEAD)" = "$source_commit_before"
-          test "$(sudo sha256sum /var/lib/sunshinecloud/app/stable-diffusion-webui.json | cut -d' ' -f1)" = "$state_sha_before"
+          test "$(sudo sha256sum /var/lib/sunshinecloud/apps/automatic1111.json | cut -d' ' -f1)" = "$state_sha_before"
           # Supervisor reports STOPPED with exit code 3; accept that documented
           # state while still requiring the exact program/status output.
           set +e
@@ -356,7 +386,7 @@ jobs:
           sudo supervisorctl status || true
           sudo journalctl -u supervisor --no-pager -n 200 || true
           sudo find /var/log/sunshinecloud -maxdepth 1 -type f -print -exec tail -n 200 {} \; || true
-          sudo cat /var/lib/sunshinecloud/app/stable-diffusion-webui.json || true
+          sudo cat /var/lib/sunshinecloud/apps/automatic1111.json || true
           df -h /
 
   comfyui-deployment:
@@ -371,6 +401,31 @@ jobs:
       - name: Check out current SunshineCloud Platform source
         uses: actions/checkout@v4
 
+      - name: Configure tiny verified model fixture for deployment integration
+        env:
+          FIXTURE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          fixture = Path("tests/fixtures/preload-test.safetensors")
+          digest = hashlib.sha256(fixture.read_bytes()).hexdigest()
+          repository = os.environ["GITHUB_REPOSITORY"]
+          ref = os.environ["FIXTURE_REF"]
+          url = f"https://raw.githubusercontent.com/{repository}/{ref}/tests/fixtures/preload-test.safetensors"
+          for app in ("automatic1111", "forge", "comfyui"):
+              path = Path(f"src/sunshinecloud/manifests/{app}.json")
+              manifest = json.loads(path.read_text(encoding="utf-8"))
+              model = manifest["models"]["preload"]["meinamix-v11"]
+              model["download_url"] = url
+              model["sha256"] = digest
+              path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          print(f"Using CI-only model fixture: {url} (sha256={digest})")
+          PY
       - name: Show runner capacity
         run: |
           set -euxo pipefail
@@ -420,6 +475,38 @@ jobs:
           sudo -u comfyui test -x "$python"
           sudo stat -c '%U:%G %a %n' "$environment/sunshinecloud-runtime.json"
           test "$(sudo stat -c '%U:%G:%a' "$environment/sunshinecloud-runtime.json")" = "root:root:640"
+          sudo python3 - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+          record = json.loads(Path("/var/lib/sunshinecloud/apps/forge.json").read_text())
+          preload = record["preloaded_model"]
+          assert record["model_state"] == "ready", record
+          assert preload["id"] == "meinamix-v11", preload
+          assert preload["sha256"] == "e41d394706ad1147c779b01545ba56b996cb6bd302f4ccfde72d168df716b365", preload
+          target = Path(preload["target_path"])
+          store = Path(preload["storage_path"])
+          assert target.is_symlink() and target.resolve() == store.resolve(), preload
+          assert hashlib.sha256(store.read_bytes()).hexdigest() == preload["sha256"], preload
+          registry = json.loads(Path("/var/lib/sunshinecloud/models/registry.json").read_text())
+          assert "forge" in registry["models"]["meinamix-v11"]["references"], registry
+          PY
+          sudo python3 - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+          record = json.loads(Path("/var/lib/sunshinecloud/apps/comfyui.json").read_text())
+          preload = record["preloaded_model"]
+          assert record["model_state"] == "ready", record
+          assert preload["id"] == "meinamix-v11", preload
+          assert preload["sha256"] == "e41d394706ad1147c779b01545ba56b996cb6bd302f4ccfde72d168df716b365", preload
+          target = Path(preload["target_path"])
+          store = Path(preload["storage_path"])
+          assert target.is_symlink() and target.resolve() == store.resolve(), preload
+          assert hashlib.sha256(store.read_bytes()).hexdigest() == preload["sha256"], preload
+          registry = json.loads(Path("/var/lib/sunshinecloud/models/registry.json").read_text())
+          assert "comfyui" in registry["models"]["meinamix-v11"]["references"], registry
+          PY
           test "$(sudo -u comfyui git -c safe.directory="$application" -C "$application" rev-parse HEAD)" = "42fcf290e59d10fc02f0ffeda9a2be8232402b88"
           sudo -u comfyui env HOME="$data" BACKEND="$BACKEND" PYTHONPATH="$application" "$python" -B - <<'PY'
           import json
@@ -498,7 +585,7 @@ jobs:
             start_rc=$?
             set -e
             test "$start_rc" -ne 0
-            grep -q "requires a visible NVIDIA GPU" /tmp/comfyui-start-without-gpu.log
+            grep -q "service start is deferred because no NVIDIA GPU is visible" /tmp/comfyui-start-without-gpu.log
             echo "CUDA software stack validated; real service startup deferred because this runner has no NVIDIA GPU."
           fi
           set +e
@@ -576,6 +663,31 @@ jobs:
       - name: Check out current SunshineCloud Platform source
         uses: actions/checkout@v4
 
+      - name: Configure tiny verified model fixture for deployment integration
+        env:
+          FIXTURE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          fixture = Path("tests/fixtures/preload-test.safetensors")
+          digest = hashlib.sha256(fixture.read_bytes()).hexdigest()
+          repository = os.environ["GITHUB_REPOSITORY"]
+          ref = os.environ["FIXTURE_REF"]
+          url = f"https://raw.githubusercontent.com/{repository}/{ref}/tests/fixtures/preload-test.safetensors"
+          for app in ("automatic1111", "forge", "comfyui"):
+              path = Path(f"src/sunshinecloud/manifests/{app}.json")
+              manifest = json.loads(path.read_text(encoding="utf-8"))
+              model = manifest["models"]["preload"]["meinamix-v11"]
+              model["download_url"] = url
+              model["sha256"] = digest
+              path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          print(f"Using CI-only model fixture: {url} (sha256={digest})")
+          PY
       - name: Show runner capacity
         run: |
           set -euxo pipefail
@@ -815,7 +927,7 @@ jobs:
           rc=$?
           set -e
           test "$rc" -ne 0
-          grep -q "requires a visible NVIDIA GPU" /tmp/forge-no-gpu.log
+          grep -q "service start is deferred because no NVIDIA GPU is visible" /tmp/forge-no-gpu.log
           status="$(sudo supervisorctl status sunshinecloud-forge 2>&1 || true)"
           printf '%s\n' "$status"
           grep -Eq '^sunshinecloud-forge[[:space:]]+STOPPED([[:space:]]|$)' <<<"$status"
@@ -857,10 +969,35 @@ jobs:
       - name: Check out SunshineCloud
         uses: actions/checkout@v4
 
+      - name: Configure tiny verified model fixture for deployment integration
+        env:
+          FIXTURE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          fixture = Path("tests/fixtures/preload-test.safetensors")
+          digest = hashlib.sha256(fixture.read_bytes()).hexdigest()
+          repository = os.environ["GITHUB_REPOSITORY"]
+          ref = os.environ["FIXTURE_REF"]
+          url = f"https://raw.githubusercontent.com/{repository}/{ref}/tests/fixtures/preload-test.safetensors"
+          for app in ("automatic1111", "forge", "comfyui"):
+              path = Path(f"src/sunshinecloud/manifests/{app}.json")
+              manifest = json.loads(path.read_text(encoding="utf-8"))
+              model = manifest["models"]["preload"]["meinamix-v11"]
+              model["download_url"] = url
+              model["sha256"] = digest
+              path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          print(f"Using CI-only model fixture: {url} (sha256={digest})")
+          PY
       - name: Verify disposable NVIDIA runner prerequisites
         run: |
           set -euo pipefail
-          if [[ -e /var/lib/sunshinecloud/app/stable-diffusion-webui.json || -e /app/stable-diffusion-webui || -e /app/stable-diffusion-webui || -e /opt/sunshinecloud/envs/automatic1111 ]]; then
+          if [[ -e /var/lib/sunshinecloud/apps/automatic1111.json || -e /app/stable-diffusion-webui || -e /apps/automatic1111 || -e /opt/sunshinecloud/envs/automatic1111 || -e /var/lib/sunshinecloud/models ]]; then
             echo "Refusing to deploy over existing SunshineCloud application data; use a clean disposable GPU runner." >&2
             exit 1
           fi
