@@ -242,7 +242,7 @@ class CliTest(unittest.TestCase):
             verify_model.assert_called_once_with(manifest)
             validate_host.assert_called_once()
             self.assertIs(validate_host.call_args.args[0].manifest, manifest)
-            self.assertEqual(validate_host.call_args.kwargs, {"require_gpu": True}
+            self.assertEqual(validate_host.call_args.kwargs, {"require_gpu": True})
             command, args, environment = execute.call_args.args
             self.assertEqual(command, "/usr/bin/env")
             self.assertEqual(args, ["/usr/bin/env"])
