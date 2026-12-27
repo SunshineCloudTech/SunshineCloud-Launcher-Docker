@@ -102,15 +102,15 @@ jobs:
           export MAMBA_ROOT_PREFIX=/opt/sunshinecloud
           sudo env HOME=/root MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/automatic1111'
           sudo env HOME=/root MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n automatic1111 python --version
-          sudo -u sdwebui env HOME=/home/sdwebui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/automatic1111'
-          sudo -u sdwebui env HOME=/home/sdwebui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n automatic1111 python --version
-          sudo -u sdwebui env HOME=/home/sdwebui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python --version
-          sudo -u sdwebui env HOME=/home/sdwebui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python -c 'import sys; assert sys.version_info[:2] == (3, 13), sys.version'
+          sudo -u sdwebui env HOME=/home/sdwebui XDG_CONFIG_HOME=/home/sdwebui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/automatic1111'
+          sudo -u sdwebui env HOME=/home/sdwebui XDG_CONFIG_HOME=/home/sdwebui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n automatic1111 python --version
+          sudo -u sdwebui env HOME=/home/sdwebui XDG_CONFIG_HOME=/home/sdwebui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python --version
+          sudo -u sdwebui env HOME=/home/sdwebui XDG_CONFIG_HOME=/home/sdwebui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python -c 'import sys; assert sys.version_info[:2] == (3, 13), sys.version'
           grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           sudo env HOME=/root MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
           grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           grep -Eq '^use_uv:[[:space:]]*true$' /home/sdwebui/.condarc
-          sudo -u sdwebui env HOME=/home/sdwebui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
+          sudo -u sdwebui env HOME=/home/sdwebui XDG_CONFIG_HOME=/home/sdwebui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
           grep -Eq '^always_copy:[[:space:]]*true$' /home/sdwebui/.condarc
           if find /opt/sunshinecloud/envs/automatic1111 -type f -links +1 -print -quit | grep -q .; then echo 'AUTOMATIC1111 environment contains shared hardlinks' >&2; exit 1; fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/sdwebui/.bashrc
@@ -162,7 +162,7 @@ jobs:
             - pip:
                 - chardet==5.2.0
           EOF
-          sudo -u sdwebui env HOME=/home/sdwebui UV_NO_INDEX=1 UV_FIND_LINKS="$wheelhouse" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
+          sudo -u sdwebui env HOME=/home/sdwebui XDG_CONFIG_HOME=/home/sdwebui/.config UV_NO_INDEX=1 UV_FIND_LINKS="$wheelhouse" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
             /opt/sunshinecloud/bin/micromamba env update --use-uv --name automatic1111 --file "$spec_file"
           sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 \
             "$python" -c 'import chardet; print("chardet install/import passed:", chardet.__version__)'
@@ -292,7 +292,7 @@ jobs:
             - pip:
                 - chardet==5.2.0
           EOF
-          sudo -u sdwebui env HOME=/home/sdwebui UV_NO_INDEX=1 UV_FIND_LINKS="$wheelhouse" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
+          sudo -u sdwebui env HOME=/home/sdwebui XDG_CONFIG_HOME=/home/sdwebui/.config UV_NO_INDEX=1 UV_FIND_LINKS="$wheelhouse" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
             /opt/sunshinecloud/bin/micromamba env update --use-uv --name automatic1111 --file "$spec_file"
           sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 \
             "$python" -c 'import chardet; print("post-upgrade chardet reinstall passed:", chardet.__version__)'
@@ -475,16 +475,16 @@ jobs:
           id -Gn comfyui | grep -qw micromamba
           sudo env HOME=/root MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/comfyui'
           sudo env HOME=/root MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n comfyui python --version
-          sudo -u comfyui env HOME=/home/comfyui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/comfyui'
-          sudo -u comfyui env HOME=/home/comfyui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n comfyui python --version
+          sudo -u comfyui env HOME=/home/comfyui XDG_CONFIG_HOME=/home/comfyui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/comfyui'
+          sudo -u comfyui env HOME=/home/comfyui XDG_CONFIG_HOME=/home/comfyui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n comfyui python --version
           test "$(sudo stat -c '%U:%G' "$environment")" = "comfyui:comfyui"
           grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           sudo env HOME=/root MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
           grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
-          sudo -u comfyui env HOME=/home/comfyui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python --version
-          sudo -u comfyui env HOME=/home/comfyui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python -c 'import sys; assert sys.version_info[:2] == (3, 13), sys.version'
+          sudo -u comfyui env HOME=/home/comfyui XDG_CONFIG_HOME=/home/comfyui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python --version
+          sudo -u comfyui env HOME=/home/comfyui XDG_CONFIG_HOME=/home/comfyui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python -c 'import sys; assert sys.version_info[:2] == (3, 13), sys.version'
           grep -Eq '^use_uv:[[:space:]]*true$' /home/comfyui/.condarc
-          sudo -u comfyui env HOME=/home/comfyui MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
+          sudo -u comfyui env HOME=/home/comfyui XDG_CONFIG_HOME=/home/comfyui/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
           grep -Eq '^always_copy:[[:space:]]*true$' /home/comfyui/.condarc
           if find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'ComfyUI environment contains shared hardlinks' >&2; exit 1; fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/comfyui/.bashrc
@@ -724,16 +724,16 @@ jobs:
           id -Gn forge | grep -qw micromamba
           sudo env HOME=/root MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/forge'
           sudo env HOME=/root MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n forge python --version
-          sudo -u forge env HOME=/home/forge MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/forge'
-          sudo -u forge env HOME=/home/forge MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n forge python --version
+          sudo -u forge env HOME=/home/forge XDG_CONFIG_HOME=/home/forge/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba env list | grep -F '/opt/sunshinecloud/envs/forge'
+          sudo -u forge env HOME=/home/forge XDG_CONFIG_HOME=/home/forge/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n forge python --version
           test "$(sudo stat -c '%U:%G' "$environment")" = "forge:forge"
           grep -Eq '^use_uv:[[:space:]]*true$' /opt/sunshinecloud/.condarc
           sudo env HOME=/root MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
           grep -Eq '^always_copy:[[:space:]]*true$' /opt/sunshinecloud/.condarc
-          sudo -u forge env HOME=/home/forge MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python --version
-          sudo -u forge env HOME=/home/forge MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python -c 'import sys; assert sys.version_info[:2] == (3, 13), sys.version'
+          sudo -u forge env HOME=/home/forge XDG_CONFIG_HOME=/home/forge/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python --version
+          sudo -u forge env HOME=/home/forge XDG_CONFIG_HOME=/home/forge/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba run -n base python -c 'import sys; assert sys.version_info[:2] == (3, 13), sys.version'
           grep -Eq '^use_uv:[[:space:]]*true$' /home/forge/.condarc
-          sudo -u forge env HOME=/home/forge MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
+          sudo -u forge env HOME=/home/forge XDG_CONFIG_HOME=/home/forge/.config MAMBA_ROOT_PREFIX=/opt/sunshinecloud /opt/sunshinecloud/bin/micromamba config list --sources | grep -Eq '^use_uv:[[:space:]]*true([[:space:]]|$)'
           grep -Eq '^always_copy:[[:space:]]*true$' /home/forge/.condarc
           if find "$environment" -type f -links +1 -print -quit | grep -q .; then echo 'Forge environment contains shared hardlinks' >&2; exit 1; fi
           grep -q 'MAMBA_ROOT_PREFIX' /home/forge/.bashrc
