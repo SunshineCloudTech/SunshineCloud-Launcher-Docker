@@ -42,6 +42,7 @@ The family pins remain unverified until exact-head CI passes. A prior physical A
 - Forge remains an independent adapter; Core has no Forge-specific implementation branch.
 - Micromamba root prefix: /opt/sunshinecloud. Named environments: /opt/sunshinecloud/envs/automatic1111, /forge, and /comfyui.
 - Each application has a dedicated non-login service identity, home, environment, data, lock and lifecycle state.
+- Micromamba Base is intentionally empty: initialization provisions only the standalone Micromamba/uv binaries, writes root-prefix configuration, and verifies Micromamba info; it does not install Python or pip into Base. Existing legacy Base Python is detected and preserved without use (#114). Python exists only in named app environments.
 - Native Micromamba `use_uv` is selected in the managed `.condarc` and explicitly with `--use-uv`. YAML pip entries contain requirements only; manifest-declared package build constraints use the documented `UV_BUILD_CONSTRAINT`, package-scoped no-deps uses `UV_CONFIG_FILE` with `[pip] no-deps = true`. Upstream requirements files now reject CLI options instead of forwarding them as package names. Exact-head deployment acceptance is still required.
 - PyTorch index priority is UV_INDEX (official PyTorch primary) and UV_DEFAULT_INDEX=https://pypi.org/simple (official PyPI fallback).
 - Manifest parser requires non-null torchaudio; runtime installs torch/torchvision/torchaudio; all three adapters validate the complete family.
@@ -61,6 +62,7 @@ The previously recorded runs on head `5d2895dd0b9c61ed449f886569e3e528a8aff845` 
 - #94: workflow zero-job defect was repaired structurally; fresh exact-head 12-job matrix must pass.
 - #97–#103 and #108: CUDA/backend family, Micromamba/uv, installer and exact-head integration.
 - #108: exact-head Micromamba native uv option transport and CUDA backend expected-metadata chain.
+- #114: Micromamba Base remains empty; Python is installed only in named application environments.
 - #109: manifest-driven Python ABI, NVIDIA minor-compatibility floor vs recommended Toolkit driver, compute-capability and all-visible-GPUs policy; exact-head CI pending.
 - #112: install-time verified model preload for all adapters, shared store/reference lifecycle, and removal of standalone model command.
 - #113: A1111 legacy source-path detection and conflict safety.
@@ -115,7 +117,7 @@ These are mandatory V1.0 release blockers, not optional post-release work. Issue
 1. Check live PR #37 head and complete logs for runs 52053169728/52053169672/52053169660/52053169665; resolve every failure.
 2. Re-run all required workflows on the new exact head after fixes; never reuse stale-head results.
 3. Confirm #109 manifest ABI/driver/compute policy and actual interpreter/wheel architecture checks on the exact head.
-4. Finish #40–#46 and #84–#113 with scoped evidence, including model preload #112 and A1111 path compatibility #113.
+4. Finish #40–#46 and #84–#114 with scoped evidence, including model preload #112, A1111 path compatibility #113 and empty Base #114.
 5. Only after P2.5 acceptance, start P2.6 Issues #47–#51.
 6. Complete P2.7 Issues #52–#55, including #110 F04 and #111 F07, before V1.0 release sign-off.
 7. Keep PR #37 Draft/Open unless the user explicitly authorizes merge.
