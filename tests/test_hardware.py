@@ -54,21 +54,21 @@ class HardwareTest(unittest.TestCase):
         self.assertEqual(result["recommended_driver"], "560.35.05")
         self.assertTrue(result["warnings"])
 
-    def test_cuda_12_6_recommended_driver_and_pascal_capability_pass(self):
+    def test_cuda_12_6_recommended_driver_and_maxwell_capability_pass(self):
         result = self.validate_host("cuda-12.6", {
             "gpu_present": True,
             "driver_version": "560.35.05",
-            "compute_capabilities": ["6.1"],
+            "compute_capabilities": ["5.0"],
         })
         self.assertEqual(result["warnings"], [])
-        self.assertEqual(result["minimum_compute_capability"], "6.0")
+        self.assertEqual(result["minimum_compute_capability"], "5.0")
 
-    def test_cuda_12_6_rejects_pre_pascal_architecture(self):
-        with self.assertRaisesRegex(SunshineCloudError, "Pascal"):
+    def test_cuda_12_6_rejects_pre_maxwell_architecture(self):
+        with self.assertRaisesRegex(SunshineCloudError, "Maxwell"):
             self.validate_host("cuda-12.6", {
                 "gpu_present": True,
                 "driver_version": "560.35.05",
-                "compute_capabilities": ["5.2"],
+                "compute_capabilities": ["4.0"],
             })
 
     def test_cuda_12_8_minor_compatibility_and_recommended_driver_are_separate(self):
@@ -142,9 +142,9 @@ class HardwareTest(unittest.TestCase):
 
     def test_all_visible_gpus_must_meet_selected_architecture_policy(self):
         with self.assertRaisesRegex(SunshineCloudError, "Pascal"):
-            self.validate_host("cuda-12.6", {
+            self.validate_host("cuda-12.8", {
                 "gpu_present": True,
-                "driver_version": "560.35.05",
+                "driver_version": "570.124.06",
                 "compute_capabilities": ["8.6", "5.2"],
             })
 
