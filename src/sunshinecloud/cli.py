@@ -187,19 +187,23 @@ def application_lifecycle(argv: list[str]) -> int:
                     adapter.start()
                 print(f"{args.application}: {adapter.status()} (model {model['id']} ready)")
             else:
-                if args.backend:
-                    installed_backend = _read_install_record(adapter).get("backend")
-                    if args.backend != installed_backend:
-                        raise SunshineCloudError(
-                            f"{args.application} is installed with backend {installed_backend!r}; "
-                            f"launch cannot change it to {args.backend!r}. Use the administrator install/upgrade flow."
-                        )
+                installed_backend = _read_install_record(adapter).get("backend")
+                if args.backend and args.backend != installed_backend:
+                    raise SunshineCloudError(
+                        f"{args.application} is installed with backend {installed_backend!r}; "
+                        f"launch cannot change it to {args.backend!r}. Use the administrator install/upgrade flow."
+                    )
+                backend = installed_backend
+                command = ["launch", args.application]
+                if backend:
+                    command.extend(["--backend", backend])
                 if model_id:
+                    command.extend(["--model", model_id])
                     authorize_command("install")
                 with _operation_manager().run(
                     args.application,
                     "start",
-                    None,
+                    backend,
                     command,
                     precondition=lambda: _validate_operation(adapter, "start"),
                     postcondition=lambda: _verify_operation(adapter, "start"),
@@ -215,6 +219,9 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "install":
             authorize_command("install")
+            install_record_path = Path("/var/lib/sunshinecloud/apps") / f"{args.application}.json"
+            if install_record_path.is_file() and args.backend is None:
+                backend = _read_install_record(adapter).get("backend") or backend
             model_id = getattr(args, "model", None) or adapter.manifest.default_model
             command = ["install", args.application]
             if backend:
@@ -271,6 +278,9 @@ def application_lifecycle(argv: list[str]) -> int:
             return 0
         if args.command == "upgrade":
             authorize_command("upgrade")
+            installed_backend = _read_install_record(adapter).get("backend")
+            if args.backend is None:
+                backend = installed_backend or backend
             with _operation_manager().run(args.application, "upgrade", backend, ["upgrade", args.application] + (["--backend", backend] if backend else []), precondition=lambda: _validate_operation(adapter, "upgrade", backend), postcondition=lambda: _verify_operation(adapter, "upgrade")) as log_path:
                 print(f"Upgrade log: {log_path}", file=sys.stderr)
                 _validate_host_backend(backend)
