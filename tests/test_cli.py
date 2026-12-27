@@ -143,6 +143,7 @@ class CliTest(unittest.TestCase):
             patch("sunshinecloud.cli.configure_logging"),
             patch("sunshinecloud.cli.adapter_for", return_value=adapter),
             patch("sunshinecloud.cli.authorize_command"),
+            patch("sunshinecloud.cli._read_install_record", return_value={"backend": "cpu"}),
             patch("sunshinecloud.cli.verify_preloaded_model", return_value={"id": "meinamix-v11"}) as verify_model,
             patch("sunshinecloud.cli.ensure_preloaded_model", return_value={"id": "meinamix-v11"}) as ensure_model,
             patch("sunshinecloud.cli.operation_log", return_value=nullcontext(Path("/tmp/operation.log"))),
