@@ -194,8 +194,8 @@ class CliTest(unittest.TestCase):
         self.assertIn("Preloaded model: missing or invalid", output.getvalue())
 
     def test_doctor_skips_cuda_kernel_execution_without_visible_gpu(self):
-        manifest = SimpleNamespace(
-            id="automatic1111",
+        manifest = replace(
+            load_manifest("automatic1111"),
             environment_path="/opt/sunshinecloud/envs/automatic1111",
         )
         adapter = SimpleNamespace(
