@@ -36,7 +36,7 @@ def _normalize_git_repository_url(value: str) -> str:
 def _resolve_automatic1111_application_path(
     application_path: str,
     *,
-    expected_repository: str,
+    expected_repository: str = "https://github.com/AUTOMATIC1111/stable-diffusion-webui.git",
     fresh_path: Path = Path("/app/stable-diffusion-webui"),
     legacy_path: Path = Path("/apps/automatic1111"),
 ) -> str:
