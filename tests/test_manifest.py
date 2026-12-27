@@ -197,7 +197,7 @@ class ManifestTest(unittest.TestCase):
         document["runtime"]["pytorch"]["cuda-12.1"] = {
             "torch": "2.3.1",
             "torchvision": "0.18.1",
-            "torchaudio": "2.11.0",
+            "torchaudio": "2.3.1",
             "index_url": "https://download.pytorch.org/whl/cu121",
             "cuda": "12.1",
             "verification": "unverified",
