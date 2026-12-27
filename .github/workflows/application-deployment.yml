@@ -129,12 +129,9 @@ jobs:
           dependencies:
             - pip
             - pip:
-                - --no-index
-                - --find-links
-                - "$wheelhouse"
                 - chardet==5.2.0
           EOF
-          sudo -u sdwebui env HOME=/home/sdwebui MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
+          sudo -u sdwebui env HOME=/home/sdwebui UV_NO_INDEX=1 UV_FIND_LINKS="$wheelhouse" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
             /opt/sunshinecloud/bin/micromamba env update --use-uv --name automatic1111 --file "$spec_file"
           sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 \
             "$python" -c 'import chardet; print("chardet install/import passed:", chardet.__version__)'
@@ -252,12 +249,9 @@ jobs:
           dependencies:
             - pip
             - pip:
-                - --no-index
-                - --find-links
-                - "$wheelhouse"
                 - chardet==5.2.0
           EOF
-          sudo -u sdwebui env HOME=/home/sdwebui MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
+          sudo -u sdwebui env HOME=/home/sdwebui UV_NO_INDEX=1 UV_FIND_LINKS="$wheelhouse" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
             /opt/sunshinecloud/bin/micromamba env update --use-uv --name automatic1111 --file "$spec_file"
           sudo -u sdwebui env HOME=/var/lib/sunshinecloud/automatic1111 \
             "$python" -c 'import chardet; print("post-upgrade chardet reinstall passed:", chardet.__version__)'
