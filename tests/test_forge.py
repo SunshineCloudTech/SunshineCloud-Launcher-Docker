@@ -460,7 +460,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
     def test_torch_smoke_import_uses_forge_cli_args_and_cpu_mode(self):
         adapter = ForgeAdapter(load_manifest("forge"))
         torch_info = json.dumps(
-            {"torch": "2.3.1", "torchvision": "0.18.1", "cuda": None}
+            {"torch": "2.11.0", "torchvision": "0.26.0", "torchaudio": "2.11.0", "cuda": None}
         )
         with patch(
             "sunshinecloud.adapters.forge.run",
