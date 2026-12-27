@@ -184,7 +184,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(manifest.application_path, "/app/stable-diffusion-comfyui")
         self.assertEqual(manifest.environment_path, "/opt/sunshinecloud/envs/comfyui")
         self.assertEqual(manifest.data_path, "/var/lib/sunshinecloud/comfyui")
-        self.assertEqual(manifest.compute_backends, ("cpu", "cuda-12.6", "cuda-13.0"))
+        self.assertEqual(manifest.compute_backends, ("cpu", "cuda-12.6", "cuda-12.8", "cuda-13.0"))
         self.assertEqual(manifest.healthcheck_path, "/api/system_stats")
         self.assertEqual(manifest.pytorch["cuda-13.0"].index_url, "https://download.pytorch.org/whl/cu130")
         self.assertIn("--base-directory", manifest.launch_command)
@@ -218,7 +218,7 @@ class ManifestTest(unittest.TestCase):
         document["runtime"]["pytorch"]["cuda-13.2"] = {
             "torch": "2.15.0",
             "torchvision": "0.29.2",
-            "torchaudio": None,
+            "torchaudio": "2.11.0",
             "index_url": "https://download.pytorch.org/whl/cu132",
             "cuda": "13.2",
             "verification": "unverified",
