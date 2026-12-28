@@ -8,7 +8,7 @@ from contextlib import ExitStack, nullcontext, contextmanager
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from sunshinecloud.adapters import adapter_class_for, create_adapter
 from sunshinecloud.adapters.base import ApplicationAdapter
