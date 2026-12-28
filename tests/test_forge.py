@@ -4,7 +4,7 @@ import shutil
 import tempfile
 import unittest
 import subprocess
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack, nullcontext, contextmanager
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,7 +13,7 @@ from unittest.mock import patch
 from sunshinecloud.adapters import adapter_class_for, create_adapter
 from sunshinecloud.adapters.base import ApplicationAdapter
 from sunshinecloud.adapters.forge import (
-    ForgeAdapter, _application_source, _clone_at_commit, _verify_source,
+    ForgeAdapter, _application_source, _clone_at_commit, _verify_repository, _verify_source,
 )
 from sunshinecloud.errors import SunshineCloudError
 from sunshinecloud.hardware import validate_backend, validate_cuda_backend_host
@@ -129,6 +129,10 @@ class ForgeManifestAndRegistryTest(unittest.TestCase):
         self.assertNotIn("grep -q -- '--skip-prepare-environment' /tmp/forge-help.txt", content)
         self.assertIn('micromamba list --json --name forge', content)
         self.assertIn("import joblib", content)
+        self.assertIn('assert joblib.__version__ == "1.4.2"', content)
+        self.assertIn('"joblib==1.4.2" in record["dependencies"]', content)
+        self.assertIn("sudo sunshinecloud-admin upgrade forge", content)
+        self.assertIn('sudo -u forge test ! -w "$application"', content)
         self.assertIn("for name in models extensions outputs; do", content)
         self.assertIn('sudo -u forge test -d "$application/config_states"', content)
         self.assertIn("application=/app/stable-diffusion-webui-forge", content)
@@ -626,6 +630,245 @@ class ForgeSourceSafetyTest(unittest.TestCase):
                 with self.assertRaisesRegex(SunshineCloudError, "repositories directory is missing or unsafe"):
                     _verify_source(app, load_manifest("forge"))
 
+
+    def test_clone_failure_cleans_staging_without_activating_target(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "checkout"
+
+            def fake_run(command, **kwargs):
+                if command[:2] == ["git", "clone"]:
+                    Path(command[-1]).mkdir()
+                    raise RuntimeError("injected network/clone failure")
+                return SimpleNamespace(stdout="")
+
+            with patch("sunshinecloud.adapters.forge.run", side_effect=fake_run):
+                with self.assertRaisesRegex(RuntimeError, "injected network"):
+                    _clone_at_commit("https://example.com/repo.git", "a" * 40, target)
+
+            self.assertFalse(target.exists())
+            self.assertEqual(list(root.glob(".checkout.clone-*")), [])
+
+    def test_verify_repository_rejects_mismatched_remote_before_checkout_acceptance(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch(
+                "sunshinecloud.adapters.forge.run",
+                return_value=SimpleNamespace(stdout="https://attacker.invalid/other.git\n"),
+            ):
+                with self.assertRaisesRegex(SunshineCloudError, "repository verification failed"):
+                    _verify_repository(root, "https://github.com/lllyasviel/expected.git", "a" * 40)
+
+    def test_config_states_rejects_symlink_without_touching_external_target(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            application = root / "forge"
+            outside = root / "outside"
+            application.mkdir()
+            outside.mkdir()
+            sentinel = outside / "keep.json"
+            sentinel.write_text('{"keep":true}', encoding="utf-8")
+            (application / "config_states").symlink_to(outside, target_is_directory=True)
+            adapter = ForgeAdapter(replace(load_manifest("forge"), application_path=str(application)))
+            with self.assertRaisesRegex(SunshineCloudError, "symbolic link"):
+                adapter._prepare_config_states(application)
+            self.assertEqual(sentinel.read_text(encoding="utf-8"), '{"keep":true}')
+
+    def test_torch_validation_rejects_wrong_backend_metadata_before_service_import(self):
+        adapter = ForgeAdapter(load_manifest("forge"))
+        actual = {"torch": "2.10.0", "torchvision": "0.26.0", "torchaudio": "2.11.0", "cuda": None}
+        with patch(
+            "sunshinecloud.adapters.forge.run",
+            return_value=SimpleNamespace(stdout=json.dumps(actual)),
+        ) as run:
+            with self.assertRaisesRegex(SunshineCloudError, "PyTorch runtime mismatch"):
+                adapter._validate_torch("cpu", Path("/tmp/forge-python"))
+        run.assert_called_once()
+
+    def test_failed_forge_upgrade_dependency_install_restores_record_config_and_running_service(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = replace(
+                load_manifest("forge"),
+                application_path=str(root / "app"),
+                environment_path=str(root / "env"),
+                data_path=str(root / "data"),
+            )
+            adapter = ForgeAdapter(manifest)
+            app = Path(manifest.application_path)
+            app.mkdir()
+            data = Path(manifest.data_path)
+            data.mkdir()
+            state_dir = root / "state"
+            state_dir.mkdir()
+            state_path = state_dir / "forge.json"
+            previous_record = {
+                "application": "forge",
+                "commit": "a" * 40,
+                "backend": "cpu",
+                "service_state": "running",
+            }
+            previous_bytes = (json.dumps(previous_record) + "\n").encode()
+            state_path.write_bytes(previous_bytes)
+
+            @contextmanager
+            def interrupted_environment(_path, _python, **kwargs):
+                staging = root / "staging-environment"
+                staging.mkdir()
+                kwargs["configure"](staging)
+                yield SimpleNamespace(python_version="3.10.22", packages=(), conda_packages=())
+
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.forge.STATE_DIR", state_dir))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.require_administrator"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.application_lock", return_value=nullcontext()))
+                stack.enter_context(patch.object(adapter, "validate"))
+                stack.enter_context(patch.object(adapter, "_installation_report", return_value={"state": "running", "issues": []}))
+                stack.enter_context(patch.object(adapter, "_installation_record", return_value=previous_record))
+                stack.enter_context(patch.object(adapter, "_data_root", return_value=data))
+                stack.enter_context(patch.object(adapter, "_ensure_data_directories"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.install_system_packages"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge._application_source", return_value=nullcontext(app)))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.install_pytorch"))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.forge.install_python_requirements",
+                    side_effect=SunshineCloudError("injected uv dependency installation failure"),
+                ))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.forge.create_python_environment",
+                    side_effect=interrupted_environment,
+                ))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.config_snapshot", return_value={"old": "config"}))
+                control = stack.enter_context(patch(
+                    "sunshinecloud.adapters.forge.supervisor.control",
+                    side_effect=["RUNNING", "OK", "OK"],
+                ))
+                restore = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.restore_config"))
+                stack.enter_context(patch.object(adapter, "wait_for_healthcheck", return_value=True))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.os.chown"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.grp.getgrnam", return_value=SimpleNamespace(gr_gid=0)))
+                with self.assertRaisesRegex(SunshineCloudError, "injected uv dependency installation failure"):
+                    adapter.install("cpu", force=True)
+
+            self.assertEqual(state_path.read_bytes(), previous_bytes)
+            self.assertEqual(control.call_args_list[-1].args[1], "start")
+            restore.assert_called_once()
+            self.assertTrue(app.is_dir())
+            self.assertFalse((root / "staging-environment").exists())
+
+    def test_uninstall_preparation_failure_restores_config_and_running_service(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest, app, environment, data, config_dir, state_dir, config, state = self._prepare_uninstall_fixture(root)
+            adapter = ForgeAdapter(manifest)
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.forge.require_administrator"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.application_lock", return_value=nullcontext()))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.STATE_DIR", state_dir))
+                stack.enter_context(patch.object(adapter, "_installation_record", return_value={"application": "forge"}))
+                stack.enter_context(patch.object(adapter, "_assert_uninstall_ownership"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.CONFIG_DIR", config_dir))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.manager_is_running", return_value=True))
+                control = stack.enter_context(patch(
+                    "sunshinecloud.adapters.forge.supervisor.control",
+                    side_effect=["RUNNING", "STOPPED", "OK"],
+                ))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.config_snapshot", return_value={"old": "config"}))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.forge.supervisor.remove_config",
+                    side_effect=lambda _manifest: config.unlink(missing_ok=True),
+                ))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.forge.shutil.copytree",
+                    side_effect=OSError("injected config_states preservation failure"),
+                ))
+                restore = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.restore_config"))
+                stack.enter_context(patch.object(adapter, "wait_for_healthcheck", return_value=True))
+                with self.assertRaisesRegex(OSError, "config_states preservation failure"):
+                    adapter.uninstall()
+
+            restore.assert_called_once()
+            self.assertEqual(control.call_args_list[-1].args[1], "start")
+            self.assertTrue(app.is_dir())
+            self.assertTrue(environment.is_dir())
+            self.assertTrue(state.is_file())
+            self.assertTrue((data / "models" / "keep.safetensors").is_file())
+
+    def test_uninstall_removal_failure_reports_failure_and_restores_running_service_when_intact(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest, app, environment, data, config_dir, state_dir, config, state = self._prepare_uninstall_fixture(root)
+            adapter = ForgeAdapter(manifest)
+            original_rmtree = shutil.rmtree
+
+            def fail_application_removal(path, *args, **kwargs):
+                if Path(path) == app:
+                    raise OSError("injected source removal failure")
+                return original_rmtree(path, *args, **kwargs)
+
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.forge.require_administrator"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.application_lock", return_value=nullcontext()))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.STATE_DIR", state_dir))
+                stack.enter_context(patch.object(adapter, "_installation_record", return_value={"application": "forge"}))
+                stack.enter_context(patch.object(adapter, "_assert_uninstall_ownership"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.CONFIG_DIR", config_dir))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.manager_is_running", return_value=True))
+                control = stack.enter_context(patch(
+                    "sunshinecloud.adapters.forge.supervisor.control",
+                    side_effect=["RUNNING", "STOPPED", "OK"],
+                ))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.config_snapshot", return_value={"old": "config"}))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.forge.supervisor.remove_config",
+                    side_effect=lambda _manifest: config.unlink(missing_ok=True),
+                ))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.pwd.getpwnam", return_value=SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.os.chown"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.shutil.rmtree", side_effect=fail_application_removal))
+                restore = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.restore_config"))
+                stack.enter_context(patch.object(adapter, "wait_for_healthcheck", return_value=True))
+                with self.assertRaisesRegex(OSError, "source removal failure"):
+                    adapter.uninstall()
+
+            restore.assert_called_once()
+            self.assertEqual(control.call_args_list[-1].args[1], "start")
+            self.assertTrue(app.is_dir())
+            self.assertTrue(environment.is_dir())
+            self.assertTrue(state.is_file())
+            self.assertFalse((data / "config_states").exists())
+
+    def test_purge_refuses_symlinked_data_root_without_touching_external_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = replace(
+                load_manifest("forge"),
+                application_path=str(root / "app"),
+                environment_path=str(root / "env"),
+                data_path=str(root / "data"),
+            )
+            app = Path(manifest.application_path)
+            environment = Path(manifest.environment_path)
+            app.mkdir()
+            environment.mkdir()
+            outside = root / "outside"
+            outside.mkdir()
+            sentinel = outside / "keep.txt"
+            sentinel.write_text("preserve", encoding="utf-8")
+            Path(manifest.data_path).symlink_to(outside, target_is_directory=True)
+            state_dir = root / "state"
+            state_dir.mkdir()
+            adapter = ForgeAdapter(manifest)
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.forge.STATE_DIR", state_dir))
+                stack.enter_context(patch.object(adapter, "_installation_record", return_value={"application": "forge"}))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.require_administrator"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.application_lock", return_value=nullcontext()))
+                with self.assertRaisesRegex(SunshineCloudError, "symbolic link"):
+                    adapter.uninstall(purge_data=True)
+            self.assertEqual(sentinel.read_text(encoding="utf-8"), "preserve")
+            self.assertTrue(app.is_dir())
+            self.assertTrue(environment.is_dir())
 
 if __name__ == "__main__":
     unittest.main()

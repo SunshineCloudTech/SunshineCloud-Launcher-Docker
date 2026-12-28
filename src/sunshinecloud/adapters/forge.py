@@ -1163,21 +1163,27 @@ class ForgeAdapter(ApplicationAdapter):
                 content = config_path.read_text(encoding="utf-8")
                 if f"[program:{self.manifest.supervisor_program}]" not in content or "sunshinecloud-internal-run forge" not in content:
                     raise SunshineCloudError("refusing to remove a Supervisor configuration not owned by Forge")
+
+            was_running = False
             if supervisor.manager_is_running():
                 status = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
-                if _service_is_active(status):
+                was_running = _service_is_active(status)
+                if was_running:
                     supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
                     status = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
                 if "STOPPED" not in status:
                     raise SunshineCloudError(f"refusing to remove Forge files before service stop is confirmed: {status}")
+
             config_snapshot = supervisor.config_snapshot(self.manifest)
+            application = Path(self.manifest.application_path)
+            environment = Path(self.manifest.environment_path)
+            state_path = self._state_path()
             persistent_config_states = Path(self.manifest.data_path) / "config_states"
             persistent_config_states_created = False
             try:
                 supervisor.remove_config(self.manifest)
                 if not purge_data:
-                    source_config_states = Path(self.manifest.application_path) / "config_states"
-                    persistent_config_states = Path(self.manifest.data_path) / "config_states"
+                    source_config_states = application / "config_states"
                     if source_config_states.exists():
                         if persistent_config_states.exists() or persistent_config_states.is_symlink():
                             raise SunshineCloudError(
@@ -1196,21 +1202,38 @@ class ForgeAdapter(ApplicationAdapter):
                                 os.chmod(item, 0o750 if item.is_dir() else 0o640)
                         os.chown(persistent_config_states, account.pw_uid, account.pw_gid)
                         os.chmod(persistent_config_states, 0o750)
+
+                # Keep the trusted record until every managed removal has succeeded.
+                # Cleanup failures remain failed operations; never report a partial
+                # uninstall as successful.
+                for path in (application, environment):
+                    if path.exists():
+                        shutil.rmtree(path)
+                if purge_data and Path(self.manifest.data_path).exists():
+                    shutil.rmtree(Path(self.manifest.data_path))
+                state_path.unlink(missing_ok=True)
             except Exception as exc:
                 if persistent_config_states_created and persistent_config_states.exists():
                     shutil.rmtree(persistent_config_states, ignore_errors=True)
+                rollback_errors = []
                 try:
                     supervisor.restore_config(self.manifest, config_snapshot)
                 except Exception as restore_error:
+                    rollback_errors.append(f"Supervisor configuration: {restore_error}")
+                if was_running:
+                    if application.is_dir() and environment.is_dir() and state_path.is_file():
+                        try:
+                            supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
+                            if not self.wait_for_healthcheck():
+                                rollback_errors.append("previous Forge service did not recover HTTP readiness")
+                        except Exception as restore_error:
+                            rollback_errors.append(f"previous service state: {restore_error}")
+                    else:
+                        rollback_errors.append(
+                            "previous source, environment, or installation record is incomplete after removal failure"
+                        )
+                if rollback_errors:
                     raise SunshineCloudError(
-                        f"Forge uninstall preparation failed: {exc}; Supervisor rollback failed: {restore_error}"
+                        f"Forge uninstall failed: {exc}; rollback incomplete: " + "; ".join(rollback_errors)
                     ) from exc
                 raise
-            for path in (Path(self.manifest.application_path), Path(self.manifest.environment_path)):
-                if path.exists():
-                    shutil.rmtree(path)
-            self._state_path().unlink(missing_ok=True)
-            if purge_data:
-                data = Path(self.manifest.data_path)
-                if data.exists():
-                    shutil.rmtree(data)
