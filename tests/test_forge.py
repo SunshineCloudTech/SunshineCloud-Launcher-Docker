@@ -1063,6 +1063,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             previous_bytes = (json.dumps(previous_record) + "\n").encode()
             state_path.write_bytes(previous_bytes)
             validated = SimpleNamespace(
+                python=environment / "bin/python",
                 python_version="3.10.22",
                 packages=("joblib==1.4.2",),
                 conda_packages=(),
