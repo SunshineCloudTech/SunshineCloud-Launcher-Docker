@@ -981,7 +981,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             generate = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.generate_config"))
             control = stack.enter_context(patch(
                 "sunshinecloud.adapters.forge.supervisor.control",
-                side_effect=["STOPPED", "OK", "RUNNING", "OK"],
+                side_effect=["STOPPED", "OK", "RUNNING", "OK", "STOPPED"],
             ))
             stack.enter_context(patch.object(adapter, "wait_for_healthcheck", return_value=False))
             set_state = stack.enter_context(patch.object(adapter, "_set_service_state"))
@@ -989,7 +989,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
                 adapter.start()
 
         self.assertEqual([call.kwargs["autostart"] for call in generate.call_args_list], [True, False])
-        self.assertEqual(control.call_args_list[-1].args[1], "stop")
+        self.assertEqual(control.call_args_list[-1].args[1], "status")
         set_state.assert_called_once_with("stopped")
 
     def test_restart_readiness_failure_stops_service_disables_autostart_and_records_stopped(self):
@@ -1003,7 +1003,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             generate = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.generate_config"))
             control = stack.enter_context(patch(
                 "sunshinecloud.adapters.forge.supervisor.control",
-                side_effect=["RUNNING", "OK", "RUNNING", "OK"],
+                side_effect=["RUNNING", "OK", "RUNNING", "OK", "STOPPED"],
             ))
             stack.enter_context(patch.object(adapter, "wait_for_healthcheck", return_value=False))
             set_state = stack.enter_context(patch.object(adapter, "_set_service_state"))
@@ -1011,8 +1011,29 @@ class ForgeSourceSafetyTest(unittest.TestCase):
                 adapter.restart()
 
         self.assertEqual([call.kwargs["autostart"] for call in generate.call_args_list], [True, False])
-        self.assertEqual(control.call_args_list[-1].args[1], "stop")
+        self.assertEqual(control.call_args_list[-1].args[1], "status")
         set_state.assert_called_once_with("stopped")
+
+    def test_start_stop_rollback_failure_records_unhealthy_not_stopped(self):
+        adapter = ForgeAdapter(load_manifest("forge"))
+        record = {"backend": "cpu", "service_state": "stopped"}
+        with ExitStack() as stack:
+            stack.enter_context(patch("sunshinecloud.adapters.forge.application_lock", return_value=nullcontext()))
+            stack.enter_context(patch.object(adapter, "_installation_report", return_value={"state": "stopped", "issues": []}))
+            stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
+            stack.enter_context(patch.object(adapter, "_require_gpu"))
+            generate = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.generate_config"))
+            stack.enter_context(patch(
+                "sunshinecloud.adapters.forge.supervisor.control",
+                side_effect=["STOPPED", "OK", "RUNNING", SunshineCloudError("injected stop failure")],
+            ))
+            stack.enter_context(patch.object(adapter, "wait_for_healthcheck", return_value=False))
+            set_state = stack.enter_context(patch.object(adapter, "_set_service_state"))
+            with self.assertRaisesRegex(SunshineCloudError, "rollback incomplete"):
+                adapter.start()
+
+        self.assertEqual([call.kwargs["autostart"] for call in generate.call_args_list], [True, False])
+        set_state.assert_called_once_with("unhealthy")
 
 if __name__ == "__main__":
     unittest.main()

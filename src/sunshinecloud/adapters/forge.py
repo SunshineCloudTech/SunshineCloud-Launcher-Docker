@@ -868,10 +868,15 @@ class ForgeAdapter(ApplicationAdapter):
                     raise SunshineCloudError("Forge failed its HTTP readiness check")
             except Exception as exc:
                 rollback_errors = []
+                service_stopped = False
                 try:
                     current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
                     if _service_is_active(current):
                         supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
+                        current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
+                    service_stopped = not _service_is_active(current)
+                    if not service_stopped:
+                        rollback_errors.append("Forge process remains active after stop request")
                 except Exception as rollback_error:
                     rollback_errors.append(f"stop failed Forge process: {rollback_error}")
                 try:
@@ -879,9 +884,9 @@ class ForgeAdapter(ApplicationAdapter):
                 except Exception as rollback_error:
                     rollback_errors.append(f"disable Supervisor autostart: {rollback_error}")
                 try:
-                    self._set_service_state("stopped")
+                    self._set_service_state("stopped" if service_stopped else "unhealthy")
                 except Exception as rollback_error:
-                    rollback_errors.append(f"record stopped service state: {rollback_error}")
+                    rollback_errors.append(f"record failed service state: {rollback_error}")
                 if rollback_errors:
                     raise SunshineCloudError(
                         f"Forge start failed: {exc}; rollback incomplete: " + "; ".join(rollback_errors)
@@ -922,10 +927,15 @@ class ForgeAdapter(ApplicationAdapter):
                     raise SunshineCloudError("Forge failed HTTP readiness after restart")
             except Exception as exc:
                 rollback_errors = []
+                service_stopped = False
                 try:
                     current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
                     if _service_is_active(current):
                         supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
+                        current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
+                    service_stopped = not _service_is_active(current)
+                    if not service_stopped:
+                        rollback_errors.append("Forge process remains active after stop request")
                 except Exception as rollback_error:
                     rollback_errors.append(f"stop failed Forge process: {rollback_error}")
                 try:
@@ -933,9 +943,9 @@ class ForgeAdapter(ApplicationAdapter):
                 except Exception as rollback_error:
                     rollback_errors.append(f"disable Supervisor autostart: {rollback_error}")
                 try:
-                    self._set_service_state("stopped")
+                    self._set_service_state("stopped" if service_stopped else "unhealthy")
                 except Exception as rollback_error:
-                    rollback_errors.append(f"record stopped service state: {rollback_error}")
+                    rollback_errors.append(f"record failed service state: {rollback_error}")
                 if rollback_errors:
                     raise SunshineCloudError(
                         f"Forge restart failed: {exc}; rollback incomplete: " + "; ".join(rollback_errors)
