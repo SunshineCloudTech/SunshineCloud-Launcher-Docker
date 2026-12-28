@@ -774,7 +774,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
                 stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.manager_is_running", return_value=True))
                 control = stack.enter_context(patch(
                     "sunshinecloud.adapters.forge.supervisor.control",
-                    side_effect=["RUNNING", "STOPPED", "OK"],
+                    side_effect=["RUNNING", "OK", "STOPPED", "OK"],
                 ))
                 stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.config_snapshot", return_value={"old": "config"}))
                 stack.enter_context(patch(
@@ -819,7 +819,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
                 stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.manager_is_running", return_value=True))
                 control = stack.enter_context(patch(
                     "sunshinecloud.adapters.forge.supervisor.control",
-                    side_effect=["RUNNING", "STOPPED", "OK"],
+                    side_effect=["RUNNING", "OK", "STOPPED", "OK"],
                 ))
                 stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.config_snapshot", return_value={"old": "config"}))
                 stack.enter_context(patch(
