@@ -873,5 +873,72 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             self.assertTrue(app.is_dir())
             self.assertTrue(environment.is_dir())
 
+    def test_uninstall_supervisor_stop_failure_leaves_all_managed_paths_untouched(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest, app, environment, data, config_dir, state_dir, config, state = self._prepare_uninstall_fixture(root)
+            adapter = ForgeAdapter(manifest)
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.forge.require_administrator"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.application_lock", return_value=nullcontext()))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.STATE_DIR", state_dir))
+                stack.enter_context(patch.object(adapter, "_installation_record", return_value={"application": "forge"}))
+                stack.enter_context(patch.object(adapter, "_assert_uninstall_ownership"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.CONFIG_DIR", config_dir))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.manager_is_running", return_value=True))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.forge.supervisor.control",
+                    side_effect=["RUNNING", SunshineCloudError("injected Supervisor stop failure")],
+                ))
+                remove = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.remove_config"))
+                with self.assertRaisesRegex(SunshineCloudError, "Supervisor stop failure"):
+                    adapter.uninstall()
+
+            remove.assert_not_called()
+            self.assertTrue(app.is_dir())
+            self.assertTrue(environment.is_dir())
+            self.assertTrue(state.is_file())
+            self.assertTrue((data / "models" / "keep.safetensors").is_file())
+            self.assertTrue(config.is_file())
+
+    def test_uninstall_record_removal_failure_is_reported_as_partial_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest, app, environment, data, config_dir, state_dir, config, state = self._prepare_uninstall_fixture(root)
+            adapter = ForgeAdapter(manifest)
+            original_unlink = Path.unlink
+
+            def fail_record_unlink(path, *args, **kwargs):
+                if Path(path) == state:
+                    raise OSError("injected install-record removal failure")
+                return original_unlink(path, *args, **kwargs)
+
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.forge.require_administrator"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.application_lock", return_value=nullcontext()))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.STATE_DIR", state_dir))
+                stack.enter_context(patch.object(adapter, "_installation_record", return_value={"application": "forge"}))
+                stack.enter_context(patch.object(adapter, "_assert_uninstall_ownership"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.CONFIG_DIR", config_dir))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.manager_is_running", return_value=False))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.config_snapshot", return_value=None))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.forge.supervisor.remove_config",
+                    side_effect=lambda _manifest: config.unlink(missing_ok=True),
+                ))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.pwd.getpwnam", return_value=SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.os.chown"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.pathlib.Path.unlink", side_effect=fail_record_unlink))
+                restore = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.restore_config"))
+                with self.assertRaisesRegex(OSError, "install-record removal failure"):
+                    adapter.uninstall()
+
+            restore.assert_called_once()
+            self.assertFalse(app.exists())
+            self.assertFalse(environment.exists())
+            self.assertTrue(state.is_file())
+            self.assertTrue((data / "models" / "keep.safetensors").is_file())
+            self.assertFalse((data / "config_states").exists())
+
 if __name__ == "__main__":
     unittest.main()
