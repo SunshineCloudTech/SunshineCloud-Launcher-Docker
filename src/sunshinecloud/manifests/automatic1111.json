@@ -8,55 +8,96 @@
     "commit": "82a973c04367123ae98bd9abdf80d9eda9b910e2"
   },
   "paths": {
-    "application": "/apps/automatic1111",
-    "environment": "/opt/sunshinecloud/runtimes/environments/automatic1111",
+    "application": "/app/stable-diffusion-webui",
+    "environment": "/opt/sunshinecloud/envs/automatic1111",
     "data": "/var/lib/sunshinecloud/automatic1111"
   },
   "runtime": {
     "python": "3.10",
     "environment_manager": "micromamba",
     "package_manager": "uv",
-    "compute_backends": ["cpu", "cuda-12.6", "cuda-12.8"],
+    "compute_backends": [
+      "cpu",
+      "cuda-12.6",
+      "cuda-12.8",
+      "cuda-13.0"
+    ],
     "pytorch": {
       "cpu": {
-        "torch": "2.7.1",
-        "torchvision": "0.22.1",
-        "torchaudio": null,
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
         "index_url": "https://download.pytorch.org/whl/cpu",
         "cuda": null,
         "verification": "unverified",
-        "note": "Official CPython 3.10 amd64 CPU wheels are available. AUTOMATIC1111 v1.10.1 defaults to torch 2.1.2/torchvision 0.16.2; this candidate has not passed an application startup or generation test."
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 CPU family. CPython 3.10 wheels are published; exact AUTOMATIC1111 application compatibility remains pending exact-head deployment acceptance.",
+        "python_abi": "cp310",
+        "minimum_driver": null,
+        "recommended_driver": null,
+        "minimum_compute_capability": null
       },
       "cuda-12.6": {
-        "torch": "2.7.1",
-        "torchvision": "0.22.1",
-        "torchaudio": null,
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
         "index_url": "https://download.pytorch.org/whl/cu126",
         "cuda": "12.6",
-        "verification": "verified",
-        "note": "Verified on a physical NVIDIA GeForce GTX 1050 Ti (compute capability 6.1): torch 2.7.1+cu126, compiled sm_60 cubin compatibility, CUDA matrix multiplication and synchronization, and AUTOMATIC1111 v1.10.1 512x512 image generation. This acceptance applies to the tested hardware and configuration; it is not a blanket guarantee for every Pascal GPU."
+        "verification": "unverified",
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu126 family. Earlier 2.7.1+cu126 was tested on a GTX 1050 Ti, but this 2.11.0 candidate has not been revalidated on physical Pascal hardware; exact-head app and hardware acceptance remain pending.",
+        "python_abi": "cp310",
+        "minimum_driver": "525.60.13",
+        "recommended_driver": "560.35.05",
+        "minimum_compute_capability": "5.0"
       },
       "cuda-12.8": {
-        "torch": "2.7.1",
-        "torchvision": "0.22.1",
-        "torchaudio": null,
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
         "index_url": "https://download.pytorch.org/whl/cu128",
         "cuda": "12.8",
         "verification": "unverified",
-        "note": "Official CPython 3.10 amd64 CUDA 12.8 wheels are available. AUTOMATIC1111 v1.10.1 defaults to torch 2.1.2/torchvision 0.16.2 with CUDA 12.1; this candidate has not passed an application startup or GPU generation test."
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu128 family. CPython 3.10 wheels are published; exact AUTOMATIC1111 compatibility and GPU execution remain pending.",
+        "python_abi": "cp310",
+        "minimum_driver": "525.60.13",
+        "recommended_driver": "570.124.06",
+        "minimum_compute_capability": "7.5"
+      },
+      "cuda-13.0": {
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
+        "index_url": "https://download.pytorch.org/whl/cu130",
+        "cuda": "13.0",
+        "verification": "unverified",
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu130 family. CPython 3.10 wheels are published; hardware support requires a compatible NVIDIA GPU/driver and remains pending physical validation.",
+        "python_abi": "cp310",
+        "minimum_driver": "580",
+        "recommended_driver": "580.65.06",
+        "minimum_compute_capability": "7.5"
       }
     },
     "dependencies": {
-      "system_packages": [["libgl1"], ["libglib2.0-0", "libglib2.0-0t64"]],
+      "system_packages": [
+        [
+          "libgl1"
+        ],
+        [
+          "libglib2.0-0",
+          "libglib2.0-0t64"
+        ]
+      ],
       "requirements": [
         "requirements_versions.txt",
         "requirements.txt"
       ],
       "python_packages": [
         {
-          "url": "https://github.com/openai/CLIP/archive/d50d76daa670286dd6cacf3bcd80b5e4823fc8e1.zip",
-          "no_dependencies": true,
-          "build_constraints": ["setuptools==80.9.0"]
+          "url": "https://files.pythonhosted.org/packages/20/12/38679034af332785aac8774540895e234f4d07f7545804097de4b666afd8/packaging-25.0-py3-none-any.whl#sha256=29572ef2b1f17581046b3a2227d5c611fb25ec70ca1ba8554b24b0e69331a484",
+          "no_dependencies": true
+        },
+        {
+          "url": "https://github.com/openai/CLIP/archive/d05afc436d78f1c48dc0dbf8e5980a9d471f35f6.zip",
+          "no_dependencies": true
         }
       ],
       "repositories": [
@@ -86,6 +127,9 @@
           "commit": "48211a1594f1321b00f14c9f7a5b4813144b2fb9"
         }
       ]
+    },
+    "hardware": {
+      "multi_gpu_policy": "all-visible-gpus"
     }
   },
   "service": {
@@ -122,6 +166,25 @@
   "healthcheck": {
     "type": "http",
     "path": "/",
-    "expected_status": [200]
+    "expected_status": [
+      200
+    ]
+  },
+  "models": {
+    "default": "meinamix-v11",
+    "preload": {
+      "meinamix-v11": {
+        "filename": "meinamix_meinaV11.safetensors",
+        "download_url": "https://huggingface.co/digiplay/MeinaMix_v11/resolve/85dd7bf645c908e5e51dfbcb266cb59a59a00fc7/meinamix_meinaV11.safetensors",
+        "sha256": "54ef3e3610eee7f0f6c9f9b82eee26aa404598512d800494d1db344e3bc560b1",
+        "model_page_url": "https://civitai.com/models/7240?modelVersionId=119057",
+        "model_type": "checkpoint",
+        "format": "safetensors",
+        "storage_subdirectory": "checkpoints",
+        "target_directory": "models/Stable-diffusion",
+        "license_id": "other",
+        "license_url": "https://civitai.com/models/7240?modelVersionId=119057"
+      }
+    }
   }
 }

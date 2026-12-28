@@ -9,7 +9,7 @@
   },
   "paths": {
     "application": "/app/stable-diffusion-comfyui",
-    "environment": "/opt/sunshinecloud/environments/comfyui",
+    "environment": "/opt/sunshinecloud/envs/comfyui",
     "data": "/var/lib/sunshinecloud/comfyui"
   },
   "runtime": {
@@ -19,35 +19,61 @@
     "compute_backends": [
       "cpu",
       "cuda-12.6",
+      "cuda-12.8",
       "cuda-13.0"
     ],
     "pytorch": {
       "cpu": {
-        "torch": "2.14.1",
-        "torchvision": "0.29.1",
-        "torchaudio": null,
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
         "index_url": "https://download.pytorch.org/whl/cpu",
         "cuda": null,
         "verification": "unverified",
-        "note": "Pinned PyTorch 2.14.1/torchvision 0.29.1 CPU wheel pair. ComfyUI requires PyTorch 2.7 or newer; exact application integration is verified by the P2.4 CPU deployment workflow."
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 CPU family. CPython 3.13 wheels are published; exact ComfyUI application compatibility remains pending exact-head deployment acceptance.",
+        "python_abi": "cp313",
+        "minimum_driver": null,
+        "recommended_driver": null,
+        "minimum_compute_capability": null
       },
       "cuda-12.6": {
-        "torch": "2.14.1",
-        "torchvision": "0.29.1",
-        "torchaudio": null,
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
         "index_url": "https://download.pytorch.org/whl/cu126",
         "cuda": "12.6",
         "verification": "unverified",
-        "note": "Legacy CUDA 12.6 wheel pair retained for Pascal-class NVIDIA GPUs. PyTorch 2.14.1 is the final supported release line with CUDA 12.6 wheels; physical-device inference is not claimed."
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu126 family. CPython 3.13 wheels are published; hardware support and ComfyUI integration remain pending.",
+        "python_abi": "cp313",
+        "minimum_driver": "525.60.13",
+        "recommended_driver": "560.35.05",
+        "minimum_compute_capability": "5.0"
+      },
+      "cuda-12.8": {
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
+        "index_url": "https://download.pytorch.org/whl/cu128",
+        "cuda": "12.8",
+        "verification": "unverified",
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu128 family. CPython 3.13 wheels are published; hardware support and ComfyUI integration remain pending.",
+        "python_abi": "cp313",
+        "minimum_driver": "525.60.13",
+        "recommended_driver": "570.124.06",
+        "minimum_compute_capability": "7.5"
       },
       "cuda-13.0": {
-        "torch": "2.14.1",
-        "torchvision": "0.29.1",
-        "torchaudio": null,
-        "verification": "unverified",
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
         "index_url": "https://download.pytorch.org/whl/cu130",
         "cuda": "13.0",
-        "note": "Modern CUDA 13.0 wheel pair for Turing and newer NVIDIA GPUs. Requires NVIDIA driver 580.65.06 or newer and compute capability 7.5 or newer; hosted CI validates software only."
+        "verification": "unverified",
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu130 family. CPython 3.13 wheels are published; hardware support requires a compatible NVIDIA GPU/driver and remains pending physical validation.",
+        "python_abi": "cp313",
+        "minimum_driver": "580",
+        "recommended_driver": "580.65.06",
+        "minimum_compute_capability": "7.5"
       }
     },
     "dependencies": {
@@ -65,6 +91,9 @@
       ],
       "python_packages": [],
       "repositories": []
+    },
+    "hardware": {
+      "multi_gpu_policy": "all-visible-gpus"
     }
   },
   "service": {
@@ -101,5 +130,22 @@
     "expected_status": [
       200
     ]
+  },
+  "models": {
+    "default": "meinamix-v11",
+    "preload": {
+      "meinamix-v11": {
+        "filename": "meinamix_meinaV11.safetensors",
+        "download_url": "https://huggingface.co/digiplay/MeinaMix_v11/resolve/85dd7bf645c908e5e51dfbcb266cb59a59a00fc7/meinamix_meinaV11.safetensors",
+        "sha256": "54ef3e3610eee7f0f6c9f9b82eee26aa404598512d800494d1db344e3bc560b1",
+        "model_page_url": "https://civitai.com/models/7240?modelVersionId=119057",
+        "model_type": "checkpoint",
+        "format": "safetensors",
+        "storage_subdirectory": "checkpoints",
+        "target_directory": "models/checkpoints",
+        "license_id": "other",
+        "license_url": "https://civitai.com/models/7240?modelVersionId=119057"
+      }
+    }
   }
 }

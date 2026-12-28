@@ -5,24 +5,77 @@ case "$1" in
   configure)
     getent group micromamba >/dev/null || addgroup --system micromamba
     getent group micromamba-admin >/dev/null || addgroup --system micromamba-admin
-    getent passwd sdwebui >/dev/null || adduser --system --group --home /var/lib/sunshinecloud/automatic1111 --shell /usr/sbin/nologin sdwebui
+    getent passwd sdwebui >/dev/null || adduser --system --group --home /home/sdwebui --shell /usr/sbin/nologin sdwebui
     usermod -a -G micromamba sdwebui
     getent group comfyui >/dev/null || addgroup --system comfyui
-    getent passwd comfyui >/dev/null || adduser --system --group --home /var/lib/sunshinecloud/comfyui --shell /usr/sbin/nologin comfyui
+    getent passwd comfyui >/dev/null || adduser --system --group --home /home/comfyui --shell /usr/sbin/nologin comfyui
     usermod -a -G micromamba comfyui
+    getent group forge >/dev/null || addgroup --system forge
+    getent passwd forge >/dev/null || adduser --system --group --home /home/forge --shell /usr/sbin/nologin forge
+    usermod -a -G micromamba forge
     install -d -m 3770 -o root -g micromamba /run/lock/sunshinecloud
-    install -d -m 0755 /opt/sunshinecloud/bin
-    install -d -m 0755 /opt/sunshinecloud/runtimes/base
-    install -d -m 0755 /opt/sunshinecloud/runtimes/python
-    install -d -m 0755 /opt/sunshinecloud/runtimes/environments
+    install -d -m 0755 -o root -g root /opt/sunshinecloud/bin
+    install -d -m 0755 -o root -g root /var/cache/sunshinecloud
+    install -d -m 0755 -o root -g root /opt/sunshinecloud/envs
+    install -d -m 0755 -o root -g root /opt/sunshinecloud/pkgs
+    install -d -m 0755 -o root -g root /opt/sunshinecloud/etc/profile.d
     if ! sunshinecloud-admin init-runtime; then
       echo "SunshineCloud: failed to install the package-bundled micromamba/uv tools" >&2
       exit 1
     fi
+    # Separate home/configuration context for each service identity. Service
+    # accounts remain non-login; administrators can use sudo -u <account> -H bash -i.
+    for account in sdwebui comfyui forge; do
+      home="/home/$account"
+      install -d -m 0750 -o "$account" -g "$account" "$home"
+      usermod -d "$home" "$account"
+      # CONDARC must refer to an existing regular file. Preserve any existing
+      # user configuration; create an empty private file only on first install.
+      if [ -L "$home/.condarc" ] || { [ -e "$home/.condarc" ] && [ ! -f "$home/.condarc" ]; }; then
+        echo "SunshineCloud: refusing unsafe Micromamba config path: $home/.condarc" >&2
+        exit 1
+      fi
+      if [ ! -e "$home/.condarc" ]; then
+        install -m 0640 -o "$account" -g "$account" /dev/null "$home/.condarc"
+      else
+        chown "$account:$account" "$home/.condarc"
+        chmod 0640 "$home/.condarc"
+      fi
+      if [ -L "$home/.bashrc" ] || { [ -e "$home/.bashrc" ] && [ ! -f "$home/.bashrc" ]; }; then
+        echo "SunshineCloud: refusing unsafe shell init target: $home/.bashrc" >&2
+        exit 1
+      fi
+      # shell init also writes the shared root-prefix hook. Run it as root
+      # with the service account's HOME, then restore ownership of that user's
+      # rc file; service accounts must not write to the shared root prefix.
+      env HOME="$home" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
+        /opt/sunshinecloud/bin/micromamba shell init -s bash -r /opt/sunshinecloud
+      if [ -f "$home/.bashrc" ]; then
+        chown "$account:$account" "$home/.bashrc"
+        chmod 0640 "$home/.bashrc"
+      fi
+      runuser -u "$account" -- env HOME="$home" CONDARC="$home/.condarc" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
+        /opt/sunshinecloud/bin/micromamba config set use_uv true
+      runuser -u "$account" -- env HOME="$home" CONDARC="$home/.condarc" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
+        /opt/sunshinecloud/bin/micromamba config set always_copy true
+
+      # Isolate the mutable package cache per application identity. The shared
+      # root prefix and named environments remain common, but an app user cannot
+      # write another app's cached artifacts or the root-owned shared lockfile.
+      cache_dir="/var/cache/sunshinecloud/$account/pkgs"
+      install -d -m 0750 -o "$account" -g "$account" "$cache_dir"
+      if ! runuser -u "$account" -- env HOME="$home" CONDARC="$home/.condarc" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
+          /opt/sunshinecloud/bin/micromamba config list | grep -Fq "$cache_dir"; then
+        runuser -u "$account" -- env HOME="$home" CONDARC="$home/.condarc" MAMBA_ROOT_PREFIX=/opt/sunshinecloud \
+          /opt/sunshinecloud/bin/micromamba config append pkgs_dirs "$cache_dir"
+      fi
+    done
+
     install -d -m 0755 /apps
     install -d -m 0750 -o root -g micromamba /var/lib/sunshinecloud/apps
     install -d -m 0750 -o sdwebui -g sdwebui /var/lib/sunshinecloud/automatic1111
     install -d -m 0750 -o comfyui -g comfyui /var/lib/sunshinecloud/comfyui
+    install -d -m 0750 -o forge -g forge /var/lib/sunshinecloud/forge
     install -d -m 0750 -o root -g micromamba /var/log/sunshinecloud
     install -d -m 0750 -o root -g micromamba /var/log/sunshinecloud/operations
     if [ -f /etc/sudoers.d/sunshinecloud ]; then
@@ -41,6 +94,13 @@ case "$1" in
     if [ -f /var/lib/sunshinecloud/apps/comfyui.json ]; then
       if ! sunshinecloud-admin reconfigure comfyui; then
         echo "SunshineCloud: failed to synchronize ComfyUI service configuration" >&2
+        exit 1
+      fi
+    fi
+
+    if [ -f /var/lib/sunshinecloud/apps/forge.json ]; then
+      if ! sunshinecloud-admin reconfigure forge; then
+        echo "SunshineCloud: failed to synchronize Forge service configuration" >&2
         exit 1
       fi
     fi

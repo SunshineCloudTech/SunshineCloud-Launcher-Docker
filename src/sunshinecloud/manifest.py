@@ -1,6 +1,8 @@
 import json
+import os
 import re
-from dataclasses import dataclass
+import subprocess
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Iterable
 from urllib.parse import urlsplit
@@ -10,22 +12,134 @@ from .errors import UnsupportedApplicationError
 
 _APP_ID = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
 _SHA = re.compile(r"^[0-9a-f]{40}$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+SUPPORTED_COMPUTE_BACKENDS = ("cpu", "cuda-12.6", "cuda-12.8", "cuda-13.0")
 _VERSION = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 _ALLOWED_PLACEHOLDERS = {"application", "environment", "data"}
 PACKAGE_MANIFEST_DIR = Path(__file__).resolve().parent / "manifests"
 SYSTEM_MANIFEST_DIR = Path("/etc/sunshinecloud/apps")
+INSTALL_RECORD_DIR = Path("/var/lib/sunshinecloud/apps")
+
+
+def _normalize_git_repository_url(value: str) -> str:
+    remote = value.strip()
+    if remote.startswith("git@github.com:"):
+        remote = "https://github.com/" + remote.split(":", 1)[1]
+    elif remote.startswith("ssh://git@github.com/"):
+        remote = "https://github.com/" + remote.removeprefix("ssh://git@github.com/")
+    parsed = urlsplit(remote)
+    if parsed.scheme != "https" or parsed.netloc.lower() != "github.com":
+        raise ValueError("legacy A1111 Git remote must be the official HTTPS/SSH GitHub repository")
+    path = parsed.path.strip("/").removesuffix(".git").lower()
+    return f"github.com/{path}"
+
+
+def _resolve_automatic1111_application_path(
+    application_path: str,
+    *,
+    expected_repository: str = "https://github.com/AUTOMATIC1111/stable-diffusion-webui.git",
+    fresh_path: Path = Path("/app/stable-diffusion-webui"),
+    legacy_path: Path = Path("/apps/automatic1111"),
+) -> str:
+    """Use the new A1111 path for fresh installs and preserve a valid legacy checkout in place."""
+    declared = Path(application_path)
+    if declared not in (fresh_path, legacy_path):
+        raise ValueError(
+            "AUTOMATIC1111 application path must be /app/stable-diffusion-webui "
+            "or the existing legacy /apps/automatic1111 path"
+        )
+
+    fresh_exists = fresh_path.exists() or fresh_path.is_symlink()
+    legacy_exists = legacy_path.exists() or legacy_path.is_symlink()
+    if fresh_exists and legacy_exists:
+        raise ValueError(
+            "both /app/stable-diffusion-webui and /apps/automatic1111 exist; "
+            "refusing to guess which source tree to use"
+        )
+
+    if declared == legacy_path and not legacy_exists:
+        raise ValueError(
+            "legacy manifest points to /apps/automatic1111, but that path is missing; "
+            "an explicit path migration is required"
+        )
+
+    if legacy_exists:
+        git_metadata = legacy_path / ".git"
+        if (
+            legacy_path.is_symlink()
+            or not legacy_path.is_dir()
+            or git_metadata.is_symlink()
+            or not git_metadata.is_dir()
+        ):
+            raise ValueError(
+                "legacy /apps/automatic1111 exists but is not a safe managed Git checkout; "
+                "refusing to replace or move it"
+            )
+        try:
+            root = subprocess.run(
+                ["git", "-C", str(legacy_path), "rev-parse", "--show-toplevel"],
+                check=False, capture_output=True, text=True, timeout=10,
+            )
+            head = subprocess.run(
+                ["git", "-C", str(legacy_path), "rev-parse", "HEAD"],
+                check=False, capture_output=True, text=True, timeout=10,
+            )
+            remote = subprocess.run(
+                ["git", "-C", str(legacy_path), "remote", "get-url", "origin"],
+                check=False, capture_output=True, text=True, timeout=10,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise ValueError(
+                "cannot validate legacy /apps/automatic1111 Git checkout; "
+                "refusing to replace or move it"
+            ) from exc
+        expected_root = str(legacy_path.resolve())
+        if (
+            root.returncode != 0
+            or Path(root.stdout.strip()).resolve() != Path(expected_root)
+            or head.returncode != 0
+            or not _SHA.fullmatch(head.stdout.strip())
+            or remote.returncode != 0
+            or _normalize_git_repository_url(remote.stdout) != _normalize_git_repository_url(expected_repository)
+        ):
+            raise ValueError(
+                "legacy /apps/automatic1111 is not a valid checkout of the manifest's official "
+                "AUTOMATIC1111 repository; refusing to replace or move it"
+            )
+        return str(legacy_path)
+
+    return str(fresh_path)
 
 
 @dataclass(frozen=True)
 class TorchSpec:
     torch: str
     torchvision: str
-    torchaudio: str | None
+    torchaudio: str
     index_url: str
     cuda: str | None
+    python_abi: str
+    minimum_driver: str | None
+    recommended_driver: str | None
+    minimum_compute_capability: str | None
     verification: str
     note: str
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    id: str
+    filename: str
+    download_url: str
+    sha256: str
+    model_page_url: str
+    license_id: str
+    license_url: str
+    model_type: str
+    file_format: str
+    storage_subdirectory: str
+    target_directory: str
 
 
 @dataclass(frozen=True)
@@ -43,9 +157,13 @@ class Manifest:
     package_manager: str
     compute_backends: tuple[str, ...]
     pytorch: dict[str, TorchSpec]
+    multi_gpu_policy: str
     system_packages: tuple[tuple[str, ...], ...]
     requirements: tuple[str, ...]
     python_packages: tuple[dict, ...]
+    python_requirements: tuple[str, ...]
+    default_model: str
+    models: dict[str, ModelSpec]
     repositories: tuple[dict, ...]
     supervisor_program: str
     host: str
@@ -63,7 +181,7 @@ class Manifest:
         if not isinstance(value, dict):
             raise ValueError("manifest must be a JSON object")
         for key in ("schema_version", "id", "name", "version", "source", "paths", "runtime",
-                    "service", "launch", "healthcheck"):
+                    "models", "service", "launch", "healthcheck"):
             if key not in value:
                 raise ValueError(f"manifest missing required field: {key}")
 
@@ -91,22 +209,23 @@ class Manifest:
         environment_path = _absolute_path(paths.get("environment"), "paths.environment")
         data_path = _absolute_path(paths.get("data"), "paths.data")
         expected_application_paths = {
-            "automatic1111": "/apps/automatic1111",
+            "automatic1111": "/app/stable-diffusion-webui",
             "forge": "/app/stable-diffusion-webui-forge",
             "comfyui": "/app/stable-diffusion-comfyui",
         }
         expected_application_path = expected_application_paths.get(
             app_id, f"/apps/{app_id}"
         )
-        if application_path != expected_application_path:
+        if app_id == "automatic1111":
+            application_path = _resolve_automatic1111_application_path(
+                application_path,
+                expected_repository=repository,
+            )
+        elif application_path != expected_application_path:
             raise ValueError(
                 f"application path for {app_id} must be {expected_application_path}"
             )
-        expected_environment_path = (
-            "/opt/sunshinecloud/runtimes/environments/automatic1111"
-            if app_id == "automatic1111"
-            else f"/opt/sunshinecloud/environments/{app_id}"
-        )
+        expected_environment_path = f"/opt/sunshinecloud/envs/{app_id}"
         if environment_path != expected_environment_path:
             raise ValueError(
                 f"environment path for {app_id} must be {expected_environment_path}"
@@ -130,9 +249,17 @@ class Manifest:
                 or any(not isinstance(item, str) for item in backends)
                 or len(set(backends)) != len(backends)):
             raise ValueError("runtime.compute_backends must be a non-empty list of unique backend IDs")
+        if set(backends) != set(SUPPORTED_COMPUTE_BACKENDS):
+            raise ValueError(
+                "runtime.compute_backends must be exactly CPU, CUDA 12.6, CUDA 12.8, and CUDA 13.0"
+            )
         if set(backends) != set(pytorch_raw):
             raise ValueError("runtime.pytorch must define exactly the declared compute backends")
-        pytorch = {backend: _torch_spec(backend, spec) for backend, spec in pytorch_raw.items()}
+        pytorch = {backend: _torch_spec(backend, spec, python) for backend, spec in pytorch_raw.items()}
+        hardware = _mapping(runtime.get("hardware"), "runtime.hardware")
+        multi_gpu_policy = hardware.get("multi_gpu_policy")
+        if multi_gpu_policy != "all-visible-gpus":
+            raise ValueError("runtime.hardware.multi_gpu_policy must be all-visible-gpus")
 
         dependencies = _mapping(runtime.get("dependencies", {}), "runtime.dependencies")
         requirements = dependencies.get("requirements", [])
@@ -157,11 +284,40 @@ class Manifest:
                 "runtime.dependencies.system_packages must be a list of non-empty package alternative lists"
             )
         python_packages = dependencies.get("python_packages", [])
+        python_requirements = dependencies.get("python_requirements", [])
+        if (
+            not isinstance(python_requirements, list)
+            or any(
+                not isinstance(item, str)
+                or not re.fullmatch(
+                    r"[A-Za-z0-9][A-Za-z0-9._-]*==[A-Za-z0-9][A-Za-z0-9.+!_-]*",
+                    item,
+                )
+                or item.split("==", 1)[0].lower().replace("_", "-")
+                in {"torch", "torchvision", "torchaudio"}
+                for item in python_requirements
+            )
+        ):
+            raise ValueError(
+                "runtime.dependencies.python_requirements must contain exact non-PyTorch package pins"
+            )
+        model_config = _mapping(value["models"], "models")
+        default_model = model_config.get("default")
+        models_raw = _mapping(model_config.get("preload"), "models.preload")
+        if not models_raw:
+            raise ValueError("models.preload must contain at least one model")
+        models = {
+            model_id: _model_spec(model_id, spec)
+            for model_id, spec in models_raw.items()
+        }
+        if not isinstance(default_model, str) or default_model not in models:
+            raise ValueError("models.default must name a declared preload model")
+
         repositories = dependencies.get("repositories", [])
         if not isinstance(python_packages, list) or any(not isinstance(item, dict) for item in python_packages):
             raise ValueError("runtime.dependencies.python_packages must be a list of package objects")
         for package in python_packages:
-            _https_url(package.get("url"), "runtime.dependencies.python_packages[].url")
+            _https_url(package.get("url"), "runtime.dependencies.python_packages[].url", allow_sha256_fragment=True)
             if not isinstance(package.get("no_dependencies", False), bool):
                 raise ValueError("python package no_dependencies must be boolean")
             build_constraints = package.get("build_constraints", [])
@@ -253,9 +409,13 @@ class Manifest:
             package_manager=package_manager,
             compute_backends=tuple(backends),
             pytorch=pytorch,
+            multi_gpu_policy=multi_gpu_policy,
             system_packages=tuple(tuple(group) for group in system_packages),
             requirements=tuple(requirements),
             python_packages=tuple(python_packages),
+            python_requirements=tuple(python_requirements),
+            default_model=default_model,
+            models=models,
             repositories=tuple(repositories),
             supervisor_program=program,
             host=host,
@@ -282,17 +442,29 @@ def _absolute_path(value: object, field: str) -> str:
     return value
 
 
-def _https_url(value: object, field: str) -> str:
+def _https_url(
+    value: object,
+    field: str,
+    *,
+    allow_sha256_fragment: bool = False,
+) -> str:
     if (not isinstance(value, str) or any(char.isspace() for char in value)):
         raise ValueError(f"{field} must be an HTTPS URL")
     try:
         parsed = urlsplit(value)
+        valid_fragment = (
+            not parsed.fragment
+            or (
+                allow_sha256_fragment
+                and re.fullmatch(r"sha256=[0-9a-f]{64}", parsed.fragment) is not None
+            )
+        )
         valid = (
             parsed.scheme == "https"
             and bool(parsed.hostname)
             and parsed.username is None
             and parsed.password is None
-            and not parsed.fragment
+            and valid_fragment
             and bool(parsed.path.strip("/"))
         )
     except ValueError:
@@ -302,30 +474,133 @@ def _https_url(value: object, field: str) -> str:
     return value
 
 
-def _torch_spec(backend: str, value: object) -> TorchSpec:
+def _relative_directory(value: object, field: str) -> str:
+    if not isinstance(value, str) or not value or "\\" in value:
+        raise ValueError(f"{field} must be a safe relative POSIX directory")
+    path = PurePosixPath(value)
+    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+        raise ValueError(f"{field} must be a safe relative POSIX directory")
+    return value
+
+
+def _model_spec(model_id: str, value: object) -> ModelSpec:
+    if not isinstance(model_id, str) or not _APP_ID.fullmatch(model_id):
+        raise ValueError("model ID must be a lowercase identifier")
+    spec = _mapping(value, f"models.preload.{model_id}")
+    required = (
+        "filename", "download_url", "sha256", "model_page_url",
+        "license_id", "license_url", "model_type", "format", "storage_subdirectory", "target_directory",
+    )
+    for key in required:
+        if key not in spec:
+            raise ValueError(f"models.preload.{model_id}.{key} is required")
+    filename = spec["filename"]
+    if (
+        not isinstance(filename, str)
+        or not filename
+        or filename in (".", "..")
+        or "/" in filename
+        or "\\" in filename
+    ):
+        raise ValueError(f"models.preload.{model_id}.filename must be a safe filename")
+    download_url = _https_url(
+        spec["download_url"], f"models.preload.{model_id}.download_url"
+    )
+    model_page_url = _https_url(
+        spec["model_page_url"], f"models.preload.{model_id}.model_page_url"
+    )
+    digest = spec["sha256"]
+    if not isinstance(digest, str) or not _SHA256.fullmatch(digest):
+        raise ValueError(f"models.preload.{model_id}.sha256 must be a 64-character lowercase SHA-256")
+    license_id = spec["license_id"]
+    if not isinstance(license_id, str) or not license_id.strip():
+        raise ValueError(f"models.preload.{model_id}.license_id must be a non-empty string")
+    license_url = _https_url(
+        spec["license_url"], f"models.preload.{model_id}.license_url"
+    )
+    if spec["model_type"] != "checkpoint":
+        raise ValueError(f"models.preload.{model_id}.model_type must be checkpoint")
+    if spec["format"] != "safetensors":
+        raise ValueError(f"models.preload.{model_id}.format must be safetensors")
+    return ModelSpec(
+        id=model_id,
+        filename=filename,
+        download_url=download_url,
+        sha256=digest,
+        model_page_url=model_page_url,
+        license_id=license_id,
+        license_url=license_url,
+        model_type=spec["model_type"],
+        file_format=spec["format"],
+        storage_subdirectory=_relative_directory(
+            spec["storage_subdirectory"],
+            f"models.preload.{model_id}.storage_subdirectory",
+        ),
+        target_directory=_relative_directory(
+            spec["target_directory"],
+            f"models.preload.{model_id}.target_directory",
+        ),
+    )
+
+
+def _version_parts(value: str, field: str) -> tuple[int, int, int]:
+    if not isinstance(value, str) or not re.fullmatch(r"\d+(?:\.\d+){0,2}", value):
+        raise ValueError(f"{field} must be a numeric version")
+    parts = [int(part) for part in value.split(".")]
+    return tuple((parts + [0, 0, 0])[:3])
+
+
+def _torch_spec(backend: str, value: object, python_version: str) -> TorchSpec:
     spec = _mapping(value, f"runtime.pytorch.{backend}")
-    for key in ("torch", "torchvision", "index_url", "verification", "note"):
+    required = (
+        "torch", "torchvision", "torchaudio", "index_url", "verification",
+        "note", "python_abi", "minimum_driver", "recommended_driver",
+        "minimum_compute_capability",
+    )
+    for key in required:
         if key not in spec:
             raise ValueError(f"runtime.pytorch.{backend}.{key} is required")
-    for key in ("torch", "torchvision"):
+    for key in ("torch", "torchvision", "torchaudio"):
         if not isinstance(spec[key], str) or not _VERSION.fullmatch(spec[key]):
             raise ValueError(f"runtime.pytorch.{backend}.{key} must be a pinned version")
-    audio = spec.get("torchaudio")
-    if audio is not None and (not isinstance(audio, str) or not _VERSION.fullmatch(audio)):
-        raise ValueError(f"runtime.pytorch.{backend}.torchaudio must be pinned or null")
+
+    expected_abi = f"cp{python_version.replace('.', '')}"
+    python_abi = spec["python_abi"]
+    if python_abi != expected_abi:
+        raise ValueError(
+            f"runtime.pytorch.{backend}.python_abi must match runtime.python ({expected_abi})"
+        )
+
     index_url = _https_url(spec["index_url"], f"runtime.pytorch.{backend}.index_url")
     expected_index = {
         "cpu": "https://download.pytorch.org/whl/cpu",
         "cuda-12.6": "https://download.pytorch.org/whl/cu126",
         "cuda-12.8": "https://download.pytorch.org/whl/cu128",
         "cuda-13.0": "https://download.pytorch.org/whl/cu130",
-        "cuda-13.2": "https://download.pytorch.org/whl/cu132",
     }.get(backend)
     if expected_index is None or index_url != expected_index:
         raise ValueError(f"runtime.pytorch.{backend} has an unsupported official wheel index")
-    expected_cuda = {"cuda-12.6": "12.6", "cuda-12.8": "12.8", "cuda-13.0": "13.0", "cuda-13.2": "13.2"}.get(backend)
+
+    expected_cuda = {"cuda-12.6": "12.6", "cuda-12.8": "12.8", "cuda-13.0": "13.0"}.get(backend)
     if spec.get("cuda") != expected_cuda:
         raise ValueError(f"runtime.pytorch.{backend}.cuda does not match the backend")
+
+    minimum_driver = spec["minimum_driver"]
+    recommended_driver = spec["recommended_driver"]
+    minimum_compute_capability = spec["minimum_compute_capability"]
+    if backend == "cpu":
+        if any(item is not None for item in (minimum_driver, recommended_driver, minimum_compute_capability)):
+            raise ValueError("CPU backend driver and compute-capability metadata must be null")
+    else:
+        minimum_parts = _version_parts(minimum_driver, f"runtime.pytorch.{backend}.minimum_driver")
+        recommended_parts = _version_parts(recommended_driver, f"runtime.pytorch.{backend}.recommended_driver")
+        if minimum_parts > recommended_parts:
+            raise ValueError(f"runtime.pytorch.{backend} minimum driver exceeds recommended driver")
+        if not isinstance(minimum_compute_capability, str) or not re.fullmatch(r"\d+\.\d+", minimum_compute_capability):
+            raise ValueError(
+                f"runtime.pytorch.{backend}.minimum_compute_capability must be major.minor"
+            )
+
     if spec["verification"] not in ("verified", "unverified"):
         raise ValueError("PyTorch verification must be 'verified' or 'unverified'")
     if not isinstance(spec["note"], str) or not spec["note"]:
@@ -333,13 +608,16 @@ def _torch_spec(backend: str, value: object) -> TorchSpec:
     return TorchSpec(
         torch=spec["torch"],
         torchvision=spec["torchvision"],
-        torchaudio=audio,
+        torchaudio=spec["torchaudio"],
         index_url=index_url,
         cuda=expected_cuda,
+        python_abi=python_abi,
+        minimum_driver=minimum_driver,
+        recommended_driver=recommended_driver,
+        minimum_compute_capability=minimum_compute_capability,
         verification=spec["verification"],
         note=spec["note"],
     )
-
 
 def manifest_dirs(extra_dirs: Iterable[Path] | None = None) -> tuple[Path, ...]:
     dirs = [SYSTEM_MANIFEST_DIR]
@@ -347,6 +625,51 @@ def manifest_dirs(extra_dirs: Iterable[Path] | None = None) -> tuple[Path, ...]:
         dirs.extend(extra_dirs)
     dirs.append(PACKAGE_MANIFEST_DIR)
     return tuple(dict.fromkeys(dirs))
+
+
+def _preserve_recorded_environment_path(manifest: Manifest) -> Manifest:
+    """Keep a validated pre-upgrade Micromamba prefix when a manifest moves it."""
+    record_path = INSTALL_RECORD_DIR / f"{manifest.id}.json"
+    if record_path.is_symlink() or not record_path.is_file():
+        return manifest
+    try:
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"cannot read installed application record {record_path}: {exc}") from exc
+    if not isinstance(record, dict) or record.get("application") != manifest.id:
+        return manifest
+    if record.get("application_path") != manifest.application_path or record.get("data_path") != manifest.data_path:
+        return manifest
+    recorded = record.get("environment_path")
+    if not isinstance(recorded, str):
+        return manifest
+    environment = Path(recorded)
+    if not environment.is_absolute() or environment != Path(os.path.normpath(recorded)) or environment == Path(manifest.environment_path):
+        return manifest
+    if environment.is_symlink() or not environment.is_dir() or environment.resolve() != environment:
+        return manifest
+    if (environment / "conda-meta").is_symlink() or not (environment / "conda-meta").is_dir():
+        return manifest
+    metadata_path = environment / "sunshinecloud-runtime.json"
+    if metadata_path.is_symlink() or not metadata_path.is_file():
+        return manifest
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"cannot validate installed runtime metadata {metadata_path}: {exc}") from exc
+    metadata_stat = metadata_path.stat(follow_symlinks=False)
+    if (
+        not isinstance(metadata, dict)
+        or metadata.get("schema_version") != 1
+        or metadata.get("application_id") != manifest.id
+        or metadata.get("environment_manager") != "micromamba"
+        or metadata.get("package_manager") != "uv"
+        or metadata.get("environment_path") != recorded
+        or metadata_stat.st_uid != 0
+        or (metadata_stat.st_mode & 0o777) != 0o640
+    ):
+        return manifest
+    return replace(manifest, environment_path=recorded)
 
 
 def load_manifest(application_id: str, extra_dirs: Iterable[Path] | None = None) -> Manifest:
@@ -361,7 +684,7 @@ def load_manifest(application_id: str, extra_dirs: Iterable[Path] | None = None)
                     raise ValueError(
                         f"manifest id {manifest.id!r} does not match filename {path.name}"
                     )
-                return manifest
+                return _preserve_recorded_environment_path(manifest)
             except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
                 raise ValueError(f"invalid manifest {path}: {exc}") from exc
     raise UnsupportedApplicationError(f"unknown or unregistered application: {application_id}")

@@ -9,7 +9,7 @@
 
 The repository is a compact, manifest-driven Linux platform whose implemented application lifecycle currently supports **AUTOMATIC1111 only**. It already has substantial reusable infrastructure: a generic adapter interface, strict per-application manifests, isolated Python environment creation, transactional install/upgrade rollback, non-root Supervisor services, persistent-data migration and symlink protections, scoped Git trust, package-bundled checksum-pinned framework tools, and detailed deployment diagnostics.
 
-The model feature is not yet a model-management subsystem. The CLI exposes one administrator-only `download-model automatic1111 meinamix-v11` operation with a fixed Hugging Face URL, filename, and SHA256; the model is placed directly in AUTOMATIC1111's data directory. There is no catalog/registry, provider abstraction, resumable task state, model scanner, compatibility database, shared storage, reference tracking, or model lifecycle API. ComfyUI, Forge, and llama.cpp have no manifests or adapters. The repository's current architecture can support these additions incrementally, but the A1111 CLI, state record, paths, Debian maintainer scripts, and CI expectations must remain backward-compatible.
+The earlier baseline exposed one administrator-only `download-model automatic1111 meinamix-v11` command and placed the checkpoint directly in A1111's data directory. That command is now removed by the current PR work; Issue #112 integrates a manifest-declared, SHA-256-verified preload into install/first-time launch for A1111, Forge and ComfyUI. The current implementation adds a shared read-only model store and reference registry for the initial MeinaMix V11 preset. This is only the bootstrap slice of F04: a general provider/catalog abstraction, resumable task state, model scanner/registration, compatibility database, richer reference management and safe model lifecycle/deletion APIs remain tracked by #110. ComfyUI and Forge now have independent manifests/adapters; llama.cpp remains outside V1.0. Preserve the legacy A1111 source path in place without silently moving or deleting it.
 
 ## Existing implementation
 
@@ -62,7 +62,7 @@ The model feature is not yet a model-management subsystem. The CLI exposes one a
 - Reuse `runtime.create_environment`, pinned tool installation, operation logging, `record_install`, `FileSnapshot`, and Supervisor transactional activation where their assumptions apply.
 - Reuse `assert_no_symlink_components`, installation locks, non-root service identity, and the existing distinction between replaceable runtime files and persistent user data.
 - Reuse `hardware.nvidia_status`/`cuda_runtime_status` as starting points, extending their structured output rather than inferring model recommendations from file extensions.
-- Preserve the current `download-model` parser/behavior as a legacy shim when a shared model manager is introduced.
+- Do not preserve `download-model` as a legacy shim. The approved product decision is to remove the standalone command and integrate verified model preload into install/first-time launch for all three adapters; see Issue #112. The broader F04 provider/catalog/task subsystem remains tracked by #110.
 
 ### Likely change surfaces
 

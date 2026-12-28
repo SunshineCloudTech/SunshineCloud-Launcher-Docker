@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import tempfile
 from types import SimpleNamespace
 from dataclasses import replace
@@ -8,7 +9,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from sunshinecloud.adapters import create_adapter
-from sunshinecloud.adapters.comfyui import ComfyUIAdapter
+from sunshinecloud.adapters.comfyui import ComfyUIAdapter, _application_source
 from sunshinecloud.errors import SunshineCloudError
 from sunshinecloud.manifest import load_manifest
 
@@ -23,11 +24,43 @@ class ComfyUIAdapterTest(unittest.TestCase):
         self.assertIsInstance(adapter, ComfyUIAdapter)
         self.assertEqual(adapter.manifest.id, "comfyui")
 
+    def test_cuda_backend_reconfiguration_rejects_driver_below_manifest_floor(self):
+        status = {
+            "gpu_present": True,
+            "driver_version": "1.0",
+            "compute_capabilities": ["9.0"],
+        }
+        with patch("sunshinecloud.adapters.comfyui.nvidia_status", return_value=status):
+            with self.assertRaisesRegex(SunshineCloudError, "requires NVIDIA driver"):
+                self.adapter._backend_gpu_available("cuda-13.0")
+
+    def test_cuda_backend_reconfiguration_rejects_insufficient_compute_capability(self):
+        spec = self.manifest.pytorch["cuda-13.0"]
+        status = {
+            "gpu_present": True,
+            "driver_version": spec.minimum_driver,
+            "compute_capabilities": ["1.0"],
+        }
+        with patch("sunshinecloud.adapters.comfyui.nvidia_status", return_value=status):
+            with self.assertRaisesRegex(SunshineCloudError, "compute capability"):
+                self.adapter._backend_gpu_available("cuda-13.0")
+
+    def test_cuda_backend_reconfiguration_leaves_incompatible_host_stopped(self):
+        status = {
+            "gpu_present": True,
+            "driver_version": "1.0",
+            "compute_capabilities": ["9.0"],
+        }
+        with patch("sunshinecloud.adapters.comfyui.nvidia_status", return_value=status):
+            self.assertFalse(
+                self.adapter._backend_gpu_available("cuda-13.0", allow_missing_gpu=True)
+            )
+
     def test_cpu_launch_command_forces_comfyui_cpu_mode(self):
         with patch.object(self.adapter, "_installation_record", return_value={"backend": "cpu"}):
             self.assertIn("--cpu", self.adapter.launch_command)
 
-    @patch("sunshinecloud.adapters.comfyui.nvidia_status", return_value={"gpu_present": True})
+    @patch("sunshinecloud.adapters.comfyui.nvidia_status", return_value={"gpu_present": True, "driver_version": "560.35.05", "compute_capabilities": ["6.1"]})
     def test_cuda_launch_command_does_not_force_cpu_mode(self, _nvidia_status):
         with patch.object(
             self.adapter, "_installation_record", return_value={"backend": "cuda-12.6"}
@@ -86,7 +119,7 @@ class ComfyUIAdapterTest(unittest.TestCase):
         capabilities = self.adapter.capabilities
         self.assertEqual(
             capabilities.compute_backends,
-            ("cpu", "cuda-12.6", "cuda-13.0"),
+            ("cpu", "cuda-12.6", "cuda-12.8", "cuda-13.0"),
         )
         self.assertEqual(capabilities.default_compute_backend, "cpu")
         self.assertTrue(capabilities.installation_report)
@@ -262,8 +295,9 @@ class ComfyUIAdapterTest(unittest.TestCase):
     def test_torch_validation_checks_exact_wheel_versions_and_cuda(self, run_mock):
         run_mock.side_effect = [
             MagicMock(stdout=json.dumps({
-                "torch": "2.14.1",
-                "torchvision": "0.29.1",
+                "torch": "2.11.0",
+                "torchvision": "0.26.0",
+                "torchaudio": "2.11.0",
                 "cuda": "13.0",
             })),
             MagicMock(stdout=""),
@@ -271,18 +305,52 @@ class ComfyUIAdapterTest(unittest.TestCase):
         self.adapter._validate_torch("cuda-13.0", Path("/opt/env/bin/python"))
         self.assertEqual(run_mock.call_count, 2)
         self.assertIn("torchvision.__version__", run_mock.call_args_list[0].args[0][-1])
+        self.assertIn("torchaudio.__version__", run_mock.call_args_list[0].args[0][-1])
         self.assertEqual(run_mock.call_args_list[1].kwargs["cwd"], Path(self.manifest.application_path))
 
     @patch("sunshinecloud.adapters.comfyui.run")
     def test_torch_validation_rejects_wrong_cuda_runtime(self, run_mock):
         run_mock.return_value = MagicMock(stdout=json.dumps({
-            "torch": "2.14.1",
-            "torchvision": "0.29.1",
+            "torch": "2.11.0",
+            "torchvision": "0.26.0",
+            "torchaudio": "2.11.0",
             "cuda": "13.2",
         }))
         with self.assertRaisesRegex(Exception, "PyTorch runtime mismatch"):
             self.adapter._validate_torch("cuda-13.0", Path("/opt/env/bin/python"))
 
+
+    def test_source_backup_cleanup_failure_does_not_rollback_committed_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            application = root / "app"
+            application.mkdir()
+            (application / ".git").mkdir()
+            (application / "old.txt").write_text("old", encoding="utf-8")
+            manifest = replace(self.manifest, application_path=str(application))
+
+            def clone(_repository, _commit, destination):
+                destination.mkdir()
+                (destination / "new.txt").write_text("new", encoding="utf-8")
+
+            original_rmtree = shutil.rmtree
+
+            def fail_backup_cleanup(path, *args, **kwargs):
+                if Path(path).name.startswith(".app.backup-"):
+                    raise OSError("injected ComfyUI backup cleanup failure")
+                return original_rmtree(path, *args, **kwargs)
+
+            with (
+                patch("sunshinecloud.adapters.comfyui.run", return_value=SimpleNamespace(stdout="")),
+                patch("sunshinecloud.adapters.comfyui._clone_at_commit", side_effect=clone),
+                patch("sunshinecloud.adapters.comfyui.shutil.rmtree", side_effect=fail_backup_cleanup),
+            ):
+                with _application_source(manifest) as staged:
+                    self.assertTrue((staged / "new.txt").is_file())
+
+            self.assertTrue((application / "new.txt").is_file())
+            self.assertFalse((application / "old.txt").exists())
+            self.assertEqual(len(list(root.glob(".app.backup-*"))), 1)
 
 if __name__ == "__main__":
     unittest.main()

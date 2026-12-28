@@ -62,6 +62,7 @@ class DebianMaintainerScriptTest(unittest.TestCase):
             self.assertIn("rm -f /etc/supervisor/conf.d/sunshinecloud-comfyui.conf", calls)
             self.assertNotIn("supervisorctl status sunshinecloud-comfyui", calls)
             self.assertNotIn("supervisorctl stop sunshinecloud-comfyui", calls)
+            self.assertIn("rm -f /etc/supervisor/conf.d/sunshinecloud-forge.conf", calls)
 
     def test_remove_does_not_apply_unrelated_supervisor_changes(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -102,6 +103,7 @@ class DebianMaintainerScriptTest(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("automatic1111.json etc/sunshinecloud/apps/", contents)
+        self.assertIn("forge.json etc/sunshinecloud/apps/", contents)
         self.assertIn("debian/sunshinecloud etc/sudoers.d/", contents)
         sudoers = (REPOSITORY / "debian/sunshinecloud").read_text(encoding="utf-8")
         self.assertIn("%micromamba ", sudoers)
@@ -114,10 +116,27 @@ class DebianMaintainerScriptTest(unittest.TestCase):
         self.assertIn('if [ -f /var/lib/sunshinecloud/apps/automatic1111.json ]', contents)
         self.assertIn('/var/lib/sunshinecloud/apps/automatic1111.json', contents)
         self.assertIn('sunshinecloud-admin reconfigure automatic1111', contents)
+        self.assertIn('if [ -f /var/lib/sunshinecloud/apps/forge.json ]', contents)
+        self.assertIn('sunshinecloud-admin reconfigure forge', contents)
 
+
+    def test_postinst_creates_forge_service_identity_and_data_root(self):
+        contents = (REPOSITORY / "debian/postinst").read_text(encoding="utf-8")
+        self.assertIn("getent group forge >/dev/null || addgroup --system forge", contents)
+        self.assertIn("adduser --system --group --home /home/forge", contents)
+        self.assertIn("usermod -a -G micromamba forge", contents)
+        self.assertIn("install -d -m 0750 -o forge -g forge /var/lib/sunshinecloud/forge", contents)
+        self.assertIn("install -d -m 0755 -o root -g root /opt/sunshinecloud/etc/profile.d", contents)
+        self.assertIn('install -m 0640 -o "$account" -g "$account" /dev/null "$home/.condarc"', contents)
+        self.assertIn('env HOME="$home" MAMBA_ROOT_PREFIX=/opt/sunshinecloud', contents)
+        self.assertIn('/opt/sunshinecloud/bin/micromamba shell init -s bash -r /opt/sunshinecloud', contents)
+        self.assertIn('chown "$account:$account" "$home/.bashrc"', contents)
+        self.assertIn('micromamba config set use_uv true', contents)
+        self.assertIn('micromamba config set always_copy true', contents)
 
     def test_postinst_is_valid_shell(self):
         subprocess.run(["sh", "-n", str(REPOSITORY / "debian/postinst")], check=True)
+        subprocess.run(["sh", "-n", str(REPOSITORY / "debian/prerm")], check=True)
 
 
     def test_tmpfiles_policy_provisions_sticky_group_shared_operation_lock(self):

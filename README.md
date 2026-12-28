@@ -5,8 +5,8 @@
 ## System layout
 
 - `/opt/sunshinecloud/bin/micromamba` and `uv`: persistent shared framework tools, installed from package-bundled, checksum-pinned payloads.
-- Existing AUTOMATIC1111 source remains at `/apps/automatic1111`; new application source roots follow `/app/stable-diffusion-webui/`, `/app/stable-diffusion-webui-forge/`, and `/app/stable-diffusion-comfyui/`.
-- Existing AUTOMATIC1111 environment remains at `/opt/sunshinecloud/runtimes/environments/automatic1111`; new application environments use `/opt/sunshinecloud/environments/<app>/`.
+- Fresh AUTOMATIC1111 source uses `/app/stable-diffusion-webui/`; an existing managed checkout at legacy `/apps/automatic1111` is used in place when the fresh path is absent. If both paths exist or the legacy tree is unsafe, installation fails without moving or deleting either tree. Forge and ComfyUI source roots are `/app/stable-diffusion-webui-forge/` and `/app/stable-diffusion-comfyui/`.
+- Micromamba Root Prefix is `/opt/sunshinecloud`; all three named application environments use `/opt/sunshinecloud/envs/<app>/`. No migration to an alternate environment prefix is performed.
 - `/var/lib/sunshinecloud/<app>`: persistent application data.
 - `/etc/supervisor/conf.d/sunshinecloud-<app>.conf`: Supervisor service configuration.
 
@@ -39,17 +39,18 @@ Supported platforms:
 
 Platform package installation does not automatically deploy an AI application. Install an application explicitly using a backend supported by that application's release manifest. See the release notes and current support matrix before selecting CUDA options.
 
-AUTOMATIC1111 examples:
+Application examples (each install also preloads the default model; `--model <id>` selects another manifest-declared preset):
 
 ```bash
 sudo sunshinecloud-admin install automatic1111 --backend cpu
-sudo sunshinecloud-admin install automatic1111 --backend cuda-12.6
-sudo sunshinecloud-admin install automatic1111 --backend cuda-12.8
+sudo sunshinecloud-admin install forge --backend cuda-12.6
+sudo sunshinecloud-admin install comfyui --backend cuda-12.8
+sudo sunshinecloud-admin install comfyui --backend cuda-13.0
 ```
 
-CUDA options install the CUDA-enabled PyTorch software stack; they do not install NVIDIA drivers. A compatible host driver and GPU access are required for actual GPU inference.
+CUDA options install the CUDA-enabled PyTorch software stack; they do not install NVIDIA drivers. Software installation is allowed without a GPU, but service start is deferred until a compatible NVIDIA GPU/driver is visible. See [the installation guide](docs/INSTALL.md) for the official CUDA driver compatibility floors, recommended drivers and GPU compute-capability policy.
 
-AUTOMATIC1111 does not bundle a Stable Diffusion checkpoint. Use only a model source whose license and terms you have reviewed.
+Each adapter installation preloads the manifest's default model preset (currently MeinaMix V11, approximately 2.13 GB) for AUTOMATIC1111, Forge and ComfyUI. The model is stored once in the shared model store and mapped into each application's native model directory after SHA-256 verification. The Hugging Face file metadata reports SHA-256 `54ef3e...` and license metadata `other`, matching the manifest; the preset's model page and usage terms are at [CivitAI](https://civitai.com/models/7240?modelVersionId=119057). Review the model page and usage terms before deployment. Model download is part of installation; there is no standalone `download-model` command.
 
 ### Source-based installation (advanced)
 

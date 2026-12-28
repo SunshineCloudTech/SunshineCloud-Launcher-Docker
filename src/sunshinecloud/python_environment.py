@@ -1,11 +1,10 @@
-"""Micromamba-owned Python environment primitives for application adapters.
-
-The existing AUTOMATIC1111 environment remains managed by its compatibility path.
-"""
+"""Micromamba named-environment and native uv-backed dependency primitives."""
 import json
 import os
 import re
 import shutil
+import shlex
+import tempfile
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -20,6 +19,9 @@ from .runtime import (
     create_environment as create_managed_environment,
     ensure_core_tools,
     run,
+    _install_uv_specs,
+    _environment_name,
+    _pytorch_uv_environment,
 )
 
 
@@ -143,7 +145,7 @@ def validate_python_environment(
     packages = tuple(line.strip() for line in freeze.stdout.splitlines() if line.strip())
     if tuple(metadata["packages"]) != packages:
         raise SunshineCloudError("runtime metadata uv package inventory does not match the environment")
-    conda_result = run([MICROMAMBA, "list", "--json", "-p", str(path)])
+    conda_result = run([MICROMAMBA, "list", "--json", "--name", path.name])
     try:
         inventory = json.loads(conda_result.stdout)
     except json.JSONDecodeError as exc:
@@ -173,6 +175,111 @@ def validate_python_environment(
     )
 
 
+def _read_requirement_entries(
+    requirement_file: Path,
+    *,
+    visited: set[Path] | None = None,
+    constraints: list[Path] | None = None,
+    uv_settings: dict | None = None,
+) -> list[str]:
+    """Expand requirement includes and translate supported pip options to uv settings."""
+    visited = set() if visited is None else visited
+    constraints = [] if constraints is None else constraints
+    uv_settings = {} if uv_settings is None else uv_settings
+    resolved = requirement_file.resolve()
+    if resolved in visited:
+        raise SunshineCloudError(f"circular requirements include detected: {requirement_file}")
+    if not requirement_file.is_file():
+        raise SunshineCloudError(f"requirements file does not exist: {requirement_file}")
+    visited.add(resolved)
+    entries: list[str] = []
+    try:
+        for line_number, raw_line in enumerate(
+            requirement_file.read_text(encoding="utf-8").splitlines(), start=1
+        ):
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            directive = None
+            value = None
+            for option in ("--requirement", "-r", "--constraint", "-c"):
+                if line == option or line.startswith(option + " ") or line.startswith(option + "="):
+                    directive = option
+                    value = line[len(option):].lstrip(" =")
+                    break
+            if directive is not None:
+                try:
+                    tokens = shlex.split(value or "")
+                except ValueError as exc:
+                    raise SunshineCloudError(
+                        f"invalid requirements directive at {requirement_file}:{line_number}"
+                    ) from exc
+                if len(tokens) != 1:
+                    raise SunshineCloudError(
+                        f"requirements directive at {requirement_file}:{line_number} must name one file"
+                    )
+                included = Path(tokens[0])
+                if not included.is_absolute():
+                    included = requirement_file.parent / included
+                if directive in ("-r", "--requirement"):
+                    entries.extend(
+                        _read_requirement_entries(
+                            included,
+                            visited=visited,
+                            constraints=constraints,
+                            uv_settings=uv_settings,
+                        )
+                    )
+                else:
+                    constraints.append(included.absolute())
+                continue
+            if line == "--no-index":
+                uv_settings["no-index"] = True
+                continue
+            if line in ("--no-deps", "--no-build-isolation"):
+                uv_settings[line[2:]] = True
+                continue
+            option_names = {
+                "--find-links": "find-links",
+                "-f": "find-links",
+                "--index-url": "index-url",
+                "--extra-index-url": "extra-index-url",
+            }
+            tokens = shlex.split(line)
+            option = tokens[0].split("=", 1)[0] if tokens else ""
+            if option in option_names:
+                if "=" in tokens[0]:
+                    value_tokens = [tokens[0].split("=", 1)[1], *tokens[1:]]
+                else:
+                    value_tokens = tokens[1:]
+                if len(value_tokens) != 1 or not value_tokens[0]:
+                    raise SunshineCloudError(
+                        f"invalid uv option at {requirement_file}:{line_number}: {line!r}"
+                    )
+                value = value_tokens[0]
+                setting = option_names[option]
+                if setting == "find-links" and "://" not in value:
+                    find_links = Path(value)
+                    if not find_links.is_absolute():
+                        find_links = requirement_file.parent / find_links
+                    value = str(find_links.absolute())
+                if setting == "index-url":
+                    uv_settings[setting] = value
+                else:
+                    uv_settings.setdefault(setting, []).append(value)
+                continue
+            if line.startswith("-"):
+                raise SunshineCloudError(
+                    f"unsupported pip CLI option in {requirement_file}:{line_number}: {line!r}; "
+                    "supported options are -r, -c, --no-index, --find-links, --index-url, "
+                    "--extra-index-url, --no-deps and --no-build-isolation"
+                )
+            entries.append(line)
+    finally:
+        visited.remove(resolved)
+    return entries
+
+
 def install_requirements(
     environment: str | Path,
     requirements: str | Path,
@@ -183,11 +290,12 @@ def install_requirements(
     timeout: float | None = None,
     dependency_input: str | None = None,
 ) -> None:
-    """Install packages with uv into an explicitly owned Micromamba prefix."""
+    """Install requirements through Micromamba's native uv-backed pip section."""
     path = Path(environment).absolute()
-    metadata = _read_owned_metadata(
-        path, application_id, allow_staging=True, require_staging=True
-    )
+    metadata = _read_owned_metadata(path, application_id)
+    # Reject arbitrary prefixes before checking optional inventory tooling. All
+    # managed application environments must be named Micromamba envs/<app>.
+    _environment_name(path)
     _ensure_uv()
     python = path / "bin" / "python"
     if not python.is_file():
@@ -195,19 +303,66 @@ def install_requirements(
     interpreter = inspect_python(python)
     if interpreter.version != metadata["python_version"]:
         raise SunshineCloudError(
-            f"staged Python {interpreter.version} does not match runtime metadata {metadata['python_version']}"
+            f"managed Python {interpreter.version} does not match runtime metadata {metadata['python_version']}"
         )
-    requirement_file = Path(requirements)
+    requirement_file = Path(requirements).absolute()
     if not requirement_file.is_file():
         raise SunshineCloudError(f"requirements file does not exist: {requirement_file}")
-    command = [UV, "pip", "install", "--python", str(python)]
+    working_directory = Path(cwd).absolute() if cwd is not None else requirement_file.parent
+    if not working_directory.is_dir():
+        raise SunshineCloudError(f"Python dependency working directory does not exist: {working_directory}")
+    nested_constraints: list[Path] = []
+    uv_settings: dict = {}
+    specs = _read_requirement_entries(
+        requirement_file, constraints=nested_constraints, uv_settings=uv_settings
+    )
+    uv_policy = _pytorch_uv_environment(path)
+    constraint_files: list[Path] = list(nested_constraints)
+    persisted_constraints = uv_policy.get("UV_CONSTRAINT")
+    if persisted_constraints:
+        persisted_path = Path(persisted_constraints)
+        if persisted_path.is_symlink() or not persisted_path.is_file():
+            raise SunshineCloudError(f"persisted uv constraints file is missing or unsafe: {persisted_path}")
+        constraint_files.append(persisted_path)
     if constraints is not None:
-        constraint_file = Path(constraints)
-        if not constraint_file.is_file():
-            raise SunshineCloudError(f"constraints file does not exist: {constraint_file}")
-        command.extend(["--constraint", str(constraint_file)])
-    command.extend(["--requirements", str(requirement_file)])
-    run(command, cwd=Path(cwd) if cwd is not None else requirement_file.parent, timeout=timeout)
+        constraint_file = Path(constraints).absolute()
+        if constraint_file.is_symlink() or not constraint_file.is_file():
+            raise SunshineCloudError(f"constraints file does not exist or is unsafe: {constraint_file}")
+        constraint_files.append(constraint_file)
+
+    uv_environment: dict[str, str] = {}
+    with tempfile.TemporaryDirectory(prefix="sunshinecloud-uv-constraints-") as temporary:
+        if constraint_files:
+            combined_constraints = Path(temporary) / "constraints.txt"
+            combined_content = []
+            seen = set()
+            for constraint_path in constraint_files:
+                if constraint_path.is_symlink() or not constraint_path.is_file():
+                    raise SunshineCloudError(f"constraints file does not exist or is unsafe: {constraint_path}")
+                resolved = constraint_path.resolve()
+                if resolved in seen:
+                    continue
+                seen.add(resolved)
+                combined_content.append(constraint_path.read_text(encoding="utf-8").rstrip())
+            combined_constraints.write_text(
+                "\n".join(part for part in combined_content if part) + "\n",
+                encoding="utf-8",
+            )
+            uv_environment["UV_CONSTRAINT"] = str(combined_constraints)
+        if uv_settings:
+            uv_config = Path(temporary) / "uv.toml"
+            config_lines = ["[pip]"]
+            for key, value in sorted(uv_settings.items()):
+                config_lines.append(f"{key} = {json.dumps(value)}")
+            uv_config.write_text("\n".join(config_lines) + "\n", encoding="utf-8")
+            uv_environment["UV_CONFIG_FILE"] = str(uv_config)
+        _install_uv_specs(
+            path,
+            specs,
+            cwd=working_directory,
+            timeout=timeout,
+            uv_environment=uv_environment or None,
+        )
     packages = tuple(
         line.strip()
         for line in run([UV, "pip", "freeze", "--python", str(python)]).stdout.splitlines()
@@ -232,7 +387,7 @@ def create_python_environment(
     validate: Callable[[Path], None] | None = None,
     dependency_input: str | None = None,
 ) -> Iterator[PythonEnvironmentTransaction]:
-    """Create a Micromamba-owned prefix and use uv only inside that prefix.
+    """Create a named Micromamba environment and use its native uv pip integration.
 
     python_version is a manifest-level version (for example 3.10).
     Micromamba creates and owns the prefix; this helper never invokes uv venv.
@@ -249,19 +404,19 @@ def create_python_environment(
     if not isinstance(requested_version, str) or not requested_version.startswith("3."):
         raise SunshineCloudError(f"invalid requested Python version: {requested_version!r}")
 
-    def configure_staging(staging: Path) -> None:
-        assert_no_symlink_components(staging)
-        if not (staging / "conda-meta").is_dir():
+    def configure_named_environment(managed_environment: Path) -> None:
+        assert_no_symlink_components(managed_environment)
+        if not (managed_environment / "conda-meta").is_dir():
             raise SunshineCloudError(
-                f"Micromamba did not create a managed environment prefix: {staging}"
+                f"Micromamba did not create a managed environment prefix: {managed_environment}"
             )
-        interpreter = inspect_python(staging / "bin" / "python")
+        interpreter = inspect_python(managed_environment / "bin" / "python")
         if not _version_matches(interpreter.version, requested_version):
             raise SunshineCloudError(
                 f"Micromamba created Python {interpreter.version}; expected {requested_version}"
             )
         _write_metadata(
-            staging,
+            managed_environment,
             {
                 "schema_version": 1,
                 "application_id": application_id,
@@ -275,17 +430,17 @@ def create_python_environment(
             },
         )
         if configure is not None:
-            configure(staging)
+            configure(managed_environment)
 
-    def validate_staging(staging: Path) -> None:
+    def validate_environment(managed_environment: Path) -> None:
         if validate is not None:
-            validate(staging)
+            validate(managed_environment)
 
     with create_managed_environment(
         target,
         requested_version,
-        configure=configure_staging,
-        validate=validate_staging,
+        configure=configure_named_environment,
+        validate=validate_environment,
     ) as managed:
         metadata = {
             "schema_version": 1,
@@ -330,9 +485,6 @@ def _write_metadata(environment: Path, metadata: dict) -> None:
 def _read_owned_metadata(
     environment: Path,
     application_id: str,
-    *,
-    allow_staging: bool = False,
-    require_staging: bool = False,
 ) -> dict:
     path = environment.absolute()
     assert_no_symlink_components(path)
@@ -372,17 +524,8 @@ def _read_owned_metadata(
     recorded_path = Path(metadata["environment_path"])
     if recorded_path != Path(os.path.normpath(str(recorded_path))):
         raise SunshineCloudError("runtime metadata contains a non-normalized environment path")
-    if path == recorded_path and require_staging:
-        raise SunshineCloudError("uv package installation is restricted to a staged environment")
     if path != recorded_path:
-        staging_prefix = f".{recorded_path.name}.staging-"
-        is_expected_staging = (
-            allow_staging
-            and path.parent == recorded_path.parent
-            and path.name.startswith(staging_prefix)
+        raise SunshineCloudError(
+            f"runtime metadata path {recorded_path} does not match {path}"
         )
-        if not is_expected_staging:
-            raise SunshineCloudError(
-                f"runtime metadata path {recorded_path} does not match {path}"
-            )
     return metadata

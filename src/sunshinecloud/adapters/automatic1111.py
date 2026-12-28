@@ -5,7 +5,7 @@ import os
 import pwd
 import shutil
 import tempfile
-import time
+from dataclasses import replace
 import urllib.error
 import urllib.request
 import uuid
@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Iterator
 
 from ..errors import NotInstalledError, SunshineCloudError
-from ..hardware import validate_backend
+from ..hardware import nvidia_status, validate_backend, validate_cuda_backend_host
 from ..manifest import Manifest
 from ..locks import application_lock
 from ..permissions import (
@@ -255,7 +255,7 @@ def _application_source(manifest: Manifest) -> Iterator[Path]:
 
 
 def _has_checkpoint(manifest: Manifest) -> bool:
-    """Check whether a user-provided Stable Diffusion checkpoint is available."""
+    """Check whether the manifest-selected preload checkpoint is available."""
     candidates = [
         Path(manifest.data_path) / "models" / "Stable-diffusion",
         Path(manifest.application_path) / "models" / "Stable-diffusion",
@@ -277,10 +277,9 @@ def _require_checkpoint(manifest: Manifest) -> None:
         return
     expected = Path(manifest.data_path) / "models" / "Stable-diffusion"
     raise SunshineCloudError(
-        "AUTOMATIC1111 has no Stable Diffusion checkpoint and cannot start. "
-        f"Place a trusted .safetensors or .ckpt model in {expected}. "
-        "The application and Python environment may be installed successfully; "
-        "model files are user-provided and are not downloaded by SunshineCloud."
+        "AUTOMATIC1111 has no verified preload checkpoint and cannot start. "
+        f"Run the administrator install command with --model to provision it in {expected}. "
+        "The standalone download-model command has been removed; model preload is part of installation."
     )
 
 
@@ -417,20 +416,24 @@ def _validate_environment(environment: Path, manifest: Manifest, backend: str) -
     spec = manifest.pytorch[backend]
     python = environment / "bin" / "python"
     checks = (
-        "import torch, torchvision, gradio, fastapi, pytorch_lightning, clip, open_clip",
+        "import torch, torchvision, torchaudio, gradio, fastapi, pytorch_lightning, clip, open_clip",
         f"assert torch.__version__.split('+')[0] == {spec.torch!r}, torch.__version__",
         f"assert torchvision.__version__.split('+')[0] == {spec.torchvision!r}, torchvision.__version__",
+        f"assert torchaudio.__version__.split('+')[0] == {spec.torchaudio!r}, torchaudio.__version__",
     )
     code = "; ".join(checks)
     if backend == "cpu":
         code += "; assert torch.version.cuda is None, torch.version.cuda"
     else:
-        # Verify wheel metadata and compiled architectures only. CI runners do
-        # not need a physical GPU; Pascal support is proven by the wheel's
-        # architecture list rather than torch.cuda.is_available().
+        # Validate wheel metadata and compile-time SASS flags without requiring
+        # a visible GPU. The public get_arch_list() API returns [] headlessly.
         code += f"; assert torch.version.cuda == {spec.cuda!r}, torch.version.cuda"
-        if backend == "cuda-12.6":
-            code += "; assert 'sm_60' in (torch._C._cuda_getArchFlags() or '').split(), torch._C._cuda_getArchFlags()"
+        required_arch = "sm_" + spec.minimum_compute_capability.replace(".", "")
+        code += (
+            f"; assert {required_arch!r} in "
+            "(torch._C._cuda_getArchFlags() or '').split(), "
+            "torch._C._cuda_getArchFlags()"
+        )
     run([str(python), "-c", code])
 
 
@@ -443,6 +446,28 @@ class Automatic1111Adapter(ApplicationAdapter):
             installation_report=True,
             service_reconfiguration=True,
         )
+
+    def _manifest_for_backend(self, backend: str | None = None) -> Manifest:
+        if backend is None:
+            record = self._installation_record()
+            backend = record.get("backend") if record else None
+        command = self.manifest.launch_command
+        if backend == "cpu":
+            if "--use-cpu" not in command:
+                command = (*command, "--use-cpu", "all")
+            # A1111 1.10.1 calls torch.cuda.current_device() from
+            # devices.cuda_no_autocast() unless inference dtype is FP32.
+            # A CPU-only PyTorch wheel raises there even with --use-cpu all.
+            # Full precision is also the correct CPU inference mode.
+            if "--precision" not in command:
+                command = (*command, "--precision", "full")
+            if "--no-half" not in command:
+                command = (*command, "--no-half")
+        return replace(self.manifest, launch_command=command)
+
+    @property
+    def launch_command(self) -> tuple[str, ...]:
+        return self._manifest_for_backend().launch_command
 
     def _state_path(self) -> Path:
         return STATE_DIR / f"{self.manifest.id}.json"
@@ -622,7 +647,7 @@ class Automatic1111Adapter(ApplicationAdapter):
         if os.geteuid() != 0:
             require_administrator()
 
-    def install(self, backend: str, *, force: bool = False) -> None:
+    def install(self, backend: str, *, force: bool = False, defer_start: bool = False) -> None:
         self.validate(backend)
         with _installation_lock(self.manifest.id):
             report = self._installation_report()
@@ -759,7 +784,9 @@ class Automatic1111Adapter(ApplicationAdapter):
                         service_changes_started = True
                         try:
                             logging.getLogger("sunshinecloud.install").info("phase: generate Supervisor configuration and write installation record")
-                            supervisor.generate_config(self.manifest)
+                            supervisor.generate_config(
+                                self._manifest_for_backend(backend), autostart=not defer_start
+                            )
                             record_install(state_path, {
                                 "application": self.manifest.id,
                                 "name": self.manifest.name,
@@ -790,7 +817,7 @@ class Automatic1111Adapter(ApplicationAdapter):
                             })
                             os.chown(state_path, 0, grp.getgrnam("micromamba").gr_gid)
                             os.chmod(state_path, 0o640)
-                            if _has_checkpoint(self.manifest):
+                            if _has_checkpoint(self.manifest) and not defer_start:
                                 self.start()
                                 if not self.wait_for_healthcheck():
                                     raise SunshineCloudError(
@@ -802,17 +829,22 @@ class Automatic1111Adapter(ApplicationAdapter):
                                         previous_service_state if force else "installed"
                                     )
                             else:
-                                # Loading a new autostart=true Supervisor program can
-                                # spawn it immediately. Without a checkpoint, explicitly
-                                # stop and verify the process instead of assuming that
-                                # skipping self.start() leaves it stopped.
+                                # The CLI preloads and verifies the selected model
+                                # after installation. Keep Supervisor autostart disabled
+                                # until that preflight has completed.
+                                supervisor.generate_config(self._manifest_for_backend(backend), autostart=False)
                                 self._ensure_service_stopped()
                                 self._set_service_state("installed")
-                                print(
-                                    "AUTOMATIC1111 is installed, but no checkpoint was found; "
-                                    "the service remains stopped. Add a .safetensors or .ckpt "
-                                    "model and run sunshinecloud-start automatic1111."
-                                )
+                                if defer_start:
+                                    logging.getLogger("sunshinecloud.install").info(
+                                        "AUTOMATIC1111 service start deferred until model preload verification"
+                                    )
+                                else:
+                                    print(
+                                        "AUTOMATIC1111 is installed, but no checkpoint was found; "
+                                        "the service remains stopped. Add a .safetensors or .ckpt "
+                                        "model and run sunshinecloud-start automatic1111."
+                                    )
                         except Exception as activation_error:
                             service_rollback_attempted = True
                             failures = restore_service_configs()
@@ -973,6 +1005,7 @@ class Automatic1111Adapter(ApplicationAdapter):
                 f"{self.manifest.id} is not installed; run sunshinecloud-admin install {self.manifest.id}"
             )
         _require_checkpoint(self.manifest)
+        supervisor.generate_config_for_lifecycle(self._manifest_for_backend(), autostart=True)
         supervisor.control(
             self.manifest.supervisor_program, "start", self.manifest.id
         )
@@ -981,6 +1014,7 @@ class Automatic1111Adapter(ApplicationAdapter):
     def stop(self) -> None:
         if not self._installed():
             raise NotInstalledError(f"{self.manifest.id} is not installed")
+        supervisor.generate_config_for_lifecycle(self._manifest_for_backend(), autostart=False)
         supervisor.control(
             self.manifest.supervisor_program, "stop", self.manifest.id
         )
@@ -990,6 +1024,7 @@ class Automatic1111Adapter(ApplicationAdapter):
         if not self._installed():
             raise NotInstalledError(f"{self.manifest.id} is not installed")
         _require_checkpoint(self.manifest)
+        supervisor.generate_config_for_lifecycle(self._manifest_for_backend(), autostart=True)
         current = supervisor.control(
             self.manifest.supervisor_program, "status", self.manifest.id
         )
@@ -1058,24 +1093,23 @@ class Automatic1111Adapter(ApplicationAdapter):
         except (OSError, urllib.error.URLError):
             return False
 
-    def wait_for_healthcheck(self, timeout: float = 120, interval: float = 2) -> bool:
-        deadline = time.monotonic() + timeout
-        while True:
-            if self.healthcheck():
-                return True
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                return False
-            time.sleep(min(interval, remaining))
+    def wait_for_healthcheck(self, timeout: float = 180, interval: float = 2) -> bool:
+        return supervisor.wait_for_running_healthcheck(
+            self.manifest.supervisor_program,
+            self.manifest.id,
+            self.healthcheck,
+            timeout=timeout,
+            interval=interval,
+        )
 
-    def upgrade(self, backend: str) -> None:
+    def upgrade(self, backend: str, *, defer_start: bool = False) -> None:
         report = self._installation_report()
         if report["state"] in ("not-installed", "incomplete"):
             raise NotInstalledError(
                 f"{self.manifest.id} cannot be upgraded from state {report['state']}: "
                 + "; ".join(report["issues"])
             )
-        self.install(backend, force=True)
+        self.install(backend, force=True, defer_start=defer_start)
 
     def reconfigure_service(self) -> bool:
         """Apply the installed package's manifest without rebuilding user runtimes."""
@@ -1104,19 +1138,45 @@ class Automatic1111Adapter(ApplicationAdapter):
                     )
 
             config_path = supervisor.CONFIG_DIR / f"{self.manifest.supervisor_program}.conf"
-            expected_config = supervisor.render_config(self.manifest).encode("utf-8")
-            config_changed = (
-                not config_path.is_file()
-                or config_path.is_symlink()
-                or config_path.read_bytes() != expected_config
-            )
             was_running = record.get("service_state") == "running"
             manager_running = supervisor.manager_is_running()
             if manager_running and config_path.is_file():
                 current = supervisor.control(
                     self.manifest.supervisor_program, "status", self.manifest.id
                 )
+                # Live Supervisor state is authoritative; the durable record is
+                # the fallback when dpkg has already removed the program/config.
                 was_running = "RUNNING" in current
+
+            backend_manifest = self._manifest_for_backend()
+            selected_backend = record.get("backend")
+            if was_running and selected_backend and selected_backend != "cpu":
+                try:
+                    hardware = validate_cuda_backend_host(
+                        selected_backend,
+                        nvidia_status(),
+                        self.manifest.pytorch.get(selected_backend),
+                        self.manifest.multi_gpu_policy,
+                    )
+                except SunshineCloudError as exc:
+                    logging.getLogger("sunshinecloud.adapters.automatic1111").warning(
+                        "deferring %s reconfigure start because CUDA hardware is not ready: %s",
+                        self.manifest.id,
+                        exc,
+                    )
+                    was_running = False
+                else:
+                    if hardware.get("status") != "compatible":
+                        was_running = False
+
+            expected_config = supervisor.render_config(
+                backend_manifest, autostart=was_running
+            ).encode("utf-8")
+            config_changed = (
+                not config_path.is_file()
+                or config_path.is_symlink()
+                or config_path.read_bytes() != expected_config
+            )
 
             # Existing checkouts are root-owned while AUTOMATIC1111 runs as the
             # service account. Trust only the exact pinned repositories it uses;
@@ -1135,7 +1195,12 @@ class Automatic1111Adapter(ApplicationAdapter):
 
             # Never call install()/upgrade() here: package upgrades must preserve
             # the existing source, micromamba environment, models and user data.
-            supervisor.generate_config(self.manifest, allow_inactive=True)
+            # Preserve the pre-upgrade service state across dpkg reconfiguration.
+            # A stopped CUDA install must not be auto-started on a host without
+            # compatible NVIDIA hardware.
+            supervisor.generate_config(
+                backend_manifest, allow_inactive=True, autostart=was_running
+            )
             if not manager_running:
                 return True
 

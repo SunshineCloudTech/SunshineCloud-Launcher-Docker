@@ -4,7 +4,6 @@ import logging
 import os
 import pwd
 import shutil
-import time
 import urllib.error
 import urllib.request
 import uuid
@@ -111,8 +110,17 @@ def _application_source(manifest: Manifest) -> Iterator[Path]:
             raise
         else:
             if backup is not None:
-                shutil.rmtree(backup)
-                backup = None
+                try:
+                    shutil.rmtree(backup)
+                except Exception as cleanup_error:
+                    logging.getLogger("sunshinecloud.comfyui").warning(
+                        "ComfyUI source transaction committed, but previous-source backup "
+                        "cleanup failed; leaving recovery copy at %s: %s",
+                        backup,
+                        cleanup_error,
+                    )
+                else:
+                    backup = None
     finally:
         if staging.exists():
             shutil.rmtree(staging, ignore_errors=True)
@@ -136,7 +144,19 @@ class ComfyUIAdapter(ApplicationAdapter):
                 f"ComfyUI backend {backend} requires a visible NVIDIA GPU; "
                 "install/enable the NVIDIA driver or select the CPU backend"
             )
-        validate_cuda_backend_host(backend, status)
+        try:
+            validate_cuda_backend_host(
+                backend, status, self.manifest.pytorch.get(backend), self.manifest.multi_gpu_policy
+            )
+        except SunshineCloudError as exc:
+            if allow_missing_gpu:
+                logging.getLogger("sunshinecloud.comfyui").warning(
+                    "ComfyUI CUDA backend %s is incompatible with this host; leaving service stopped: %s",
+                    backend,
+                    exc,
+                )
+                return False
+            raise
         return True
 
     @property
@@ -237,9 +257,10 @@ class ComfyUIAdapter(ApplicationAdapter):
     def _validate_torch(self, backend: str, python: Path) -> None:
         spec = self.manifest.pytorch[backend]
         script = (
-            "import json, torch, torchvision; "
+            "import json, torch, torchvision, torchaudio; "
             "print(json.dumps({'torch':torch.__version__.split('+')[0], "
             "'torchvision':torchvision.__version__.split('+')[0], "
+            "'torchaudio':torchaudio.__version__.split('+')[0], "
             "'cuda':torch.version.cuda}))"
         )
         result = run([str(python), "-c", script])
@@ -250,6 +271,7 @@ class ComfyUIAdapter(ApplicationAdapter):
         expected = {
             "torch": spec.torch,
             "torchvision": spec.torchvision,
+            "torchaudio": spec.torchaudio,
             "cuda": spec.cuda,
         }
         if actual != expected:
@@ -423,7 +445,7 @@ class ComfyUIAdapter(ApplicationAdapter):
         record["service_state"] = state
         self._write_record(record)
 
-    def install(self, backend: str | None = None, *, force: bool = False) -> None:
+    def install(self, backend: str | None = None, *, force: bool = False, defer_start: bool = False) -> None:
         require_administrator()
         self.validate(backend)
         with application_lock(self.manifest.id):
@@ -501,7 +523,7 @@ class ComfyUIAdapter(ApplicationAdapter):
                         gpu_available = self._backend_gpu_available(
                             backend, allow_missing_gpu=True
                         )
-                        defer_start = backend.startswith("cuda-") and not gpu_available
+                        defer_start = defer_start or (backend.startswith("cuda-") and not gpu_available)
                         self._write_record({
                             "application": self.manifest.id,
                             "name": self.manifest.name,
@@ -545,9 +567,9 @@ class ComfyUIAdapter(ApplicationAdapter):
                                     self.manifest.supervisor_program, "stop", self.manifest.id
                                 )
                             self._set_service_state("installed")
-                            logging.getLogger("sunshinecloud.install").warning(
+                            logging.getLogger("sunshinecloud.install").info(
                                 "ComfyUI %s software environment installed; service start deferred "
-                                "because no NVIDIA GPU is visible on this host",
+                                "until model preload verification or compatible GPU availability",
                                 backend,
                             )
                             return
@@ -679,23 +701,22 @@ class ComfyUIAdapter(ApplicationAdapter):
             return False
 
     def wait_for_healthcheck(self, timeout: float = 180, interval: float = 2) -> bool:
-        deadline = time.monotonic() + timeout
-        while True:
-            if self.healthcheck():
-                return True
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                return False
-            time.sleep(min(interval, remaining))
+        return supervisor.wait_for_running_healthcheck(
+            self.manifest.supervisor_program,
+            self.manifest.id,
+            self.healthcheck,
+            timeout=timeout,
+            interval=interval,
+        )
 
-    def upgrade(self, backend: str | None = None) -> None:
+    def upgrade(self, backend: str | None = None, *, defer_start: bool = False) -> None:
         report = self._installation_report()
         if report["state"] not in ("installed", "stopped", "running", "unhealthy"):
             raise NotInstalledError(
                 f"ComfyUI cannot be upgraded from {report['state']}: "
                 + "; ".join(report["issues"])
             )
-        self.install(backend or self._installation_record().get("backend"), force=True)
+        self.install(backend or self._installation_record().get("backend"), force=True, defer_start=defer_start)
 
     def reconfigure_service(self) -> bool:
         require_administrator()

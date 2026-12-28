@@ -12,6 +12,7 @@ from sunshinecloud.adapters import AdapterRegistry, adapter_class_for, create_ad
 from sunshinecloud.adapters.base import AdapterCapabilities, ApplicationAdapter
 from sunshinecloud.adapters.automatic1111 import Automatic1111Adapter
 from sunshinecloud.adapters.comfyui import ComfyUIAdapter
+from sunshinecloud.adapters.forge import ForgeAdapter
 from sunshinecloud.adapters.automatic1111 import (
     _application_source,
     _install_pinned_repositories,
@@ -32,6 +33,50 @@ class AdapterLifecycleTest(unittest.TestCase):
             data_path=str(root / "data" / "automatic1111"),
         )
 
+    def test_automatic1111_cpu_launch_command_forces_all_components_to_cpu(self):
+        adapter = Automatic1111Adapter(load_manifest("automatic1111"))
+        with patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}):
+            command = adapter.launch_command
+        self.assertIn("--use-cpu", command)
+        self.assertEqual(command[command.index("--use-cpu") + 1], "all")
+        self.assertEqual(command[command.index("--precision") + 1], "full")
+        self.assertIn("--no-half", command)
+        self.assertIn("--skip-torch-cuda-test", command)
+
+    def test_automatic1111_cuda_launch_command_does_not_force_cpu(self):
+        adapter = Automatic1111Adapter(load_manifest("automatic1111"))
+        with patch.object(adapter, "_installation_record", return_value={"backend": "cuda-12.8"}):
+            command = adapter.launch_command
+        self.assertNotIn("--use-cpu", command)
+
+    def test_automatic1111_start_generates_cpu_specific_supervisor_command(self):
+        adapter = Automatic1111Adapter(load_manifest("automatic1111"))
+        with (
+            patch.object(adapter, "_installed", return_value=True),
+            patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}),
+            patch("sunshinecloud.adapters.automatic1111._require_checkpoint"),
+            patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config_for_lifecycle") as generate_config,
+            patch("sunshinecloud.adapters.automatic1111.supervisor.control"),
+            patch.object(adapter, "_set_service_state"),
+        ):
+            adapter.start()
+        generated_manifest = generate_config.call_args.args[0]
+        self.assertIn("--use-cpu", generated_manifest.launch_command)
+        self.assertEqual(
+            generated_manifest.launch_command[
+                generated_manifest.launch_command.index("--use-cpu") + 1
+            ],
+            "all",
+        )
+        self.assertIn("--precision", generated_manifest.launch_command)
+        self.assertEqual(
+            generated_manifest.launch_command[
+                generated_manifest.launch_command.index("--precision") + 1
+            ],
+            "full",
+        )
+        self.assertIn("--no-half", generated_manifest.launch_command)
+
     def test_cuda_environment_validation_does_not_require_a_visible_gpu(self):
         manifest = load_manifest("automatic1111")
         with tempfile.TemporaryDirectory() as directory:
@@ -44,6 +89,8 @@ class AdapterLifecycleTest(unittest.TestCase):
             command = run_mock.call_args.args[0]
             code = command[-1]
             self.assertIn("torch.version.cuda == '12.8'", code)
+            self.assertIn("torchaudio.__version__", code)
+            self.assertIn("'sm_75' in (torch._C._cuda_getArchFlags() or '').split()", code)
             self.assertNotIn("torch.cuda.is_available()", code)
             self.assertNotIn("torch.cuda.synchronize()", code)
 
@@ -58,10 +105,24 @@ class AdapterLifecycleTest(unittest.TestCase):
                 _validate_environment(environment, manifest, "cuda-12.6")
             code = run_mock.call_args.args[0][-1]
             self.assertIn("torch.version.cuda == '12.6'", code)
-            self.assertIn("'sm_60' in (torch._C._cuda_getArchFlags() or '').split()", code)
+            self.assertIn("torchaudio.__version__", code)
+            self.assertIn("'sm_50' in (torch._C._cuda_getArchFlags() or '').split()", code)
             self.assertNotIn("torch.cuda.is_available()", code)
             self.assertNotIn("torch.cuda.synchronize()", code)
 
+    def test_cuda_13_environment_validation_requires_turing_wheel_architecture(self):
+        manifest = load_manifest("automatic1111")
+        with tempfile.TemporaryDirectory() as directory:
+            environment = Path(directory)
+            with patch(
+                "sunshinecloud.adapters.automatic1111.run",
+                return_value=SimpleNamespace(stdout=""),
+            ) as run_mock:
+                _validate_environment(environment, manifest, "cuda-13.0")
+            code = run_mock.call_args.args[0][-1]
+            self.assertIn("torch.version.cuda == '13.0'", code)
+            self.assertIn("'sm_75' in (torch._C._cuda_getArchFlags() or '').split()", code)
+            self.assertNotIn("torch.cuda.is_available()", code)
     def test_torch_load_compatibility_patch_is_idempotent(self):
         with tempfile.TemporaryDirectory() as directory:
             application = Path(directory)
@@ -312,7 +373,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                     patch("sunshinecloud.adapters.automatic1111._has_checkpoint",
                           return_value=False), \
                     patch("sunshinecloud.adapters.automatic1111.supervisor.control") as control:
-                with self.assertRaisesRegex(SunshineCloudError, "no Stable Diffusion checkpoint"):
+                with self.assertRaisesRegex(SunshineCloudError, "no verified preload checkpoint"):
                     adapter.start()
             control.assert_not_called()
 
@@ -321,26 +382,50 @@ class AdapterLifecycleTest(unittest.TestCase):
             adapter = Automatic1111Adapter(self._manifest(Path(directory)))
             with patch.object(adapter, "_installed", return_value=True), \
                     patch("sunshinecloud.adapters.automatic1111._has_checkpoint", return_value=True), \
+                    patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}), \
                     patch("sunshinecloud.adapters.automatic1111.supervisor.control",
                           return_value="sunshinecloud-automatic1111: started") as control, \
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config_for_lifecycle") as generate, \
                     patch.object(adapter, "_set_service_state") as set_state:
+                expected_manifest = adapter._manifest_for_backend()
                 adapter.start()
+            generate.assert_called_once_with(expected_manifest, autostart=True)
             control.assert_called_once_with(
                 adapter.manifest.supervisor_program, "start", adapter.manifest.id
             )
             set_state.assert_called_once_with("running")
+
+    def test_stop_disables_supervisor_autostart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            adapter = Automatic1111Adapter(self._manifest(Path(directory)))
+            with patch.object(adapter, "_installed", return_value=True), \
+                    patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}), \
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config_for_lifecycle") as generate, \
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.control") as control, \
+                    patch.object(adapter, "_set_service_state") as set_state:
+                expected_manifest = adapter._manifest_for_backend()
+                adapter.stop()
+            generate.assert_called_once_with(expected_manifest, autostart=False)
+            control.assert_called_once_with(
+                adapter.manifest.supervisor_program, "stop", adapter.manifest.id
+            )
+            set_state.assert_called_once_with("stopped")
 
     def test_restart_of_stopped_application_uses_start_transition(self):
         with tempfile.TemporaryDirectory() as directory:
             adapter = Automatic1111Adapter(self._manifest(Path(directory)))
             with patch.object(adapter, "_installed", return_value=True), \
                     patch("sunshinecloud.adapters.automatic1111._has_checkpoint", return_value=True), \
+                    patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}), \
                     patch(
                         "sunshinecloud.adapters.automatic1111.supervisor.control",
                         side_effect=("STOPPED", "started"),
                     ) as control, \
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config_for_lifecycle") as generate, \
                     patch.object(adapter, "_set_service_state") as set_state:
+                expected_manifest = adapter._manifest_for_backend()
                 adapter.restart()
+            generate.assert_called_once_with(expected_manifest, autostart=True)
             self.assertEqual(
                 [entry.args[1] for entry in control.call_args_list],
                 ["status", "start"],
@@ -352,12 +437,16 @@ class AdapterLifecycleTest(unittest.TestCase):
             adapter = Automatic1111Adapter(self._manifest(Path(directory)))
             with patch.object(adapter, "_installed", return_value=True), \
                     patch("sunshinecloud.adapters.automatic1111._has_checkpoint", return_value=True), \
+                    patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}), \
                     patch(
                         "sunshinecloud.adapters.automatic1111.supervisor.control",
                         side_effect=("RUNNING pid 1234", "restarted"),
                     ) as control, \
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config_for_lifecycle") as generate, \
                     patch.object(adapter, "_set_service_state") as set_state:
+                expected_manifest = adapter._manifest_for_backend()
                 adapter.restart()
+            generate.assert_called_once_with(expected_manifest, autostart=True)
             self.assertEqual(
                 [call.args[1] for call in control.call_args_list],
                 ["status", "restart"],
@@ -650,7 +739,7 @@ class AdapterLifecycleTest(unittest.TestCase):
             with patch.object(adapter, "_installation_report", return_value={"state": "running", "issues": []}), \
                     patch.object(adapter, "install") as install:
                 adapter.upgrade("cpu")
-            install.assert_called_once_with("cpu", force=True)
+            install.assert_called_once_with("cpu", force=True, defer_start=False)
 
     def test_running_upgrade_failure_restarts_the_previous_service(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -1063,10 +1152,59 @@ class AdapterLifecycleTest(unittest.TestCase):
                 ))
                 self.assertTrue(adapter.reconfigure_service())
             configure_git.assert_called_once_with(manifest)
-            generate.assert_called_once_with(manifest, allow_inactive=True)
+            generate.assert_called_once_with(
+                adapter._manifest_for_backend(), allow_inactive=True, autostart=False
+            )
             self.assertEqual([call.args[1] for call in control.call_args_list], ["status", "status", "stop"])
             self.assertTrue(Path(manifest.environment_path).is_dir())
             self.assertTrue(Path(manifest.data_path).is_dir())
+
+    def test_package_reconfigure_defers_previously_running_cuda_service_without_gpu(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = self._manifest(root)
+            for value in (manifest.application_path, manifest.environment_path, manifest.data_path):
+                Path(value).mkdir(parents=True)
+            config_dir = root / "supervisor"
+            config_dir.mkdir()
+            config_path = config_dir / f"{manifest.supervisor_program}.conf"
+            config_path.write_text(supervisor.render_config(manifest), encoding="utf-8")
+            record = {
+                "application": manifest.id,
+                "application_path": manifest.application_path,
+                "environment_path": manifest.environment_path,
+                "data_path": manifest.data_path,
+                "backend": "cuda-12.6",
+                "service_state": "running",
+            }
+            adapter = Automatic1111Adapter(manifest)
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111._installation_lock"))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.require_administrator"))
+                stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.CONFIG_DIR", config_dir))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.manager_is_running", return_value=True))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.secure_tree"))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.verify_application_permissions"))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111._configure_git_safe_directory"))
+                stack.enter_context(patch("sunshinecloud.adapters.automatic1111.nvidia_status", return_value={"gpu_present": False}))
+                generate = stack.enter_context(patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config"))
+                control = stack.enter_context(patch(
+                    "sunshinecloud.adapters.automatic1111.supervisor.control",
+                    side_effect=(
+                        "sunshinecloud-automatic1111 RUNNING pid 1234",
+                        "sunshinecloud-automatic1111 RUNNING pid 1234",
+                        "sunshinecloud-automatic1111 stopped",
+                    ),
+                ))
+                self.assertTrue(adapter.reconfigure_service())
+            generate.assert_called_once_with(
+                adapter._manifest_for_backend(), allow_inactive=True, autostart=False
+            )
+            self.assertEqual(
+                [call.args[1] for call in control.call_args_list],
+                ["status", "status", "stop"],
+            )
 
     def test_package_reconfigure_restarts_running_service_to_apply_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -1163,7 +1301,7 @@ class AdapterRegistryAndCapabilityTest(unittest.TestCase):
     def test_builtin_registry_resolves_only_explicitly_registered_adapters(self):
         self.assertIs(adapter_class_for("automatic1111"), Automatic1111Adapter)
         self.assertIs(adapter_class_for("comfyui"), ComfyUIAdapter)
-        self.assertIsNone(adapter_class_for("forge"))
+        self.assertIs(adapter_class_for("forge"), ForgeAdapter)
 
     def test_registry_creates_adapter_from_validated_manifest(self):
         adapter = create_adapter(load_manifest("automatic1111"))
@@ -1188,7 +1326,7 @@ class AdapterRegistryAndCapabilityTest(unittest.TestCase):
     def test_automatic1111_declares_its_application_specific_capabilities(self):
         adapter = Automatic1111Adapter(load_manifest("automatic1111"))
         capabilities = adapter.capabilities
-        self.assertEqual(capabilities.compute_backends, ("cpu", "cuda-12.6", "cuda-12.8"))
+        self.assertEqual(capabilities.compute_backends, ("cpu", "cuda-12.6", "cuda-12.8", "cuda-13.0"))
         self.assertEqual(capabilities.default_compute_backend, "cpu")
         self.assertTrue(capabilities.installation_report)
         self.assertTrue(capabilities.service_reconfiguration)

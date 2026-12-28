@@ -13,6 +13,7 @@ import zipfile
 from pathlib import Path
 
 from sunshinecloud import python_environment as python_env
+from sunshinecloud import runtime
 
 
 MICROMAMBA = Path("/opt/sunshinecloud/bin/micromamba")
@@ -64,6 +65,28 @@ class PythonEnvironmentRealRuntimeIntegrationTest(unittest.TestCase):
     def test_real_micromamba_and_uv_create_isolated_envs_install_local_wheel_and_rollback(self):
         with tempfile.TemporaryDirectory(prefix="sunshinecloud-python-env-") as raw:
             root = Path(raw)
+            previous_root = runtime.ROOT_PREFIX
+            previous_mamba_root = os.environ.get("MAMBA_ROOT_PREFIX")
+            previous_path = os.environ.get("PATH", "")
+            runtime.ROOT_PREFIX = root
+            os.environ["MAMBA_ROOT_PREFIX"] = str(root)
+            bundled_bin = str(UV.parent)
+            path_entries = previous_path.split(os.pathsep)
+            if bundled_bin not in path_entries:
+                os.environ["PATH"] = os.pathsep.join([bundled_bin, *filter(None, path_entries)])
+
+            def restore_runtime_environment():
+                runtime.ROOT_PREFIX = previous_root
+                if previous_mamba_root is None:
+                    os.environ.pop("MAMBA_ROOT_PREFIX", None)
+                else:
+                    os.environ["MAMBA_ROOT_PREFIX"] = previous_mamba_root
+                os.environ["PATH"] = previous_path
+
+            self.addCleanup(restore_runtime_environment)
+            (root / "envs").mkdir()
+            (root / "pkgs").mkdir()
+            runtime._configure_micromamba_root(root)
             requirements_dir = root / "inputs"
             requirements_dir.mkdir()
             wheel = _write_probe_wheel(requirements_dir)
@@ -73,8 +96,8 @@ class PythonEnvironmentRealRuntimeIntegrationTest(unittest.TestCase):
                 "sunshinecloud-probe==1.0\n",
                 encoding="utf-8",
             )
-            first = root / "apps" / "first" / "venv"
-            second = root / "apps" / "second" / "venv"
+            first = root / "envs" / "first"
+            second = root / "envs" / "second"
             expected = "3.10"
 
             with python_env.create_python_environment(
@@ -125,8 +148,7 @@ class PythonEnvironmentRealRuntimeIntegrationTest(unittest.TestCase):
                 ):
                     raise RuntimeError("integration rollback")
             self.assertEqual(marker.read_text(), "previous environment")
-            self.assertEqual(list(first.parent.glob(".venv.staging-*")), [])
-            self.assertEqual(list(first.parent.glob(".venv.backup-*")), [])
+            self.assertEqual(list((root / ".environment-backups").glob("*")), [])
 
 
 if __name__ == "__main__":

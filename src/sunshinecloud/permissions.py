@@ -86,8 +86,7 @@ def secure_tree(
     except KeyError as exc:
         raise SunshineCloudError(f"required system user does not exist: {owner_name}") from exc
 
-    service_group = owner_name is not None and group_name == owner_name
-    directory_mode = 0o2770 if service_group else 0o750
+    directory_mode = 0o750
     for current, directories, files in os.walk(path, topdown=True, followlinks=False):
         current_path = Path(current)
         os.chown(current_path, owner_id, group_id)
@@ -110,7 +109,7 @@ def secure_tree(
             mode = entry.stat(follow_symlinks=False).st_mode
             os.chown(entry, owner_id, group_id)
             _remove_posix_acls(entry)
-            os.chmod(entry, (0o770 if mode & 0o111 else 0o660) if service_group else (0o750 if mode & 0o111 else 0o640))
+            os.chmod(entry, 0o750 if mode & 0o111 else 0o640)
 
 
 def assert_no_symlink_components(path: Path) -> None:
@@ -462,10 +461,10 @@ def verify_application_permissions(
             if service_environment:
                 if current_stat.st_gid != expected_gid:
                     raise SunshineCloudError(f"application directory is not owned by group {environment_group or environment_user}: {current_path}")
-                if current_stat.st_mode & 0o002:
-                    raise SunshineCloudError(f"production directory is world writable: {current_path}")
-                if (current_stat.st_mode & 0o2070) != 0o2070:
-                    raise SunshineCloudError(f"application directory lacks setgid group access: {current_path}")
+                if (current_stat.st_mode & 0o7777) != 0o750:
+                    raise SunshineCloudError(
+                        f"application directory must have private 0750 permissions: {current_path}"
+                    )
             elif current_stat.st_mode & 0o022:
                 raise SunshineCloudError(f"production directory is group/world writable: {current_path}")
             for name in directories + files:
@@ -491,11 +490,11 @@ def verify_application_permissions(
                 if service_environment:
                     if entry_stat.st_gid != expected_gid:
                         raise SunshineCloudError(f"application file is not owned by group {environment_group or environment_user}: {entry}")
-                    if entry_stat.st_mode & 0o002:
-                        raise SunshineCloudError(f"production file is world writable: {entry}")
-                    required_group_mode = 0o060 | (0o010 if entry_stat.st_mode & 0o100 else 0)
-                    if (entry_stat.st_mode & required_group_mode) != required_group_mode:
-                        raise SunshineCloudError(f"application file lacks required {environment_group or environment_user} group permissions: {entry}")
+                    expected_mode = 0o750 if entry_stat.st_mode & 0o111 else 0o640
+                    if (entry_stat.st_mode & 0o7777) != expected_mode:
+                        raise SunshineCloudError(
+                            f"application file must have private {expected_mode:04o} permissions: {entry}"
+                        )
                 elif entry_stat.st_mode & 0o022:
                     raise SunshineCloudError(f"production file is group/world writable: {entry}")
     if not Path(data).is_dir():
@@ -504,7 +503,7 @@ def verify_application_permissions(
 
 
 _ADMIN_COMMANDS = frozenset({
-    "download-model", "init-runtime", "install", "upgrade", "reconfigure", "uninstall",
+    "init-runtime", "install", "upgrade", "reconfigure", "uninstall",
 })
 _APPLICATION_COMMANDS = frozenset({
     "start", "stop", "restart", "status", "logs", "health",

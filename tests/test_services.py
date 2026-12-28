@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from contextlib import ExitStack
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from sunshinecloud.errors import SunshineCloudError
 from sunshinecloud.manifest import load_manifest
@@ -153,6 +153,59 @@ class SupervisorTest(unittest.TestCase):
             self.assertTrue(supervisor._start_supervisor_service())
         execute.assert_called_once_with(["/usr/sbin/service", "supervisor", "start"])
 
+
+    def test_wait_for_running_healthcheck_waits_for_supervisor_startsecs(self):
+        program = "sunshinecloud-forge"
+        statuses = iter(
+            (
+                f"{program} STARTING",
+                f"{program} RUNNING pid 8123, uptime 0:00:30",
+            )
+        )
+        healthcheck = Mock(return_value=True)
+        with (
+            patch.object(supervisor, "control", side_effect=lambda *_args: next(statuses)) as control_mock,
+            patch.object(supervisor.time, "sleep") as sleep_mock,
+        ):
+            self.assertTrue(
+                supervisor.wait_for_running_healthcheck(
+                    program, "forge", healthcheck, timeout=5, interval=1
+                )
+            )
+        self.assertEqual(control_mock.call_count, 2)
+        healthcheck.assert_called_once_with()
+        sleep_mock.assert_called_once_with(1)
+
+    def test_wait_for_running_healthcheck_waits_for_http_after_supervisor_running(self):
+        program = "sunshinecloud-comfyui"
+        healthcheck = Mock(side_effect=(False, True))
+        with (
+            patch.object(supervisor, "control", return_value=f"{program} RUNNING pid 8123") as control_mock,
+            patch.object(supervisor.time, "sleep"),
+        ):
+            self.assertTrue(
+                supervisor.wait_for_running_healthcheck(
+                    program, "comfyui", healthcheck, timeout=5, interval=1
+                )
+            )
+        self.assertEqual(control_mock.call_count, 2)
+        self.assertEqual(healthcheck.call_count, 2)
+
+    def test_wait_for_running_healthcheck_fails_when_supervisor_stops(self):
+        program = "sunshinecloud-automatic1111"
+        healthcheck = Mock(return_value=True)
+        with (
+            patch.object(supervisor, "control", return_value=f"{program} STOPPED Not started"),
+            patch.object(supervisor.time, "sleep") as sleep_mock,
+        ):
+            self.assertFalse(
+                supervisor.wait_for_running_healthcheck(
+                    program, "automatic1111", healthcheck, timeout=5, interval=1
+                )
+            )
+        healthcheck.assert_not_called()
+        sleep_mock.assert_not_called()
+
     def test_explicit_stopped_status_exit_three_is_accepted(self):
         program = "sunshinecloud-automatic1111"
         command = [supervisor.SUPERVISORCTL, "status", program]
@@ -184,6 +237,26 @@ class SupervisorTest(unittest.TestCase):
                         supervisor._execute(
                             command, stopped_program="sunshinecloud-automatic1111"
                         )
+
+    def test_lifecycle_config_generation_is_deferred_for_unprivileged_users(self):
+        manifest = load_manifest("automatic1111")
+        with (
+            patch("sunshinecloud.services.supervisor.os.geteuid", return_value=1001),
+            patch.object(supervisor, "generate_config") as generate,
+        ):
+            self.assertIsNone(supervisor.generate_config_for_lifecycle(manifest, autostart=False))
+        generate.assert_not_called()
+
+    def test_lifecycle_config_generation_runs_in_privileged_helper(self):
+        manifest = load_manifest("automatic1111")
+        expected = Path("/etc/supervisor/conf.d/sunshinecloud-automatic1111.conf")
+        with (
+            patch("sunshinecloud.services.supervisor.os.geteuid", return_value=0),
+            patch.object(supervisor, "generate_config", return_value=expected) as generate,
+        ):
+            result = supervisor.generate_config_for_lifecycle(manifest, autostart=True)
+        self.assertEqual(result, expected)
+        generate.assert_called_once_with(manifest, allow_inactive=False, autostart=True)
 
     def test_config_has_non_root_user_and_process_group_cleanup(self):
         manifest = load_manifest("automatic1111")

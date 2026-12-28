@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+from typing import Callable
 from pathlib import Path
 
 from ..errors import SunshineCloudError
@@ -435,6 +436,15 @@ def reload_supervisor(program: str, expected_present: bool = True) -> None:
     activation.activate()
 
 
+def generate_config_for_lifecycle(
+    manifest: Manifest, *, allow_inactive: bool = False, autostart: bool = True
+) -> Path | None:
+    """Defer config writes to the privileged internal lifecycle helper."""
+    if os.geteuid() != 0:
+        return None
+    return generate_config(manifest, allow_inactive=allow_inactive, autostart=autostart)
+
+
 def generate_config(
     manifest: Manifest, *, allow_inactive: bool = False, autostart: bool = True
 ) -> Path:
@@ -502,3 +512,42 @@ def control(program: str, action: str, application_id: str) -> str:
             application_id, action,
         ]
     return _execute(command, stopped_program=program if action == "status" else None)
+
+def wait_for_running_healthcheck(
+    program: str,
+    application_id: str,
+    healthcheck: Callable[[], bool],
+    *,
+    timeout: float = 180,
+    interval: float = 2,
+) -> bool:
+    """Wait until Supervisor reports RUNNING and the application's HTTP check passes.
+
+    Supervisor intentionally keeps processes in STARTING for startsecs=30 even
+    when their HTTP endpoint is already responding. Treating that transient
+    state as unhealthy makes the CLI start postcondition race Supervisor.
+    """
+    if timeout <= 0 or interval <= 0:
+        raise ValueError("timeout and interval must be positive")
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            status = control(program, "status", application_id)
+        except SunshineCloudError as exc:
+            message = str(exc).lower()
+            if "no such process" in message or "no such program" in message:
+                return False
+            status = ""
+
+        if re.search(r"\bRUNNING\b", status):
+            if healthcheck():
+                return True
+        elif re.search(r"\b(?:STOPPED|EXITED|FATAL|BACKOFF)\b", status):
+            return False
+
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        time.sleep(min(interval, remaining))
+
+

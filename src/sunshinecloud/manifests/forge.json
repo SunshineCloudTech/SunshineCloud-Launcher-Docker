@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "id": "forge",
+  "name": "Stable Diffusion WebUI Forge",
+  "version": "2.0.1v1.10.1",
+  "source": {
+    "repository": "https://github.com/lllyasviel/stable-diffusion-webui-forge",
+    "commit": "dfdcbab685e57677014f05a3309b48cc87383167"
+  },
+  "paths": {
+    "application": "/app/stable-diffusion-webui-forge",
+    "environment": "/opt/sunshinecloud/envs/forge",
+    "data": "/var/lib/sunshinecloud/forge"
+  },
+  "runtime": {
+    "python": "3.10",
+    "environment_manager": "micromamba",
+    "package_manager": "uv",
+    "compute_backends": [
+      "cpu",
+      "cuda-12.6",
+      "cuda-12.8",
+      "cuda-13.0"
+    ],
+    "pytorch": {
+      "cpu": {
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
+        "index_url": "https://download.pytorch.org/whl/cpu",
+        "cuda": null,
+        "verification": "unverified",
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 CPU family. CPython 3.10 wheels are published; Forge-specific imports and dependency resolution remain pending exact-head acceptance.",
+        "python_abi": "cp310",
+        "minimum_driver": null,
+        "recommended_driver": null,
+        "minimum_compute_capability": null
+      },
+      "cuda-12.6": {
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
+        "index_url": "https://download.pytorch.org/whl/cu126",
+        "cuda": "12.6",
+        "verification": "unverified",
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu126 family. CPython 3.10 wheels are published; Forge-specific imports and physical GPU execution remain pending.",
+        "python_abi": "cp310",
+        "minimum_driver": "525.60.13",
+        "recommended_driver": "560.35.05",
+        "minimum_compute_capability": "5.0"
+      },
+      "cuda-12.8": {
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
+        "index_url": "https://download.pytorch.org/whl/cu128",
+        "cuda": "12.8",
+        "verification": "unverified",
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu128 family. CPython 3.10 wheels are published; Forge-specific imports and physical GPU execution remain pending.",
+        "python_abi": "cp310",
+        "minimum_driver": "525.60.13",
+        "recommended_driver": "570.124.06",
+        "minimum_compute_capability": "7.5"
+      },
+      "cuda-13.0": {
+        "torch": "2.11.0",
+        "torchvision": "0.26.0",
+        "torchaudio": "2.11.0",
+        "index_url": "https://download.pytorch.org/whl/cu130",
+        "cuda": "13.0",
+        "verification": "unverified",
+        "note": "Official PyTorch 2.11.0 / TorchVision 0.26.0 / TorchAudio 2.11.0 cu130 family. CPython 3.10 wheels are published; hardware support requires a compatible NVIDIA GPU/driver and remains pending physical validation.",
+        "python_abi": "cp310",
+        "minimum_driver": "580",
+        "recommended_driver": "580.65.06",
+        "minimum_compute_capability": "7.5"
+      }
+    },
+    "dependencies": {
+      "system_packages": [
+        [
+          "libgl1"
+        ],
+        [
+          "libglib2.0-0",
+          "libglib2.0-0t64"
+        ],
+        [
+          "libsm6"
+        ],
+        [
+          "libxext6"
+        ],
+        [
+          "libxrender1"
+        ]
+      ],
+      "requirements": [
+        "requirements_versions.txt"
+      ],
+      "python_packages": [
+        {
+          "url": "https://files.pythonhosted.org/packages/20/12/38679034af332785aac8774540895e234f4d07f7545804097de4b666afd8/packaging-25.0-py3-none-any.whl#sha256=29572ef2b1f17581046b3a2227d5c611fb25ec70ca1ba8554b24b0e69331a484",
+          "no_dependencies": true
+        },
+        {
+          "url": "https://github.com/openai/CLIP/archive/d05afc436d78f1c48dc0dbf8e5980a9d471f35f6.zip",
+          "no_dependencies": true
+        }
+      ],
+      "repositories": [
+        {
+          "name": "stable-diffusion-webui-assets",
+          "url": "https://github.com/AUTOMATIC1111/stable-diffusion-webui-assets.git",
+          "commit": "6f7db241d2f8ba7457bac5ca9753331f0c266917"
+        },
+        {
+          "name": "huggingface_guess",
+          "url": "https://github.com/lllyasviel/huggingface_guess.git",
+          "commit": "84826248b49bb7ca754c73293299c4d4e23a548d"
+        },
+        {
+          "name": "BLIP",
+          "url": "https://github.com/salesforce/BLIP.git",
+          "commit": "48211a1594f1321b00f14c9f7a5b4813144b2fb9"
+        }
+      ],
+      "python_requirements": [
+        "joblib==1.4.2"
+      ]
+    },
+    "hardware": {
+      "multi_gpu_policy": "all-visible-gpus"
+    }
+  },
+  "service": {
+    "supervisor_program": "sunshinecloud-forge",
+    "host": "127.0.0.1",
+    "port": 7861,
+    "user": "forge"
+  },
+  "launch": {
+    "command": [
+      "{environment}/bin/python",
+      "{application}/launch.py",
+      "--skip-prepare-environment",
+      "--disable-xformers",
+      "--data-dir",
+      "{data}",
+      "--server-name",
+      "127.0.0.1",
+      "--port",
+      "7861"
+    ],
+    "environment": {
+      "PYTHONNOUSERSITE": "1",
+      "PYTHONDONTWRITEBYTECODE": "1",
+      "PIP_DISABLE_PIP_VERSION_CHECK": "1",
+      "HF_HUB_DISABLE_TELEMETRY": "1",
+      "DO_NOT_TRACK": "1",
+      "SSL_CERT_FILE": "/etc/ssl/certs/ca-certificates.crt",
+      "SSL_CERT_DIR": "/etc/ssl/certs"
+    }
+  },
+  "healthcheck": {
+    "type": "http",
+    "path": "/",
+    "expected_status": [
+      200
+    ]
+  },
+  "models": {
+    "default": "meinamix-v11",
+    "preload": {
+      "meinamix-v11": {
+        "filename": "meinamix_meinaV11.safetensors",
+        "download_url": "https://huggingface.co/digiplay/MeinaMix_v11/resolve/85dd7bf645c908e5e51dfbcb266cb59a59a00fc7/meinamix_meinaV11.safetensors",
+        "sha256": "54ef3e3610eee7f0f6c9f9b82eee26aa404598512d800494d1db344e3bc560b1",
+        "model_page_url": "https://civitai.com/models/7240?modelVersionId=119057",
+        "model_type": "checkpoint",
+        "format": "safetensors",
+        "storage_subdirectory": "checkpoints",
+        "target_directory": "models/Stable-diffusion",
+        "license_id": "other",
+        "license_url": "https://civitai.com/models/7240?modelVersionId=119057"
+      }
+    }
+  }
+}

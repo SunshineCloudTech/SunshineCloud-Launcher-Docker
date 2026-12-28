@@ -2,6 +2,7 @@ import hashlib
 import json
 import logging
 import os
+import pwd
 import re
 import shlex
 import shutil
@@ -12,6 +13,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Iterator
+from urllib.parse import urlparse
 
 from .errors import SunshineCloudError
 from .manifest import TorchSpec
@@ -20,8 +22,11 @@ from .logging import redact_command, redact_text
 
 MICROMAMBA = "/opt/sunshinecloud/bin/micromamba"
 UV = "/opt/sunshinecloud/bin/uv"
+ROOT_PREFIX = Path("/opt/sunshinecloud")
 BUNDLED_TOOLS_DIR = Path("/usr/lib/sunshinecloud/runtime-tools")
 _TORCH_REQUIREMENT = re.compile(r"^\s*(?:-e\s+)?([A-Za-z0-9_.-]+)(?:\[.*?\])?(?:\s|[<=>!~;@]|$)")
+_PYTORCH_UV_POLICY_FILE = ".sunshinecloud-pytorch-uv.json"
+_PYTORCH_UV_CONSTRAINTS_FILE = ".sunshinecloud-pytorch-constraints.txt"
 
 
 @dataclass
@@ -82,9 +87,13 @@ def initialize_core_tools(base: Path = Path("/opt/sunshinecloud")) -> dict:
     base.mkdir(parents=True, exist_ok=True)
     bin_dir = base / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
-    (base / "runtimes" / "base").mkdir(parents=True, exist_ok=True)
-    (base / "runtimes" / "python").mkdir(parents=True, exist_ok=True)
-    (base / "runtimes" / "environments").mkdir(parents=True, exist_ok=True)
+    # Standard Micromamba root-prefix layout: Base, shared package cache, named envs.
+    (base / "envs").mkdir(parents=True, exist_ok=True)
+    (base / "pkgs").mkdir(parents=True, exist_ok=True)
+    # Micromamba shell init writes its hook under <root-prefix>/etc/profile.d.
+    # Create this standard root-prefix directory before postinst initializes
+    # each service account's interactive shell.
+    (base / "etc" / "profile.d").mkdir(parents=True, exist_ok=True)
 
     package_tools: dict[str, dict] = {}
     sources: dict[str, Path] = {}
@@ -177,6 +186,29 @@ def initialize_core_tools(base: Path = Path("/opt/sunshinecloud")) -> dict:
             os.replace(temporary, destination)
             replaced.append(tool)
 
+        _configure_micromamba_root(base)
+        # Micromamba is a standalone executable: its root prefix is a cache and
+        # named-environment container, not a Python runtime. Keep Base empty.
+        run(
+            [MICROMAMBA, "info"],
+            env={"MAMBA_ROOT_PREFIX": str(base)},
+        )
+        base_python_present = any(
+            candidate.exists() or candidate.is_symlink()
+            for candidate in (bin_dir / "python", bin_dir / "python3")
+        )
+        conda_meta = base / "conda-meta"
+        if conda_meta.is_dir():
+            base_python_present = base_python_present or any(conda_meta.glob("python-*.json"))
+        package_tools["base_environment"] = {
+            "root_prefix": str(base),
+            "python": "legacy-present" if base_python_present else "not-installed",
+        }
+        if base_python_present:
+            logging.getLogger("sunshinecloud.runtime").warning(
+                "legacy Python detected in Micromamba Base; leaving it untouched. "
+                "Platform Python dependencies must use named application environments."
+            )
         record_install(record_path, package_tools)
     except Exception as install_error:
         for tool in reversed(replaced):
@@ -218,6 +250,27 @@ def initialize_core_tools(base: Path = Path("/opt/sunshinecloud")) -> dict:
     return package_tools
 
 
+def _configure_micromamba_root(base: Path) -> None:
+    """Persist root-prefix uv and package-cache isolation policy."""
+    config = Path(base) / ".condarc"
+    if config.is_symlink():
+        raise SunshineCloudError(f"refusing to follow Micromamba config symlink: {config}")
+    existing = config.read_text(encoding="utf-8") if config.exists() else ""
+    for key in ("use_uv", "always_copy"):
+        matches = list(re.finditer(rf"(?m)^\s*{re.escape(key)}\s*:\s*.*$", existing))
+        if len(matches) > 1:
+            raise SunshineCloudError(f"Micromamba config contains duplicate {key} settings: {config}")
+        if matches:
+            match = matches[0]
+            existing = existing[:match.start()] + f"{key}: true" + existing[match.end():]
+        else:
+            existing = existing.rstrip() + ("\n" if existing.strip() else "") + f"{key}: true\n"
+    temporary = config.with_name(f".{config.name}.tmp-{uuid.uuid4().hex}")
+    temporary.write_text(existing, encoding="utf-8")
+    os.chmod(temporary, 0o644)
+    os.replace(temporary, config)
+
+
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -253,8 +306,25 @@ def run(
     else:
         logger.info("environment variable names: %s", ", ".join(sorted(env)) or "(empty); values redacted")
     try:
+        child_env = env
+        if command[0] == MICROMAMBA:
+            child_env = dict(os.environ) if env is None else {**os.environ, **env}
+            explicit_env = env or {}
+            if "HOME" not in explicit_env:
+                child_env["HOME"] = pwd.getpwuid(os.geteuid()).pw_dir
+            if "XDG_CONFIG_HOME" not in explicit_env:
+                child_env["XDG_CONFIG_HOME"] = str(Path(child_env["HOME"]) / ".config")
+            child_env.setdefault("MAMBA_ROOT_PREFIX", str(ROOT_PREFIX))
+            # Micromamba's native use_uv integration resolves the uv executable
+            # through PATH. The release-bundled uv intentionally lives beside
+            # micromamba in the selected root-prefix bin directory, which is not
+            # guaranteed to be present in a non-interactive service PATH.
+            root_bin = str(Path(child_env["MAMBA_ROOT_PREFIX"]) / "bin")
+            path_entries = child_env.get("PATH", "").split(os.pathsep)
+            if root_bin not in path_entries:
+                child_env["PATH"] = os.pathsep.join([root_bin, *filter(None, path_entries)])
         result = subprocess.run(
-            command, cwd=str(cwd) if cwd else None, env=env, text=True,
+            command, cwd=str(cwd) if cwd else None, env=child_env, text=True,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
             timeout=timeout,
         )
@@ -324,6 +394,16 @@ def _validate_python(environment: Path, python_version: str) -> str:
     return output
 
 
+def _environment_name(environment: Path) -> str:
+    environment = Path(environment)
+    expected_parent_name = "envs"
+    if environment.parent.name != expected_parent_name or not re.fullmatch(r"[a-z][a-z0-9_-]{1,63}", environment.name):
+        raise SunshineCloudError(
+            f"managed environments must use the named envs/<app> layout: {environment}"
+        )
+    return environment.name
+
+
 @contextmanager
 def create_environment(
     environment: Path,
@@ -333,35 +413,48 @@ def create_environment(
 ) -> Iterator[EnvironmentTransaction]:
     ensure_core_tools()
     environment = Path(environment)
+    name = _environment_name(environment)
     environment.parent.mkdir(parents=True, exist_ok=True)
-    staging = environment.parent / f".{environment.name}.staging-{uuid.uuid4().hex}"
+    backup_root = environment.parent.parent / ".environment-backups"
+    backup_root.mkdir(mode=0o700, parents=True, exist_ok=True)
     backup: Path | None = None
     transaction: EnvironmentTransaction | None = None
+    created = False
     try:
+        if environment.is_symlink() or (environment.exists() and not environment.is_dir()):
+            raise SunshineCloudError(f"refusing to replace non-directory environment: {environment}")
+        if environment.exists():
+            backup = backup_root / f"{name}.{uuid.uuid4().hex}"
+            os.replace(environment, backup)
+
+        # Named environments are created directly at their canonical root-prefix
+        # location. Conda prefixes contain absolute paths, so never rename a
+        # populated staging prefix into place.
         run([
-            MICROMAMBA, "create", "-y", "-p", str(staging),
+            MICROMAMBA, "create", "--name", name, "--yes",
             "--channel", "conda-forge", "--strict-channel-priority",
             f"python={python_version}", "pip",
         ])
-        actual_python = _validate_python(staging, python_version)
+        created = True
+        actual_python = _validate_python(environment, python_version)
         if configure is not None:
-            configure(staging)
+            configure(environment)
         if validate is not None:
-            validate(staging)
+            validate(environment)
         packages = tuple(
-            line for line in run([UV, "pip", "freeze", "--python", str(_python(staging))]).stdout.splitlines()
+            line for line in run([UV, "pip", "freeze", "--python", str(_python(environment))]).stdout.splitlines()
             if line.strip()
         )
-        conda_result = run([MICROMAMBA, "list", "--json", "-p", str(staging)])
+        conda_result = run([MICROMAMBA, "list", "--json", "--name", name])
         try:
             inventory = json.loads(conda_result.stdout)
         except json.JSONDecodeError as exc:
             raise SunshineCloudError(
-                f"micromamba returned invalid package inventory for {staging}: {exc}"
+                f"micromamba returned invalid package inventory for {environment}: {exc}"
             ) from exc
         if not isinstance(inventory, dict):
             raise SunshineCloudError(
-                f"micromamba returned an invalid package inventory object for {staging}"
+                f"micromamba returned an invalid package inventory object for {environment}"
             )
         conda_packages = inventory.get("packages")
         if (
@@ -374,35 +467,202 @@ def create_environment(
             )
         ):
             raise SunshineCloudError(
-                f"micromamba returned an invalid package list for {staging}"
+                f"micromamba returned an invalid package list for {environment}"
             )
-        conda_packages = tuple(conda_packages)
-        if environment.is_symlink() or (environment.exists() and not environment.is_dir()):
-            raise SunshineCloudError(f"refusing to replace non-directory environment: {environment}")
-        if environment.exists():
-            backup = environment.parent / f".{environment.name}.backup-{uuid.uuid4().hex}"
-            os.replace(environment, backup)
-        try:
-            os.replace(staging, environment)
-        except OSError:
-            if backup is not None and backup.exists():
-                os.replace(backup, environment)
-                backup = None
-            raise
         transaction = EnvironmentTransaction(
-            environment, packages, actual_python, conda_packages, backup
+            environment, packages, actual_python, tuple(conda_packages), backup
         )
         yield transaction
     except BaseException:
-        if transaction is not None:
-            transaction.rollback()
+        # A failed create/update can leave a partially populated named prefix
+        # even when the command exits non-zero. The previous environment, if
+        # any, has already been moved out of envs/, so this path is ours to clean.
+        if environment.exists():
+            try:
+                run([MICROMAMBA, "env", "remove", "--name", name, "--yes"], check=False)
+            except Exception:
+                pass
+            if environment.exists():
+                shutil.rmtree(environment, ignore_errors=True)
+        if backup is not None and backup.exists():
+            os.replace(backup, environment)
         raise
     else:
-        if transaction is not None:
-            transaction.finalize()
+        if transaction is not None and backup is not None:
+            shutil.rmtree(backup, ignore_errors=True)
+            transaction.backup = None
+
+
+def _write_pytorch_uv_policy(environment: Path, spec: TorchSpec) -> None:
+    """Persist the selected PyTorch index and exact versions for later uv installs."""
+    environment = Path(environment)
+    if environment.is_symlink():
+        raise SunshineCloudError(f"refusing to write PyTorch policy through a symlink: {environment}")
+    environment.mkdir(parents=True, exist_ok=True)
+    parsed = urlparse(spec.index_url)
+    if parsed.scheme != "https" or parsed.netloc != "download.pytorch.org" or not parsed.path.startswith("/whl/"):
+        raise SunshineCloudError(f"unsupported PyTorch wheel index URL: {spec.index_url!r}")
+
+    wheel_channel = parsed.path.rstrip("/").split("/")[-1]
+    if wheel_channel != "cpu" and not re.fullmatch(r"cu\d{3}", wheel_channel):
+        raise SunshineCloudError(f"unsupported PyTorch wheel channel: {wheel_channel!r}")
+    constraints = (
+        f"torch=={spec.torch}+{wheel_channel}\n"
+        f"torchvision=={spec.torchvision}+{wheel_channel}\n"
+        f"torchaudio=={spec.torchaudio}+{wheel_channel}\n"
+    )
+    constraints_path = environment / _PYTORCH_UV_CONSTRAINTS_FILE
+    policy_path = environment / _PYTORCH_UV_POLICY_FILE
+    if constraints_path.is_symlink() or policy_path.is_symlink():
+        raise SunshineCloudError("refusing to replace a symlinked PyTorch uv policy file")
+    policy = {
+        "schema_version": 1,
+        "index_url": spec.index_url,
+        "default_index_url": "https://pypi.org/simple",
+        "index_strategy": "first-index",
+        "constraints_file": _PYTORCH_UV_CONSTRAINTS_FILE,
+        "wheel_channel": wheel_channel,
+        "torch": spec.torch,
+        "torchvision": spec.torchvision,
+        "torchaudio": spec.torchaudio,
+    }
+    for destination, content in (
+        (constraints_path, constraints),
+        (policy_path, json.dumps(policy, indent=2, sort_keys=True) + "\n"),
+    ):
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", prefix=".sunshinecloud-pytorch-",
+                dir=str(environment), delete=False,
+            ) as handle:
+                temporary = Path(handle.name)
+                handle.write(content)
+            os.chmod(temporary, 0o640)
+            os.replace(temporary, destination)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+
+
+def _pytorch_uv_environment(environment: Path) -> dict[str, str]:
+    """Return the persisted PyPI fallback and constraints for later uv installs."""
+    environment = Path(environment)
+    policy_path = environment / _PYTORCH_UV_POLICY_FILE
+    if not policy_path.exists():
+        return {}
+    if policy_path.is_symlink():
+        raise SunshineCloudError(f"refusing to read a symlinked PyTorch uv policy: {policy_path}")
+    try:
+        policy = json.loads(policy_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SunshineCloudError(f"invalid PyTorch uv policy {policy_path}: {exc}") from exc
+    if not isinstance(policy, dict) or policy.get("schema_version") != 1:
+        raise SunshineCloudError(f"unsupported PyTorch uv policy schema: {policy_path}")
+    index_url = policy.get("index_url")
+    default_index_url = policy.get("default_index_url")
+    index_strategy = policy.get("index_strategy")
+    if (
+        not isinstance(index_url, str)
+        or not isinstance(default_index_url, str)
+        or not isinstance(index_strategy, str)
+        or policy.get("constraints_file") != _PYTORCH_UV_CONSTRAINTS_FILE
+        or any(not isinstance(policy.get(name), str) or not policy[name] for name in ("torch", "torchvision", "torchaudio"))
+    ):
+        raise SunshineCloudError(f"incomplete PyTorch uv policy: {policy_path}")
+    parsed = urlparse(index_url)
+    if parsed.scheme != "https" or parsed.netloc != "download.pytorch.org" or not parsed.path.startswith("/whl/"):
+        raise SunshineCloudError(f"unsupported PyTorch wheel index in policy: {index_url!r}")
+    constraints_path = environment / _PYTORCH_UV_CONSTRAINTS_FILE
+    if constraints_path.is_symlink() or not constraints_path.is_file():
+        raise SunshineCloudError(f"PyTorch uv constraints file is missing or unsafe: {constraints_path}")
+    wheel_channel = policy.get("wheel_channel")
+    if not isinstance(wheel_channel, str) or (
+        wheel_channel != "cpu" and not re.fullmatch(r"cu\d{3}", wheel_channel)
+    ):
+        raise SunshineCloudError(f"unsupported PyTorch wheel channel in policy: {policy_path}")
+    if parsed.path.rstrip("/").split("/")[-1] != wheel_channel:
+        raise SunshineCloudError(f"PyTorch wheel channel does not match index URL: {policy_path}")
+    expected_constraints = (
+        f"torch=={policy['torch']}+{wheel_channel}\n"
+        f"torchvision=={policy['torchvision']}+{wheel_channel}\n"
+        f"torchaudio=={policy['torchaudio']}+{wheel_channel}\n"
+    )
+    try:
+        actual_constraints = constraints_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise SunshineCloudError(f"cannot read PyTorch uv constraints {constraints_path}: {exc}") from exc
+    if actual_constraints != expected_constraints:
+        raise SunshineCloudError(f"PyTorch uv constraints do not match policy: {constraints_path}")
+    if default_index_url != "https://pypi.org/simple" or index_strategy != "first-index":
+        raise SunshineCloudError(f"unsupported PyTorch uv index policy: {policy_path}")
+    # Only the initial PyTorch install uses the dedicated wheel index. Later
+    # requirements use PyPI plus exact local-version constraints so common
+    # packages (e.g. setuptools) can resolve from PyPI without changing torch.
+    return {
+        "UV_DEFAULT_INDEX": default_index_url,
+        "UV_CONSTRAINT": str(constraints_path),
+    }
+
+
+def _install_uv_specs(
+    environment: Path,
+    specs: Iterable[str],
+    *,
+    cwd: Path | None = None,
+    timeout: float | None = None,
+    uv_environment: dict[str, str] | None = None,
+) -> None:
+    """Install Python packages through Micromamba's native use_uv pip-section support.
+
+    uv configuration belongs in the child process environment, not in the YAML
+    pip requirement list: Micromamba treats each pip-section item as a package
+    requirement and otherwise forwards CLI options as malformed requirements.
+    """
+    environment = Path(environment)
+    name = _environment_name(environment)
+    values = tuple(specs)
+    if not values:
+        return
+    if any(not isinstance(item, str) or not item or "\n" in item or "\r" in item for item in values):
+        raise SunshineCloudError("Micromamba uv package specifications must be non-empty single-line strings")
+    lines = [
+        f"name: {json.dumps(name)}",
+        "channels:",
+        "  - conda-forge",
+        "dependencies:",
+        "  - pip",
+        # An explicit uv dependency makes Micromamba route the pip: section
+        # through uv even when the use_uv toggle is not propagated by a CLI path.
+        "  - uv",
+        "  - pip:",
+    ]
+    lines.extend(f"      - {json.dumps(item)}" for item in values)
+    working_directory = Path(cwd).absolute() if cwd is not None else None
+    if working_directory is not None and not working_directory.is_dir():
+        raise SunshineCloudError(f"Python dependency working directory does not exist: {working_directory}")
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        prefix=".sunshinecloud-mamba-uv-",
+        suffix=".yml",
+        dir=str(working_directory) if working_directory is not None else None,
+        delete=False,
+    ) as handle:
+        spec_file = Path(handle.name)
+        handle.write("\n".join(lines) + "\n")
+    try:
+        effective_uv_environment = _pytorch_uv_environment(environment)
+        if uv_environment:
+            effective_uv_environment.update(uv_environment)
+        run(
+            [MICROMAMBA, "env", "update", "--yes", "--use-uv", "--name", name, "--file", str(spec_file)],
+            cwd=working_directory or spec_file.parent,
+            timeout=timeout,
+            env=effective_uv_environment or None,
+        )
     finally:
-        if staging.exists():
-            shutil.rmtree(staging, ignore_errors=True)
+        spec_file.unlink(missing_ok=True)
 
 
 def install_python_requirements(
@@ -410,11 +670,21 @@ def install_python_requirements(
     requirements: Iterable[Path],
     *,
     exclude: frozenset[str] = frozenset({"torch", "torchvision", "torchaudio"}),
+    extra_requirements: Iterable[str] = (),
 ) -> None:
     python = _python(Path(environment))
     if not python.is_file():
         raise SunshineCloudError(f"Python interpreter missing from environment: {python}")
+    extras: list[str] = []
+    for extra in extra_requirements:
+        if not isinstance(extra, str) or not extra or "\n" in extra or "\r" in extra:
+            raise SunshineCloudError("additional Python requirements must be single-line strings")
+        match = _TORCH_REQUIREMENT.match(extra.strip())
+        if match and match.group(1).lower().replace("_", "-") in exclude:
+            continue
+        extras.append(extra)
     ensure_core_tools()
+    extras_added = False
     for requirement in requirements:
         requirement = Path(requirement)
         if not requirement.is_file():
@@ -424,48 +694,59 @@ def install_python_requirements(
             match = _TORCH_REQUIREMENT.match(line)
             if match and match.group(1).lower().replace("_", "-") in exclude:
                 continue
-            filtered.append(line)
-        if not any(line.strip() and not line.lstrip().startswith("#") for line in filtered):
-            continue
-        descriptor, temporary_name = tempfile.mkstemp(
-            prefix=f".{requirement.name}.", suffix=".filtered", dir=requirement.parent
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            normalized = line.strip()
+            if normalized.startswith("-"):
+                raise SunshineCloudError(
+                    f"unsupported pip option in upstream requirements file {requirement}: "
+                    f"{normalized!r}; declare option-bearing URL packages in manifest.python_packages "
+                    "so Micromamba can pass uv settings through its environment/config interface"
+                )
+            filtered.append(normalized)
+        if not extras_added:
+            filtered.extend(extras)
+            extras_added = True
+        _install_uv_specs(Path(environment), filtered)
+    if extras and not extras_added:
+        raise SunshineCloudError(
+            "additional Python requirements cannot be installed without an existing requirements file"
         )
-        temporary = Path(temporary_name)
-        try:
-            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                stream.write("\n".join(filtered) + "\n")
-            run([
-                UV, "pip", "install", "--python", str(python),
-                "--requirements", str(temporary),
-            ], cwd=requirement.parent)
-        finally:
-            temporary.unlink(missing_ok=True)
 
 
 def install_python_packages(environment: Path, packages: Iterable[dict]) -> None:
-    python = _python(Path(environment))
     for package in packages:
-        command = [UV, "pip", "install", "--python", str(python)]
+        # Micromamba serializes each pip-section entry as a requirement-file
+        # line. Never place uv CLI flags in this list: they become malformed
+        # requirements instead of command-line options.
+        specs = [package["url"]]
         constraints = package.get("build_constraints", [])
-        if constraints:
-            with tempfile.TemporaryDirectory(
-                prefix="sunshinecloud-build-constraints-"
-            ) as temporary_directory:
-                constraints_file = Path(temporary_directory) / "constraints.txt"
+        no_dependencies = package.get("no_dependencies", False)
+        with tempfile.TemporaryDirectory(prefix="sunshinecloud-uv-options-") as temporary_directory:
+            options_dir = Path(temporary_directory)
+            uv_environment: dict[str, str] = {}
+            if constraints:
+                constraints_file = options_dir / "build-constraints.txt"
                 constraints_file.write_text(
-                    "\n".join(constraints) + "\n",
-                    encoding="utf-8",
+                    "\n".join(constraints) + "\n", encoding="utf-8"
                 )
-                command.extend(["--build-constraints", str(constraints_file)])
-                if package.get("no_dependencies", False):
-                    command.append("--no-deps")
-                command.append(package["url"])
-                run(command)
-        else:
-            if package.get("no_dependencies", False):
-                command.append("--no-deps")
-            command.append(package["url"])
-            run(command)
+                # Official uv environment-variable equivalent of
+                # --build-constraints; this survives Micromamba's requirements
+                # file transport without being mistaken for a package name.
+                uv_environment["UV_BUILD_CONSTRAINT"] = str(constraints_file)
+            if no_dependencies:
+                uv_config = options_dir / "uv.toml"
+                uv_config.write_text(
+                    "[pip]\nno-deps = true\n", encoding="utf-8"
+                )
+                # uv has no UV_NO_DEPS environment variable. Its documented
+                # [pip].no-deps setting is selected via UV_CONFIG_FILE.
+                uv_environment["UV_CONFIG_FILE"] = str(uv_config)
+            _install_uv_specs(
+                Path(environment),
+                specs,
+                uv_environment=uv_environment or None,
+            )
 
 
 def install_system_packages(groups: Iterable[Iterable[str]]) -> None:
@@ -502,16 +783,59 @@ def install_system_packages(groups: Iterable[Iterable[str]]) -> None:
     run(["apt-get", "install", "-y", "--no-install-recommends", *packages])
 
 
+def _verify_python_abi(environment: Path, python_abi: str) -> None:
+    python = Path(environment) / "bin" / "python"
+    script = (
+        "import json, sys, sysconfig\n"
+        "print(json.dumps({"
+        "'version': f'{sys.version_info.major}.{sys.version_info.minor}', "
+        "'soabi': sysconfig.get_config_var('SOABI')"
+        "}))\n"
+    )
+    completed = run([str(python), "-c", script])
+    try:
+        actual = json.loads(completed.stdout.strip().splitlines()[-1])
+    except (IndexError, json.JSONDecodeError) as exc:
+        raise SunshineCloudError(
+            f"cannot determine Python ABI for {python}: {completed.stdout!r}"
+        ) from exc
+    expected_version = f"{python_abi[2]}.{python_abi[3:]}"
+    expected_soabi = f"cpython-{python_abi[2:]}"
+    if (
+        actual.get("version") != expected_version
+        or not isinstance(actual.get("soabi"), str)
+        or not actual["soabi"].startswith(expected_soabi)
+    ):
+        raise SunshineCloudError(
+            f"Python ABI mismatch in {environment}: expected {python_abi} "
+            f"({expected_version}), detected {actual}"
+        )
+
+
 def install_pytorch(environment: Path, spec: TorchSpec) -> None:
-    python = _python(Path(environment))
-    command = [
-        UV, "pip", "install", "--python", str(python),
-        f"torch=={spec.torch}", f"torchvision=={spec.torchvision}",
-        "--index-url", spec.index_url,
+    _verify_python_abi(Path(environment), spec.python_abi)
+    specs = [
+        f"torch=={spec.torch}",
+        f"torchvision=={spec.torchvision}",
+        f"torchaudio=={spec.torchaudio}",
     ]
-    if spec.torchaudio is not None:
-        command.append(f"torchaudio=={spec.torchaudio}")
-    run(command)
+    logging.getLogger("sunshinecloud.runtime").info(
+        "Installing PyTorch %s/%s/%s (CUDA %s) from official index %s",
+        spec.torch,
+        spec.torchvision,
+        spec.torchaudio,
+        spec.cuda or "CPU",
+        spec.index_url,
+    )
+    _write_pytorch_uv_policy(Path(environment), spec)
+    pytorch_uv_environment = _pytorch_uv_environment(Path(environment))
+    pytorch_uv_environment.update(
+        {
+            "UV_INDEX": spec.index_url,
+            "UV_INDEX_STRATEGY": "first-index",
+        }
+    )
+    _install_uv_specs(Path(environment), specs, uv_environment=pytorch_uv_environment)
 
 
 def record_install(path: Path, data: dict) -> None:
