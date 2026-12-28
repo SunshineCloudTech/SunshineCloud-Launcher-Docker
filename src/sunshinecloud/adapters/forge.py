@@ -1221,8 +1221,9 @@ class ForgeAdapter(ApplicationAdapter):
                     supervisor.restore_config(self.manifest, config_snapshot)
                 except Exception as restore_error:
                     rollback_errors.append(f"Supervisor configuration: {restore_error}")
+                managed_paths_intact = application.is_dir() and environment.is_dir() and state_path.is_file()
                 if was_running:
-                    if application.is_dir() and environment.is_dir() and state_path.is_file():
+                    if managed_paths_intact:
                         try:
                             supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
                             if not self.wait_for_healthcheck():
@@ -1233,6 +1234,10 @@ class ForgeAdapter(ApplicationAdapter):
                         rollback_errors.append(
                             "previous source, environment, or installation record is incomplete after removal failure"
                         )
+                elif not managed_paths_intact:
+                    rollback_errors.append(
+                        "uninstall cleanup partially removed the previous source, environment, or installation record"
+                    )
                 if rollback_errors:
                     raise SunshineCloudError(
                         f"Forge uninstall failed: {exc}; rollback incomplete: " + "; ".join(rollback_errors)

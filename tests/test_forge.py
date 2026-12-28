@@ -930,7 +930,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
                 stack.enter_context(patch("sunshinecloud.adapters.forge.os.chown"))
                 stack.enter_context(patch("pathlib.Path.unlink", new=fail_record_unlink))
                 restore = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.restore_config"))
-                with self.assertRaisesRegex(OSError, "install-record removal failure"):
+                with self.assertRaisesRegex(SunshineCloudError, "rollback incomplete.*partially removed"):
                     adapter.uninstall()
 
             restore.assert_called_once()
