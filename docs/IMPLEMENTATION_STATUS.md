@@ -144,7 +144,7 @@ Read repository-root AGENTS.md, Issue #34, Issue #35, relevant child Issues, liv
 
 ## 2026-12-28 P2.5 Forge lifecycle and rollback acceptance evidence
 
-This section supersedes the earlier pending-validation notes above for the code-bearing PR #37 head bb03baddd17a68ea93bf9c3e30191de6171005a2.
+This section supersedes the earlier pending-validation notes above for the code-bearing PR #37 head c7e80a59120113bd018dd4361932f6b088c1e433.
 
 ### Exact-head GitHub Actions
 
@@ -152,23 +152,26 @@ All four required workflows completed successfully on that code head:
 
 | Workflow | Run | Result |
 |---|---:|---|
-| Debian package | 52303489426 | Success — Debian 12 and 13 |
-| Installer validation | 52303489362 | Success — Debian 12/13 and Ubuntu 24.04/26.04 |
-| PyTorch complete-family ABI | 52303489435 | Success — CPU/cu126/cu128/cu130, Python 3.10/3.13, and all three application import smoke jobs |
-| Application deployment integration | 52303489367 | Success — all 12 application/backend combinations |
+| Debian package | 52308949728 | Success — Debian 12 and 13 |
+| Installer validation | 52308949604 | Success — Debian 12/13 and Ubuntu 24.04/26.04 |
+| PyTorch complete-family ABI | 52308949568 | Success — CPU/cu126/cu128/cu130, Python 3.10/3.13, and all three application import smoke jobs |
+| Application deployment integration | 52308949561 | Success — all 12 application/backend combinations |
 
-The Debian 12 and Debian 13 package jobs each ran **347 unit tests, OK (skipped=1)**. The single skip is the existing environment-dependent test; it is not a failure.
+The Debian 12 and Debian 13 package jobs each ran **350 unit tests, OK (skipped=1)**. The single skip is the existing environment-dependent test; it is not a failure.
 
 ### P2.5 acceptance evidence
 
-- **#40 — Forge lifecycle and readiness:** the Ubuntu 24.04 CPU deployment job 161755923632 installed Forge, checked its service identity and HTTP readiness, exercised start/status/logs/restart, performed an in-place upgrade forge while running, reconfigured while running, stopped the service, and uninstalled it. The test verified that persistent user data and config_states survive the upgrade and default uninstall. The Forge CUDA 12.6/12.8/13.0 software-only jobs also passed their no-GPU deferred-start checks.
+- **#40 — Forge lifecycle and readiness:** the Ubuntu 24.04 CPU deployment job 161774363609 installed Forge, checked its service identity and HTTP readiness, exercised start/status/logs/restart, performed an in-place upgrade forge while running, reconfigured while running, stopped the service, and uninstalled it. The test verified that persistent user data and config_states survive the upgrade and default uninstall. The Forge CUDA 12.6/12.8/13.0 software-only jobs also passed their no-GPU deferred-start checks.
 - **#41 — data ownership and filesystem safety:** the deployment verifies the root-owned root:micromamba source tree, confirms the forge account cannot write the source or launch.py, and confirms it can write its managed config_states. Tests cover symlinked config-state and data roots, path boundaries, persistent-data preservation, and explicit-purge boundaries.
 - **#42 — runtime dependency integrity:** the deployment checks the exact joblib==1.4.2 import version and the same pin in the durable installation dependency inventory. The Forge import smoke validates the upstream soft-inpainting module and its expected callable.
-- **#45 — adversarial tests and rollback:** 15 Forge-specific regression/failure-injection tests were added across clone failure, remote/commit verification, symlink boundaries, PyTorch metadata mismatch, dependency installation failure, install-record write failure, start/restart readiness failure, Supervisor stop/snapshot failures, uninstall preparation/removal/record failures, and purge safety. Failed start/restart now disables autostart and records stopped only when process stop is confirmed; otherwise it records unhealthy. Uninstall snapshots Supervisor configuration before stopping the service, restores configuration and prior service state when possible, retains the trusted record until managed removal succeeds, and reports partial cleanup instead of claiming success.
+- **#45 — adversarial tests and rollback:** 18 Forge-specific regression/failure-injection tests were added across clone failure, remote/commit verification, symlink boundaries, PyTorch metadata mismatch, dependency installation failure, install-record write failure, start/restart readiness failure, Supervisor stop/snapshot failures, uninstall preparation/removal/record failures, and purge safety. Failed start/restart now disables autostart and records stopped only when process stop is confirmed; otherwise it records unhealthy. Uninstall snapshots Supervisor configuration before stopping the service, restores configuration and prior service state when possible, retains the trusted record until managed removal succeeds, and reports partial cleanup instead of claiming success.
+
+- Final source-transaction hardening: persistent config_states is moved to a hidden recovery copy before the install transaction commits and restored atomically on failure. Post-commit cleanup failures retain a recovery copy and emit a warning instead of falsely rolling back the installation record while leaving the new source in place. Three new tests inject source-backup cleanup failure, persistent config_states cleanup failure, and install-transaction failure during persistent-state migration.
+
 - **#46 — final P2.5 gate:** the exact-head package, installer, PyTorch ABI, and 12-combination deployment workflows all passed. The release gate does not claim physical GPU execution.
 
 ### Explicit validation boundary and remaining V1.0 work
 
-The hosted-runner real-GPU tensor/inference job 161755926336 was **skipped** because no physical NVIDIA GPU was available. CUDA wheel metadata, Python ABI, compiled architecture flags, software installation, and no-GPU deferred start passed; real CUDA tensor execution and model inference remain to be validated on physical NVIDIA hardware.
+The hosted-runner real-GPU tensor/inference job 161774366836 was **skipped** because no physical NVIDIA GPU was available. CUDA wheel metadata, Python ABI, compiled architecture flags, software installation, and no-GPU deferred start passed; real CUDA tensor execution and model inference remain to be validated on physical NVIDIA hardware.
 
 F04 Model Management (#110) and F07 User Data Management (#111) remain separate V1.0 release blockers outside the P2.5 Forge adapter acceptance scope.
