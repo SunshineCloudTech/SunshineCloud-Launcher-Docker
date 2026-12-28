@@ -1164,6 +1164,9 @@ class ForgeAdapter(ApplicationAdapter):
                 if f"[program:{self.manifest.supervisor_program}]" not in content or "sunshinecloud-internal-run forge" not in content:
                     raise SunshineCloudError("refusing to remove a Supervisor configuration not owned by Forge")
 
+            # Snapshot the managed service configuration before stopping anything:
+            # a snapshot/parse failure must not leave a previously running service down.
+            config_snapshot = supervisor.config_snapshot(self.manifest)
             was_running = False
             if supervisor.manager_is_running():
                 status = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
@@ -1173,8 +1176,6 @@ class ForgeAdapter(ApplicationAdapter):
                     status = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
                 if "STOPPED" not in status:
                     raise SunshineCloudError(f"refusing to remove Forge files before service stop is confirmed: {status}")
-
-            config_snapshot = supervisor.config_snapshot(self.manifest)
             application = Path(self.manifest.application_path)
             environment = Path(self.manifest.environment_path)
             state_path = self._state_path()

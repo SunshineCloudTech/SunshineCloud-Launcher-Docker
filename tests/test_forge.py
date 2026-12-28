@@ -940,5 +940,35 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             self.assertTrue((data / "models" / "keep.safetensors").is_file())
             self.assertFalse((data / "config_states").exists())
 
+    def test_uninstall_snapshot_failure_does_not_stop_running_service(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest, app, environment, data, config_dir, state_dir, config, state = self._prepare_uninstall_fixture(root)
+            adapter = ForgeAdapter(manifest)
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.forge.require_administrator"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.application_lock", return_value=nullcontext()))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.STATE_DIR", state_dir))
+                stack.enter_context(patch.object(adapter, "_installation_record", return_value={"application": "forge"}))
+                stack.enter_context(patch.object(adapter, "_assert_uninstall_ownership"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.CONFIG_DIR", config_dir))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.manager_is_running", return_value=True))
+                control = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.control"))
+                stack.enter_context(patch(
+                    "sunshinecloud.adapters.forge.supervisor.config_snapshot",
+                    side_effect=OSError("injected Supervisor config snapshot failure"),
+                ))
+                remove = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.remove_config"))
+                with self.assertRaisesRegex(OSError, "config snapshot failure"):
+                    adapter.uninstall()
+
+            control.assert_not_called()
+            remove.assert_not_called()
+            self.assertTrue(app.is_dir())
+            self.assertTrue(environment.is_dir())
+            self.assertTrue(state.is_file())
+            self.assertTrue((data / "models" / "keep.safetensors").is_file())
+            self.assertTrue(config.is_file())
+
 if __name__ == "__main__":
     unittest.main()
