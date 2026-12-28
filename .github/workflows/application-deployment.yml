@@ -795,6 +795,12 @@ jobs:
           echo "Forge data ownership and permissions before nested directory creation:"
           sudo stat -c '%U:%G:%a %n' "$data" "$data/models" "$data/extensions" "$data/outputs" "$application/config_states"
           sudo -u forge test -w "$application/config_states"
+          test "$(sudo stat -c '%U:%G:%a' "$application")" = "root:micromamba:750"
+          test "$(sudo stat -c '%U:%G:%a' "$application/launch.py")" = "root:micromamba:640"
+          sudo -u forge test ! -w "$application"
+          sudo -u forge test ! -w "$application/launch.py"
+          sudo -u forge touch "$application/config_states/.sunshinecloud-write-check"
+          sudo -u forge rm "$application/config_states/.sunshinecloud-write-check"
           echo "Checking forge write access to models root"
           sudo -u forge test -w "$data/models"
           echo "Creating nested ControlNetPreprocessor directory as forge"
@@ -835,6 +841,10 @@ jobs:
           import clip
           import gradio
           import joblib
+          assert joblib.__version__ == "1.4.2", joblib.__version__
+
+          record = json.loads(Path("/var/lib/sunshinecloud/apps/forge.json").read_text())
+          assert "joblib==1.4.2" in record["dependencies"], record["dependencies"]
 
           soft_inpainting_path = (
               Path(os.environ["FORGE_APP_DIR"])
@@ -927,6 +937,8 @@ jobs:
           grep -qi running /tmp/forge-status-running.txt
           sudo sunshinecloud-logs forge --lines 20 >/tmp/forge-cli-logs.txt
           test -s /tmp/forge-cli-logs.txt
+          sudo -u forge touch /var/lib/sunshinecloud/forge/p2-5-upgrade-preserves-data
+          sudo -u forge touch "$application/config_states/p2-5-upgrade-preserves-config"
           sudo sunshinecloud-restart forge
           restarted=0
           for attempt in $(seq 1 90); do
@@ -946,6 +958,45 @@ jobs:
           record = json.loads(Path("/var/lib/sunshinecloud/apps/forge.json").read_text())
           assert record["service_state"] == "running", record
           PY
+          sudo sunshinecloud-admin upgrade forge
+          upgraded=0
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent --output /dev/null http://127.0.0.1:7861/; then
+              upgraded=1
+              break
+            fi
+            sleep 2
+          done
+          test "$upgraded" -eq 1
+          pid="$(pgrep -f '[/]app/stable-diffusion-webui-forge/launch.py' | head -n1)"
+          test -n "$pid"
+          test "$(ps -o user= -p "$pid" | xargs)" = "forge"
+          sudo -u forge test -f /var/lib/sunshinecloud/forge/p2-5-upgrade-preserves-data
+          sudo -u forge test -f "$application/config_states/p2-5-upgrade-preserves-config"
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          record = json.loads(Path("/var/lib/sunshinecloud/apps/forge.json").read_text())
+          assert record["service_state"] == "running", record
+          assert record["commit"] == "dfdcbab685e57677014f05a3309b48cc87383167", record
+          assert "joblib==1.4.2" in record["dependencies"], record["dependencies"]
+          PY
+          sudo sunshinecloud-admin reconfigure forge
+          reconfigured=0
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent --output /dev/null http://127.0.0.1:7861/; then
+              reconfigured=1
+              break
+            fi
+            sleep 2
+          done
+          test "$reconfigured" -eq 1
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          record = json.loads(Path("/var/lib/sunshinecloud/apps/forge.json").read_text())
+          assert record["service_state"] == "running", record
+          PY
           sudo sunshinecloud-stop forge
           sudo python3 - <<'PY'
           import json
@@ -955,7 +1006,6 @@ jobs:
           PY
           sudo sunshinecloud-status forge >/tmp/forge-status-stopped.txt
           grep -qi stopped /tmp/forge-status-stopped.txt
-          sudo sunshinecloud-admin reconfigure forge
           sudo -u forge touch /var/lib/sunshinecloud/forge/p2-5-uninstall-preserves-data
           sudo sunshinecloud-admin uninstall forge
           sudo test ! -e /app/stable-diffusion-webui-forge

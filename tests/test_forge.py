@@ -715,8 +715,11 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             def interrupted_environment(_path, _python, **kwargs):
                 staging = root / "staging-environment"
                 staging.mkdir()
-                kwargs["configure"](staging)
-                yield SimpleNamespace(python_version="3.10.22", packages=(), conda_packages=())
+                try:
+                    kwargs["configure"](staging)
+                    yield SimpleNamespace(python_version="3.10.22", packages=(), conda_packages=())
+                finally:
+                    shutil.rmtree(staging, ignore_errors=True)
 
             with ExitStack() as stack:
                 stack.enter_context(patch("sunshinecloud.adapters.forge.STATE_DIR", state_dir))
