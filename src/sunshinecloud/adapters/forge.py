@@ -860,17 +860,35 @@ class ForgeAdapter(ApplicationAdapter):
                 raise NotInstalledError("Forge installation record is missing")
             self._require_gpu(record.get("backend"))
             supervisor.generate_config(self.manifest, autostart=True)
-            current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
-            if not _service_is_active(current):
-                supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
-            if not self.wait_for_healthcheck():
+            try:
+                current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
+                if not _service_is_active(current):
+                    supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
+                if not self.wait_for_healthcheck():
+                    raise SunshineCloudError("Forge failed its HTTP readiness check")
+            except Exception as exc:
+                rollback_errors = []
                 try:
-                    supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
-                except SunshineCloudError:
-                    logging.getLogger("sunshinecloud.forge").exception(
-                        "failed to stop Forge after readiness timeout"
-                    )
-                raise SunshineCloudError("Forge failed its HTTP readiness check")
+                    current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
+                    if _service_is_active(current):
+                        supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
+                except Exception as rollback_error:
+                    rollback_errors.append(f"stop failed Forge process: {rollback_error}")
+                try:
+                    supervisor.generate_config(self.manifest, autostart=False)
+                except Exception as rollback_error:
+                    rollback_errors.append(f"disable Supervisor autostart: {rollback_error}")
+                try:
+                    self._set_service_state("stopped")
+                except Exception as rollback_error:
+                    rollback_errors.append(f"record stopped service state: {rollback_error}")
+                if rollback_errors:
+                    raise SunshineCloudError(
+                        f"Forge start failed: {exc}; rollback incomplete: " + "; ".join(rollback_errors)
+                    ) from exc
+                raise SunshineCloudError(
+                    f"Forge start failed: {exc}; service was stopped and autostart disabled"
+                ) from exc
             self._set_service_state("running")
 
     def stop(self) -> None:
@@ -894,17 +912,37 @@ class ForgeAdapter(ApplicationAdapter):
                 raise NotInstalledError("Forge installation record is missing")
             self._require_gpu(record.get("backend"))
             supervisor.generate_config(self.manifest, autostart=True)
-            current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
-            if "RUNNING" in current:
-                supervisor.control(self.manifest.supervisor_program, "restart", self.manifest.id)
-            elif not _service_is_active(current):
-                supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
-            if not self.wait_for_healthcheck():
+            try:
+                current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
+                if "RUNNING" in current:
+                    supervisor.control(self.manifest.supervisor_program, "restart", self.manifest.id)
+                elif not _service_is_active(current):
+                    supervisor.control(self.manifest.supervisor_program, "start", self.manifest.id)
+                if not self.wait_for_healthcheck():
+                    raise SunshineCloudError("Forge failed HTTP readiness after restart")
+            except Exception as exc:
+                rollback_errors = []
                 try:
-                    supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
-                finally:
+                    current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
+                    if _service_is_active(current):
+                        supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
+                except Exception as rollback_error:
+                    rollback_errors.append(f"stop failed Forge process: {rollback_error}")
+                try:
+                    supervisor.generate_config(self.manifest, autostart=False)
+                except Exception as rollback_error:
+                    rollback_errors.append(f"disable Supervisor autostart: {rollback_error}")
+                try:
                     self._set_service_state("stopped")
-                raise SunshineCloudError("Forge failed HTTP readiness after restart")
+                except Exception as rollback_error:
+                    rollback_errors.append(f"record stopped service state: {rollback_error}")
+                if rollback_errors:
+                    raise SunshineCloudError(
+                        f"Forge restart failed: {exc}; rollback incomplete: " + "; ".join(rollback_errors)
+                    ) from exc
+                raise SunshineCloudError(
+                    f"Forge restart failed: {exc}; service was stopped and autostart disabled"
+                ) from exc
             self._set_service_state("running")
 
     def status(self) -> str:
