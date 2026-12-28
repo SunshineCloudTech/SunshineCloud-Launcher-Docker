@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import tempfile
 from types import SimpleNamespace
 from dataclasses import replace
@@ -8,7 +9,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from sunshinecloud.adapters import create_adapter
-from sunshinecloud.adapters.comfyui import ComfyUIAdapter
+from sunshinecloud.adapters.comfyui import ComfyUIAdapter, _application_source
 from sunshinecloud.errors import SunshineCloudError
 from sunshinecloud.manifest import load_manifest
 
@@ -286,6 +287,38 @@ class ComfyUIAdapterTest(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "PyTorch runtime mismatch"):
             self.adapter._validate_torch("cuda-13.0", Path("/opt/env/bin/python"))
 
+
+    def test_source_backup_cleanup_failure_does_not_rollback_committed_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            application = root / "app"
+            application.mkdir()
+            (application / ".git").mkdir()
+            (application / "old.txt").write_text("old", encoding="utf-8")
+            manifest = replace(self.manifest, application_path=str(application))
+
+            def clone(_repository, _commit, destination):
+                destination.mkdir()
+                (destination / "new.txt").write_text("new", encoding="utf-8")
+
+            original_rmtree = shutil.rmtree
+
+            def fail_backup_cleanup(path, *args, **kwargs):
+                if Path(path).name.startswith(".app.backup-"):
+                    raise OSError("injected ComfyUI backup cleanup failure")
+                return original_rmtree(path, *args, **kwargs)
+
+            with (
+                patch("sunshinecloud.adapters.comfyui.run", return_value=SimpleNamespace(stdout="")),
+                patch("sunshinecloud.adapters.comfyui._clone_at_commit", side_effect=clone),
+                patch("sunshinecloud.adapters.comfyui.shutil.rmtree", side_effect=fail_backup_cleanup),
+            ):
+                with _application_source(manifest) as staged:
+                    self.assertTrue((staged / "new.txt").is_file())
+
+            self.assertTrue((application / "new.txt").is_file())
+            self.assertFalse((application / "old.txt").exists())
+            self.assertEqual(len(list(root.glob(".app.backup-*"))), 1)
 
 if __name__ == "__main__":
     unittest.main()

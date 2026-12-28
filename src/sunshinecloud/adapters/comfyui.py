@@ -110,8 +110,17 @@ def _application_source(manifest: Manifest) -> Iterator[Path]:
             raise
         else:
             if backup is not None:
-                shutil.rmtree(backup)
-                backup = None
+                try:
+                    shutil.rmtree(backup)
+                except Exception as cleanup_error:
+                    logging.getLogger("sunshinecloud.comfyui").warning(
+                        "ComfyUI source transaction committed, but previous-source backup "
+                        "cleanup failed; leaving recovery copy at %s: %s",
+                        backup,
+                        cleanup_error,
+                    )
+                else:
+                    backup = None
     finally:
         if staging.exists():
             shutil.rmtree(staging, ignore_errors=True)
