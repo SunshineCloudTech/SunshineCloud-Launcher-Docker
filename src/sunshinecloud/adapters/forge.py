@@ -225,11 +225,13 @@ def _application_source(
 
     staging = application.parent / f".{application.name}.source-{uuid.uuid4().hex}"
     backup: Path | None = None
+    persistent_backup: Path | None = None
     try:
         _clone_at_commit(manifest.repository, manifest.commit, staging)
         _install_pinned_repositories(staging, manifest)
         old_config_states = application / "config_states"
         persistent_config_states = Path(manifest.data_path) / "config_states"
+        assert_no_symlink_components(persistent_config_states)
         if old_config_states.exists() and persistent_config_states.exists():
             raise SunshineCloudError(
                 f"both source and persistent Forge config_states exist; refusing ambiguous recovery: "
@@ -255,21 +257,68 @@ def _application_source(
                 os.replace(backup, application)
                 backup = None
             raise
+
         try:
+            # Move the persistent copy out of its canonical location before the
+            # transaction is committed. If the install fails, it can be restored
+            # atomically; after success, cleanup failure leaves only a hidden
+            # recovery copy rather than two competing config_states directories.
+            if restore_persistent_config_states:
+                persistent_backup = (
+                    persistent_config_states.parent
+                    / f".{persistent_config_states.name}.backup-{uuid.uuid4().hex}"
+                )
+                os.replace(persistent_config_states, persistent_backup)
             yield application
-        except BaseException:
+        except BaseException as exc:
+            rollback_errors = []
             if application.exists():
-                shutil.rmtree(application)
+                try:
+                    shutil.rmtree(application)
+                except Exception as rollback_error:
+                    rollback_errors.append(f"remove staged source {application}: {rollback_error}")
             if backup is not None and backup.exists():
-                os.replace(backup, application)
-                backup = None
+                try:
+                    os.replace(backup, application)
+                    backup = None
+                except Exception as rollback_error:
+                    rollback_errors.append(f"restore previous source {application}: {rollback_error}")
+            if persistent_backup is not None and persistent_backup.exists():
+                try:
+                    os.replace(persistent_backup, persistent_config_states)
+                    persistent_backup = None
+                except Exception as rollback_error:
+                    rollback_errors.append(
+                        f"restore persistent config_states {persistent_config_states}: {rollback_error}"
+                    )
+            if rollback_errors:
+                raise SunshineCloudError(
+                    f"Forge source transaction failed: {exc}; rollback incomplete: "
+                    + "; ".join(rollback_errors)
+                ) from exc
             raise
         else:
-            if backup is not None:
-                shutil.rmtree(backup)
-                backup = None
-            if restore_persistent_config_states and persistent_config_states.exists():
-                shutil.rmtree(persistent_config_states)
+            for cleanup_path, description in (
+                (persistent_backup, "persistent config_states recovery copy"),
+                (backup, "previous Forge source backup"),
+            ):
+                if cleanup_path is None or not cleanup_path.exists():
+                    continue
+                try:
+                    shutil.rmtree(cleanup_path)
+                except Exception as cleanup_error:
+                    logging.getLogger("sunshinecloud.forge").warning(
+                        "Forge source transaction committed, but %s cleanup failed; "
+                        "leaving recovery copy at %s: %s",
+                        description,
+                        cleanup_path,
+                        cleanup_error,
+                    )
+                else:
+                    if cleanup_path == persistent_backup:
+                        persistent_backup = None
+                    elif cleanup_path == backup:
+                        backup = None
     finally:
         if staging.exists():
             shutil.rmtree(staging, ignore_errors=True)

@@ -1117,5 +1117,116 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             self.assertTrue(application.is_dir())
             self.assertTrue(environment.is_dir())
 
+    def test_source_backup_cleanup_failure_does_not_rollback_committed_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            application = root / "app"
+            application.mkdir()
+            (application / "old.txt").write_text("old", encoding="utf-8")
+            data = root / "data"
+            data.mkdir()
+            manifest = replace(
+                load_manifest("forge"),
+                application_path=str(application),
+                data_path=str(data),
+            )
+
+            def clone(_repository, _commit, destination):
+                destination.mkdir()
+                (destination / "new.txt").write_text("new", encoding="utf-8")
+
+            original_rmtree = shutil.rmtree
+
+            def fail_backup_cleanup(path, *args, **kwargs):
+                if Path(path).name.startswith(".app.backup-"):
+                    raise OSError("injected backup cleanup failure")
+                return original_rmtree(path, *args, **kwargs)
+
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.forge._clone_at_commit", side_effect=clone))
+                stack.enter_context(patch("sunshinecloud.adapters.forge._install_pinned_repositories"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge._verify_source"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.shutil.rmtree", side_effect=fail_backup_cleanup))
+                with _application_source(manifest) as staged:
+                    self.assertTrue((staged / "new.txt").is_file())
+
+            self.assertTrue((application / "new.txt").is_file())
+            self.assertFalse((application / "old.txt").exists())
+            self.assertEqual(len(list(root.glob(".app.backup-*"))), 1)
+
+    def test_persistent_config_states_cleanup_failure_keeps_hidden_recovery_copy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            application = root / "app"
+            application.mkdir()
+            (application / "old.txt").write_text("old", encoding="utf-8")
+            data = root / "data"
+            persistent = data / "config_states"
+            persistent.mkdir(parents=True)
+            (persistent / "keep.json").write_text("{}", encoding="utf-8")
+            manifest = replace(
+                load_manifest("forge"),
+                application_path=str(application),
+                data_path=str(data),
+            )
+
+            def clone(_repository, _commit, destination):
+                destination.mkdir()
+                (destination / "new.txt").write_text("new", encoding="utf-8")
+
+            original_rmtree = shutil.rmtree
+
+            def fail_persistent_backup_cleanup(path, *args, **kwargs):
+                if Path(path).name.startswith(".config_states.backup-"):
+                    raise OSError("injected persistent config_states cleanup failure")
+                return original_rmtree(path, *args, **kwargs)
+
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.forge._clone_at_commit", side_effect=clone))
+                stack.enter_context(patch("sunshinecloud.adapters.forge._install_pinned_repositories"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge._verify_source"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.shutil.rmtree", side_effect=fail_persistent_backup_cleanup))
+                with _application_source(manifest) as staged:
+                    self.assertTrue((staged / "config_states" / "keep.json").is_file())
+
+            self.assertTrue((application / "new.txt").is_file())
+            self.assertFalse(persistent.exists())
+            recovery = list(data.glob(".config_states.backup-*"))
+            self.assertEqual(len(recovery), 1)
+            self.assertTrue((recovery[0] / "keep.json").is_file())
+
+    def test_source_transaction_failure_restores_persistent_config_states(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            application = root / "app"
+            application.mkdir()
+            (application / "old.txt").write_text("old", encoding="utf-8")
+            data = root / "data"
+            persistent = data / "config_states"
+            persistent.mkdir(parents=True)
+            (persistent / "keep.json").write_text("{}", encoding="utf-8")
+            manifest = replace(
+                load_manifest("forge"),
+                application_path=str(application),
+                data_path=str(data),
+            )
+
+            def clone(_repository, _commit, destination):
+                destination.mkdir()
+                (destination / "new.txt").write_text("new", encoding="utf-8")
+
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.forge._clone_at_commit", side_effect=clone))
+                stack.enter_context(patch("sunshinecloud.adapters.forge._install_pinned_repositories"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge._verify_source"))
+                with self.assertRaisesRegex(RuntimeError, "injected install failure"):
+                    with _application_source(manifest):
+                        raise RuntimeError("injected install failure")
+
+            self.assertTrue((application / "old.txt").is_file())
+            self.assertFalse((application / "new.txt").exists())
+            self.assertTrue((persistent / "keep.json").is_file())
+            self.assertEqual(list(data.glob(".config_states.backup-*")), [])
+
 if __name__ == "__main__":
     unittest.main()
