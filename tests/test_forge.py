@@ -1035,5 +1035,86 @@ class ForgeSourceSafetyTest(unittest.TestCase):
         self.assertEqual([call.kwargs["autostart"] for call in generate.call_args_list], [True, False])
         set_state.assert_called_once_with("unhealthy")
 
+    def test_install_record_write_failure_restores_previous_record_config_and_running_service(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = replace(
+                load_manifest("forge"),
+                application_path=str(root / "app"),
+                environment_path=str(root / "env"),
+                data_path=str(root / "data"),
+            )
+            adapter = ForgeAdapter(manifest)
+            application = Path(manifest.application_path)
+            application.mkdir()
+            environment = Path(manifest.environment_path)
+            environment.mkdir()
+            data = Path(manifest.data_path)
+            data.mkdir()
+            state_dir = root / "state"
+            state_dir.mkdir()
+            state_path = state_dir / "forge.json"
+            previous_record = {
+                "application": "forge",
+                "commit": "a" * 40,
+                "backend": "cpu",
+                "service_state": "running",
+            }
+            previous_bytes = (json.dumps(previous_record) + "\n").encode()
+            state_path.write_bytes(previous_bytes)
+            validated = SimpleNamespace(
+                python_version="3.10.22",
+                packages=("joblib==1.4.2",),
+                conda_packages=(),
+            )
+
+            def write_then_fail(record):
+                state_path.write_text(json.dumps(record), encoding="utf-8")
+                raise OSError("injected install-record commit failure")
+
+            with ExitStack() as stack:
+                stack.enter_context(patch("sunshinecloud.adapters.forge.STATE_DIR", state_dir))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.require_administrator"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.application_lock", return_value=nullcontext()))
+                stack.enter_context(patch.object(adapter, "validate"))
+                stack.enter_context(patch.object(adapter, "_installation_report", return_value={"state": "running", "issues": []}))
+                stack.enter_context(patch.object(adapter, "_installation_record", return_value=previous_record))
+                stack.enter_context(patch.object(adapter, "_data_root", return_value=data))
+                stack.enter_context(patch.object(adapter, "_ensure_data_directories"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.install_system_packages"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge._application_source", return_value=nullcontext(application)))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.install_pytorch"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.install_python_requirements"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.install_python_packages"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.create_python_environment", return_value=nullcontext()))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.secure_tree"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.secure_runtime_metadata"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.verify_application_permissions"))
+                stack.enter_context(patch.object(adapter, "_prepare_config_states"))
+                stack.enter_context(patch.object(adapter, "_configure_git_safe_directory"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.validate_python_environment", return_value=validated))
+                stack.enter_context(patch.object(adapter, "_validate_torch"))
+                stack.enter_context(patch.object(adapter, "_require_gpu", return_value=True))
+                stack.enter_context(patch.object(adapter, "_write_record", side_effect=write_then_fail))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.config_snapshot", return_value={"old": "config"}))
+                generate = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.generate_config"))
+                control = stack.enter_context(patch(
+                    "sunshinecloud.adapters.forge.supervisor.control",
+                    side_effect=["RUNNING", "OK", "OK"],
+                ))
+                restore = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.restore_config"))
+                stack.enter_context(patch.object(adapter, "wait_for_healthcheck", return_value=True))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.os.chown"))
+                stack.enter_context(patch("sunshinecloud.adapters.forge.grp.getgrnam", return_value=SimpleNamespace(gr_gid=0)))
+                with self.assertRaisesRegex(OSError, "install-record commit failure"):
+                    adapter.install("cpu", force=True)
+
+            self.assertEqual(state_path.read_bytes(), previous_bytes)
+            restore.assert_called_once()
+            generate.assert_not_called()
+            self.assertEqual(control.call_args_list[-1].args[1], "start")
+            self.assertTrue(application.is_dir())
+            self.assertTrue(environment.is_dir())
+
 if __name__ == "__main__":
     unittest.main()
