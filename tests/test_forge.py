@@ -928,7 +928,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
                 ))
                 stack.enter_context(patch("sunshinecloud.adapters.forge.pwd.getpwnam", return_value=SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())))
                 stack.enter_context(patch("sunshinecloud.adapters.forge.os.chown"))
-                stack.enter_context(patch("sunshinecloud.adapters.forge.pathlib.Path.unlink", side_effect=fail_record_unlink))
+                stack.enter_context(patch("pathlib.Path.unlink", side_effect=fail_record_unlink))
                 restore = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.restore_config"))
                 with self.assertRaisesRegex(OSError, "install-record removal failure"):
                     adapter.uninstall()
