@@ -1122,6 +1122,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             root = Path(directory)
             application = root / "app"
             application.mkdir()
+            (application / ".git").mkdir()
             (application / "old.txt").write_text("old", encoding="utf-8")
             data = root / "data"
             data.mkdir()
@@ -1159,6 +1160,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             root = Path(directory)
             application = root / "app"
             application.mkdir()
+            (application / ".git").mkdir()
             (application / "old.txt").write_text("old", encoding="utf-8")
             data = root / "data"
             persistent = data / "config_states"
@@ -1200,6 +1202,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             root = Path(directory)
             application = root / "app"
             application.mkdir()
+            (application / ".git").mkdir()
             (application / "old.txt").write_text("old", encoding="utf-8")
             data = root / "data"
             persistent = data / "config_states"
