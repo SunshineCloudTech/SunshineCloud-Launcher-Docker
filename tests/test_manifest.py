@@ -450,6 +450,57 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(manifest.python_packages[0]["url"], "https://files.pythonhosted.org/packages/20/12/38679034af332785aac8774540895e234f4d07f7545804097de4b666afd8/packaging-25.0-py3-none-any.whl#sha256=29572ef2b1f17581046b3a2227d5c611fb25ec70ca1ba8554b24b0e69331a484")
         self.assertEqual(manifest.python_packages[1]["url"], "https://github.com/openai/CLIP/archive/d05afc436d78f1c48dc0dbf8e5980a9d471f35f6.zip")
 
+    def test_loader_preserves_a_valid_existing_environment_from_install_record(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            package_dir = root / "package"
+            package_dir.mkdir()
+            record_dir = root / "records"
+            record_dir.mkdir()
+            legacy_environment = root / "legacy-runtime"
+            (legacy_environment / "conda-meta").mkdir(parents=True)
+            metadata_path = legacy_environment / "sunshinecloud-runtime.json"
+            metadata_path.write_text(json.dumps({
+                "schema_version": 1,
+                "application_id": "automatic1111",
+                "environment_manager": "micromamba",
+                "package_manager": "uv",
+                "environment_path": str(legacy_environment),
+                "python_version": "3.10.14",
+                "dependency_input": None,
+                "packages": [],
+                "conda_packages": [{"name": "python", "version": "3.10.14"}],
+            }), encoding="utf-8")
+            (package_dir / "automatic1111.json").write_text(
+                json.dumps(self.document), encoding="utf-8"
+            )
+            (record_dir / "automatic1111.json").write_text(json.dumps({
+                "application": "automatic1111",
+                "application_path": "/app/stable-diffusion-webui",
+                "data_path": "/var/lib/sunshinecloud/automatic1111",
+                "environment_path": str(legacy_environment),
+            }), encoding="utf-8")
+            original_stat = Path.stat
+
+            def stat_with_root_owned_metadata(path, *args, **kwargs):
+                result = original_stat(path, *args, **kwargs)
+                if path == metadata_path:
+                    from types import SimpleNamespace
+                    return SimpleNamespace(
+                        st_uid=0,
+                        st_mode=(result.st_mode & ~0o777) | 0o640,
+                    )
+                return result
+
+            with (
+                patch("sunshinecloud.manifest.PACKAGE_MANIFEST_DIR", package_dir),
+                patch("sunshinecloud.manifest.SYSTEM_MANIFEST_DIR", root / "missing-system"),
+                patch("sunshinecloud.manifest.INSTALL_RECORD_DIR", record_dir),
+                patch.object(Path, "stat", autospec=True, side_effect=stat_with_root_owned_metadata),
+            ):
+                manifest = load_manifest("automatic1111")
+            self.assertEqual(manifest.environment_path, str(legacy_environment))
+
     def test_manifest_list_is_deterministic(self):
         manifests = list_manifests()
         self.assertEqual([item.id for item in manifests], ["automatic1111", "comfyui", "forge"])

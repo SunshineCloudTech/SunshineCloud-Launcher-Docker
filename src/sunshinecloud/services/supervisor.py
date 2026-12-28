@@ -436,6 +436,15 @@ def reload_supervisor(program: str, expected_present: bool = True) -> None:
     activation.activate()
 
 
+def generate_config_for_lifecycle(
+    manifest: Manifest, *, allow_inactive: bool = False, autostart: bool = True
+) -> Path | None:
+    """Defer config writes to the privileged internal lifecycle helper."""
+    if os.geteuid() != 0:
+        return None
+    return generate_config(manifest, allow_inactive=allow_inactive, autostart=autostart)
+
+
 def generate_config(
     manifest: Manifest, *, allow_inactive: bool = False, autostart: bool = True
 ) -> Path:

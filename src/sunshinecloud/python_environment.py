@@ -3,6 +3,8 @@ import json
 import os
 import re
 import shutil
+import shlex
+import tempfile
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -19,6 +21,7 @@ from .runtime import (
     run,
     _install_uv_specs,
     _environment_name,
+    _pytorch_uv_environment,
 )
 
 
@@ -172,6 +175,111 @@ def validate_python_environment(
     )
 
 
+def _read_requirement_entries(
+    requirement_file: Path,
+    *,
+    visited: set[Path] | None = None,
+    constraints: list[Path] | None = None,
+    uv_settings: dict | None = None,
+) -> list[str]:
+    """Expand requirement includes and translate supported pip options to uv settings."""
+    visited = set() if visited is None else visited
+    constraints = [] if constraints is None else constraints
+    uv_settings = {} if uv_settings is None else uv_settings
+    resolved = requirement_file.resolve()
+    if resolved in visited:
+        raise SunshineCloudError(f"circular requirements include detected: {requirement_file}")
+    if not requirement_file.is_file():
+        raise SunshineCloudError(f"requirements file does not exist: {requirement_file}")
+    visited.add(resolved)
+    entries: list[str] = []
+    try:
+        for line_number, raw_line in enumerate(
+            requirement_file.read_text(encoding="utf-8").splitlines(), start=1
+        ):
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            directive = None
+            value = None
+            for option in ("--requirement", "-r", "--constraint", "-c"):
+                if line == option or line.startswith(option + " ") or line.startswith(option + "="):
+                    directive = option
+                    value = line[len(option):].lstrip(" =")
+                    break
+            if directive is not None:
+                try:
+                    tokens = shlex.split(value or "")
+                except ValueError as exc:
+                    raise SunshineCloudError(
+                        f"invalid requirements directive at {requirement_file}:{line_number}"
+                    ) from exc
+                if len(tokens) != 1:
+                    raise SunshineCloudError(
+                        f"requirements directive at {requirement_file}:{line_number} must name one file"
+                    )
+                included = Path(tokens[0])
+                if not included.is_absolute():
+                    included = requirement_file.parent / included
+                if directive in ("-r", "--requirement"):
+                    entries.extend(
+                        _read_requirement_entries(
+                            included,
+                            visited=visited,
+                            constraints=constraints,
+                            uv_settings=uv_settings,
+                        )
+                    )
+                else:
+                    constraints.append(included.absolute())
+                continue
+            if line == "--no-index":
+                uv_settings["no-index"] = True
+                continue
+            if line in ("--no-deps", "--no-build-isolation"):
+                uv_settings[line[2:]] = True
+                continue
+            option_names = {
+                "--find-links": "find-links",
+                "-f": "find-links",
+                "--index-url": "index-url",
+                "--extra-index-url": "extra-index-url",
+            }
+            tokens = shlex.split(line)
+            option = tokens[0].split("=", 1)[0] if tokens else ""
+            if option in option_names:
+                if "=" in tokens[0]:
+                    value_tokens = [tokens[0].split("=", 1)[1], *tokens[1:]]
+                else:
+                    value_tokens = tokens[1:]
+                if len(value_tokens) != 1 or not value_tokens[0]:
+                    raise SunshineCloudError(
+                        f"invalid uv option at {requirement_file}:{line_number}: {line!r}"
+                    )
+                value = value_tokens[0]
+                setting = option_names[option]
+                if setting == "find-links" and "://" not in value:
+                    find_links = Path(value)
+                    if not find_links.is_absolute():
+                        find_links = requirement_file.parent / find_links
+                    value = str(find_links.absolute())
+                if setting == "index-url":
+                    uv_settings[setting] = value
+                else:
+                    uv_settings.setdefault(setting, []).append(value)
+                continue
+            if line.startswith("-"):
+                raise SunshineCloudError(
+                    f"unsupported pip CLI option in {requirement_file}:{line_number}: {line!r}; "
+                    "supported options are -r, -c, --no-index, --find-links, --index-url, "
+                    "--extra-index-url, --no-deps and --no-build-isolation"
+                )
+            entries.append(line)
+    finally:
+        visited.remove(resolved)
+    return entries
+
+
 def install_requirements(
     environment: str | Path,
     requirements: str | Path,
@@ -200,15 +308,61 @@ def install_requirements(
     requirement_file = Path(requirements).absolute()
     if not requirement_file.is_file():
         raise SunshineCloudError(f"requirements file does not exist: {requirement_file}")
-    specs: list[str] = []
+    working_directory = Path(cwd).absolute() if cwd is not None else requirement_file.parent
+    if not working_directory.is_dir():
+        raise SunshineCloudError(f"Python dependency working directory does not exist: {working_directory}")
+    nested_constraints: list[Path] = []
+    uv_settings: dict = {}
+    specs = _read_requirement_entries(
+        requirement_file, constraints=nested_constraints, uv_settings=uv_settings
+    )
+    uv_policy = _pytorch_uv_environment(path)
+    constraint_files: list[Path] = list(nested_constraints)
+    persisted_constraints = uv_policy.get("UV_CONSTRAINT")
+    if persisted_constraints:
+        persisted_path = Path(persisted_constraints)
+        if persisted_path.is_symlink() or not persisted_path.is_file():
+            raise SunshineCloudError(f"persisted uv constraints file is missing or unsafe: {persisted_path}")
+        constraint_files.append(persisted_path)
     if constraints is not None:
         constraint_file = Path(constraints).absolute()
-        if not constraint_file.is_file():
-            raise SunshineCloudError(f"constraints file does not exist: {constraint_file}")
-        specs.extend(["--constraint", str(constraint_file)])
-    specs.extend(["-r", str(requirement_file)])
-    working_directory = Path(cwd).absolute() if cwd is not None else requirement_file.parent
-    _install_uv_specs(path, specs, cwd=working_directory, timeout=timeout)
+        if constraint_file.is_symlink() or not constraint_file.is_file():
+            raise SunshineCloudError(f"constraints file does not exist or is unsafe: {constraint_file}")
+        constraint_files.append(constraint_file)
+
+    uv_environment: dict[str, str] = {}
+    with tempfile.TemporaryDirectory(prefix="sunshinecloud-uv-constraints-") as temporary:
+        if constraint_files:
+            combined_constraints = Path(temporary) / "constraints.txt"
+            combined_content = []
+            seen = set()
+            for constraint_path in constraint_files:
+                if constraint_path.is_symlink() or not constraint_path.is_file():
+                    raise SunshineCloudError(f"constraints file does not exist or is unsafe: {constraint_path}")
+                resolved = constraint_path.resolve()
+                if resolved in seen:
+                    continue
+                seen.add(resolved)
+                combined_content.append(constraint_path.read_text(encoding="utf-8").rstrip())
+            combined_constraints.write_text(
+                "\n".join(part for part in combined_content if part) + "\n",
+                encoding="utf-8",
+            )
+            uv_environment["UV_CONSTRAINT"] = str(combined_constraints)
+        if uv_settings:
+            uv_config = Path(temporary) / "uv.toml"
+            config_lines = ["[pip]"]
+            for key, value in sorted(uv_settings.items()):
+                config_lines.append(f"{key} = {json.dumps(value)}")
+            uv_config.write_text("\n".join(config_lines) + "\n", encoding="utf-8")
+            uv_environment["UV_CONFIG_FILE"] = str(uv_config)
+        _install_uv_specs(
+            path,
+            specs,
+            cwd=working_directory,
+            timeout=timeout,
+            uv_environment=uv_environment or None,
+        )
     packages = tuple(
         line.strip()
         for line in run([UV, "pip", "freeze", "--python", str(python)]).stdout.splitlines()

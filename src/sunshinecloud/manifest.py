@@ -1,7 +1,8 @@
 import json
+import os
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Iterable
 from urllib.parse import urlsplit
@@ -18,6 +19,7 @@ _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 _ALLOWED_PLACEHOLDERS = {"application", "environment", "data"}
 PACKAGE_MANIFEST_DIR = Path(__file__).resolve().parent / "manifests"
 SYSTEM_MANIFEST_DIR = Path("/etc/sunshinecloud/apps")
+INSTALL_RECORD_DIR = Path("/var/lib/sunshinecloud/apps")
 
 
 def _normalize_git_repository_url(value: str) -> str:
@@ -625,6 +627,51 @@ def manifest_dirs(extra_dirs: Iterable[Path] | None = None) -> tuple[Path, ...]:
     return tuple(dict.fromkeys(dirs))
 
 
+def _preserve_recorded_environment_path(manifest: Manifest) -> Manifest:
+    """Keep a validated pre-upgrade Micromamba prefix when a manifest moves it."""
+    record_path = INSTALL_RECORD_DIR / f"{manifest.id}.json"
+    if record_path.is_symlink() or not record_path.is_file():
+        return manifest
+    try:
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"cannot read installed application record {record_path}: {exc}") from exc
+    if not isinstance(record, dict) or record.get("application") != manifest.id:
+        return manifest
+    if record.get("application_path") != manifest.application_path or record.get("data_path") != manifest.data_path:
+        return manifest
+    recorded = record.get("environment_path")
+    if not isinstance(recorded, str):
+        return manifest
+    environment = Path(recorded)
+    if not environment.is_absolute() or environment != Path(os.path.normpath(recorded)) or environment == Path(manifest.environment_path):
+        return manifest
+    if environment.is_symlink() or not environment.is_dir() or environment.resolve() != environment:
+        return manifest
+    if (environment / "conda-meta").is_symlink() or not (environment / "conda-meta").is_dir():
+        return manifest
+    metadata_path = environment / "sunshinecloud-runtime.json"
+    if metadata_path.is_symlink() or not metadata_path.is_file():
+        return manifest
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"cannot validate installed runtime metadata {metadata_path}: {exc}") from exc
+    metadata_stat = metadata_path.stat(follow_symlinks=False)
+    if (
+        not isinstance(metadata, dict)
+        or metadata.get("schema_version") != 1
+        or metadata.get("application_id") != manifest.id
+        or metadata.get("environment_manager") != "micromamba"
+        or metadata.get("package_manager") != "uv"
+        or metadata.get("environment_path") != recorded
+        or metadata_stat.st_uid != 0
+        or (metadata_stat.st_mode & 0o777) != 0o640
+    ):
+        return manifest
+    return replace(manifest, environment_path=recorded)
+
+
 def load_manifest(application_id: str, extra_dirs: Iterable[Path] | None = None) -> Manifest:
     if not isinstance(application_id, str) or not _APP_ID.fullmatch(application_id):
         raise UnsupportedApplicationError(f"invalid application identifier: {application_id!r}")
@@ -637,7 +684,7 @@ def load_manifest(application_id: str, extra_dirs: Iterable[Path] | None = None)
                     raise ValueError(
                         f"manifest id {manifest.id!r} does not match filename {path.name}"
                     )
-                return manifest
+                return _preserve_recorded_environment_path(manifest)
             except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
                 raise ValueError(f"invalid manifest {path}: {exc}") from exc
     raise UnsupportedApplicationError(f"unknown or unregistered application: {application_id}")

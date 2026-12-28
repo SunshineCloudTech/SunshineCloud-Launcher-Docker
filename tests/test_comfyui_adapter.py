@@ -24,6 +24,38 @@ class ComfyUIAdapterTest(unittest.TestCase):
         self.assertIsInstance(adapter, ComfyUIAdapter)
         self.assertEqual(adapter.manifest.id, "comfyui")
 
+    def test_cuda_backend_reconfiguration_rejects_driver_below_manifest_floor(self):
+        status = {
+            "gpu_present": True,
+            "driver_version": "1.0",
+            "compute_capabilities": ["9.0"],
+        }
+        with patch("sunshinecloud.adapters.comfyui.nvidia_status", return_value=status):
+            with self.assertRaisesRegex(SunshineCloudError, "requires NVIDIA driver"):
+                self.adapter._backend_gpu_available("cuda-13.0")
+
+    def test_cuda_backend_reconfiguration_rejects_insufficient_compute_capability(self):
+        spec = self.manifest.pytorch["cuda-13.0"]
+        status = {
+            "gpu_present": True,
+            "driver_version": spec.minimum_driver,
+            "compute_capabilities": ["1.0"],
+        }
+        with patch("sunshinecloud.adapters.comfyui.nvidia_status", return_value=status):
+            with self.assertRaisesRegex(SunshineCloudError, "compute capability"):
+                self.adapter._backend_gpu_available("cuda-13.0")
+
+    def test_cuda_backend_reconfiguration_leaves_incompatible_host_stopped(self):
+        status = {
+            "gpu_present": True,
+            "driver_version": "1.0",
+            "compute_capabilities": ["9.0"],
+        }
+        with patch("sunshinecloud.adapters.comfyui.nvidia_status", return_value=status):
+            self.assertFalse(
+                self.adapter._backend_gpu_available("cuda-13.0", allow_missing_gpu=True)
+            )
+
     def test_cpu_launch_command_forces_comfyui_cpu_mode(self):
         with patch.object(self.adapter, "_installation_record", return_value={"backend": "cpu"}):
             self.assertIn("--cpu", self.adapter.launch_command)

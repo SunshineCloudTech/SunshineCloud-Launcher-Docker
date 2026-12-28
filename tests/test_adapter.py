@@ -55,7 +55,7 @@ class AdapterLifecycleTest(unittest.TestCase):
             patch.object(adapter, "_installed", return_value=True),
             patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}),
             patch("sunshinecloud.adapters.automatic1111._require_checkpoint"),
-            patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate_config,
+            patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config_for_lifecycle") as generate_config,
             patch("sunshinecloud.adapters.automatic1111.supervisor.control"),
             patch.object(adapter, "_set_service_state"),
         ):
@@ -385,7 +385,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                     patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}), \
                     patch("sunshinecloud.adapters.automatic1111.supervisor.control",
                           return_value="sunshinecloud-automatic1111: started") as control, \
-                    patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate, \
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config_for_lifecycle") as generate, \
                     patch.object(adapter, "_set_service_state") as set_state:
                 expected_manifest = adapter._manifest_for_backend()
                 adapter.start()
@@ -400,7 +400,7 @@ class AdapterLifecycleTest(unittest.TestCase):
             adapter = Automatic1111Adapter(self._manifest(Path(directory)))
             with patch.object(adapter, "_installed", return_value=True), \
                     patch.object(adapter, "_installation_record", return_value={"backend": "cpu"}), \
-                    patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate, \
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config_for_lifecycle") as generate, \
                     patch("sunshinecloud.adapters.automatic1111.supervisor.control") as control, \
                     patch.object(adapter, "_set_service_state") as set_state:
                 expected_manifest = adapter._manifest_for_backend()
@@ -421,7 +421,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                         "sunshinecloud.adapters.automatic1111.supervisor.control",
                         side_effect=("STOPPED", "started"),
                     ) as control, \
-                    patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate, \
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config_for_lifecycle") as generate, \
                     patch.object(adapter, "_set_service_state") as set_state:
                 expected_manifest = adapter._manifest_for_backend()
                 adapter.restart()
@@ -442,7 +442,7 @@ class AdapterLifecycleTest(unittest.TestCase):
                         "sunshinecloud.adapters.automatic1111.supervisor.control",
                         side_effect=("RUNNING pid 1234", "restarted"),
                     ) as control, \
-                    patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config") as generate, \
+                    patch("sunshinecloud.adapters.automatic1111.supervisor.generate_config_for_lifecycle") as generate, \
                     patch.object(adapter, "_set_service_state") as set_state:
                 expected_manifest = adapter._manifest_for_backend()
                 adapter.restart()

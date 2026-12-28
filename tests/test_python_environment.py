@@ -218,18 +218,34 @@ class PythonEnvironmentTest(unittest.TestCase):
                 "packages": [],
                 "conda_packages": [{"name": "python", "version": "3.10.14"}],
             }))
+            nested_requirements = root / "nested-requirements.txt"
+            nested_requirements.write_text("pillow==11.0.0\n", encoding="utf-8")
+            requirements.write_text("--no-index\n--find-links wheels\n-r nested-requirements.txt\nnumpy==2.1.0\n", encoding="utf-8")
+            (root / "wheels").mkdir()
+            constraints = root / "constraints.txt"
+            constraints.write_text("numpy<2.2\n", encoding="utf-8")
             commands = []
             yaml_inputs = []
+            observed_constraint_contents = []
+            observed_uv_config = []
 
-            def fake_run(command, **_kwargs):
+            def fake_run(command, **kwargs):
                 commands.append(command)
-                if command[1:3] == ["env", "update"]:
+                if command[0] == python_env.MICROMAMBA and command[1:3] == ["env", "update"]:
                     yaml_inputs.append(Path(command[-1]).read_text(encoding="utf-8"))
+                    constraint_path = Path(kwargs["env"]["UV_CONSTRAINT"])
+                    observed_constraint_contents.append(
+                        constraint_path.read_text(encoding="utf-8")
+                    )
+                    uv_config_path = Path(kwargs["env"]["UV_CONFIG_FILE"])
+                    observed_uv_config.append(uv_config_path.read_text(encoding="utf-8"))
                 if command[1:3] == ["pip", "freeze"]:
-                    return subprocess.CompletedProcess(command, 0, "numpy==2.1.0\n")
+                    return subprocess.CompletedProcess(command, 0, "numpy==2.1.0\npillow==11.0.0\n")
                 return subprocess.CompletedProcess(command, 0, "")
 
-            with patch.object(python_env, "_ensure_uv"), patch(
+            with patch.object(python_env, "_ensure_uv"), patch.object(
+                python_env, "_pytorch_uv_environment", return_value={}
+            ), patch(
                 "sunshinecloud.runtime.run", side_effect=fake_run
             ), patch.object(
                 python_env, "run", side_effect=fake_run
@@ -239,18 +255,27 @@ class PythonEnvironmentTest(unittest.TestCase):
             ):
                 python_env.install_requirements(
                     staging, requirements, application_id="example",
+                    constraints=constraints,
                     dependency_input="requirements.txt@abc123",
                 )
 
             self.assertEqual(commands[0][0], python_env.MICROMAMBA)
             self.assertEqual(commands[0][1:3], ["env", "update"])
             self.assertEqual(len(yaml_inputs), 1)
-            self.assertIn("pip:", yaml_inputs[0])
-            self.assertIn('"-r"', yaml_inputs[0])
-            self.assertIn(str(requirements), yaml_inputs[0])
-            self.assertEqual(requirements.read_text(encoding="utf-8"), "numpy==2.1.0\n")
+            self.assertIn('"numpy==2.1.0"', yaml_inputs[0])
+            self.assertIn('"pillow==11.0.0"', yaml_inputs[0])
+            self.assertNotIn('"-r"', yaml_inputs[0])
+            self.assertNotIn('"--constraint"', yaml_inputs[0])
+            self.assertEqual(observed_constraint_contents, ["numpy<2.2\n"])
+            self.assertEqual(len(observed_uv_config), 1)
+            self.assertIn("no-index = true", observed_uv_config[0])
+            self.assertIn("find-links = ", observed_uv_config[0])
+            self.assertEqual(
+                requirements.read_text(encoding="utf-8"),
+                "--no-index\n--find-links wheels\n-r nested-requirements.txt\nnumpy==2.1.0\n",
+            )
             updated = json.loads(metadata_path.read_text())
-            self.assertEqual(updated["packages"], ["numpy==2.1.0"])
+            self.assertEqual(updated["packages"], ["numpy==2.1.0", "pillow==11.0.0"])
             self.assertEqual(updated["dependency_input"], "requirements.txt@abc123")
 
     def test_install_requirements_rejects_active_environment(self):

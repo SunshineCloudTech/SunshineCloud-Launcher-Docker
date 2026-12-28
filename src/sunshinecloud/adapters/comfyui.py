@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Iterator
 
 from ..errors import NotInstalledError, SunshineCloudError
-from ..hardware import nvidia_status, validate_backend
+from ..hardware import nvidia_status, validate_backend, validate_cuda_backend_host
 from ..locks import application_lock
 from ..manifest import Manifest
 from ..permissions import (
@@ -144,6 +144,19 @@ class ComfyUIAdapter(ApplicationAdapter):
                 f"ComfyUI backend {backend} requires a visible NVIDIA GPU; "
                 "install/enable the NVIDIA driver or select the CPU backend"
             )
+        try:
+            validate_cuda_backend_host(
+                backend, status, self.manifest.pytorch.get(backend), self.manifest.multi_gpu_policy
+            )
+        except SunshineCloudError as exc:
+            if allow_missing_gpu:
+                logging.getLogger("sunshinecloud.comfyui").warning(
+                    "ComfyUI CUDA backend %s is incompatible with this host; leaving service stopped: %s",
+                    backend,
+                    exc,
+                )
+                return False
+            raise
         return True
 
     @property

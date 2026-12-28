@@ -978,7 +978,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             stack.enter_context(patch.object(adapter, "_installation_report", return_value={"state": "stopped", "issues": []}))
             stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
             stack.enter_context(patch.object(adapter, "_require_gpu"))
-            generate = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.generate_config"))
+            generate = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.generate_config_for_lifecycle"))
             control = stack.enter_context(patch(
                 "sunshinecloud.adapters.forge.supervisor.control",
                 side_effect=["STOPPED", "OK", "RUNNING", "OK", "STOPPED"],
@@ -1000,7 +1000,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             stack.enter_context(patch.object(adapter, "_installation_report", return_value={"state": "running", "issues": []}))
             stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
             stack.enter_context(patch.object(adapter, "_require_gpu"))
-            generate = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.generate_config"))
+            generate = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.generate_config_for_lifecycle"))
             control = stack.enter_context(patch(
                 "sunshinecloud.adapters.forge.supervisor.control",
                 side_effect=["RUNNING", "OK", "RUNNING", "OK", "STOPPED"],
@@ -1022,7 +1022,7 @@ class ForgeSourceSafetyTest(unittest.TestCase):
             stack.enter_context(patch.object(adapter, "_installation_report", return_value={"state": "stopped", "issues": []}))
             stack.enter_context(patch.object(adapter, "_installation_record", return_value=record))
             stack.enter_context(patch.object(adapter, "_require_gpu"))
-            generate = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.generate_config"))
+            generate = stack.enter_context(patch("sunshinecloud.adapters.forge.supervisor.generate_config_for_lifecycle"))
             stack.enter_context(patch(
                 "sunshinecloud.adapters.forge.supervisor.control",
                 side_effect=["STOPPED", "OK", "RUNNING", SunshineCloudError("injected stop failure")],

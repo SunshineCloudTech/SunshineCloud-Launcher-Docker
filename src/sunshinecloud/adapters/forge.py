@@ -908,7 +908,7 @@ class ForgeAdapter(ApplicationAdapter):
             if record is None:
                 raise NotInstalledError("Forge installation record is missing")
             self._require_gpu(record.get("backend"))
-            supervisor.generate_config(self.manifest, autostart=True)
+            supervisor.generate_config_for_lifecycle(self.manifest, autostart=True)
             try:
                 current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
                 if not _service_is_active(current):
@@ -929,7 +929,7 @@ class ForgeAdapter(ApplicationAdapter):
                 except Exception as rollback_error:
                     rollback_errors.append(f"stop failed Forge process: {rollback_error}")
                 try:
-                    supervisor.generate_config(self.manifest, autostart=False)
+                    supervisor.generate_config_for_lifecycle(self.manifest, autostart=False)
                 except Exception as rollback_error:
                     rollback_errors.append(f"disable Supervisor autostart: {rollback_error}")
                 try:
@@ -950,7 +950,7 @@ class ForgeAdapter(ApplicationAdapter):
             report = self._installation_report()
             if report["state"] not in ("installed", "stopped", "running", "unhealthy"):
                 raise NotInstalledError(f"Forge is not installed: {report['state']}")
-            supervisor.generate_config(self.manifest, autostart=False)
+            supervisor.generate_config_for_lifecycle(self.manifest, autostart=False)
             current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
             if _service_is_active(current):
                 supervisor.control(self.manifest.supervisor_program, "stop", self.manifest.id)
@@ -965,7 +965,7 @@ class ForgeAdapter(ApplicationAdapter):
             if record is None:
                 raise NotInstalledError("Forge installation record is missing")
             self._require_gpu(record.get("backend"))
-            supervisor.generate_config(self.manifest, autostart=True)
+            supervisor.generate_config_for_lifecycle(self.manifest, autostart=True)
             try:
                 current = supervisor.control(self.manifest.supervisor_program, "status", self.manifest.id)
                 if "RUNNING" in current:
@@ -988,7 +988,7 @@ class ForgeAdapter(ApplicationAdapter):
                 except Exception as rollback_error:
                     rollback_errors.append(f"stop failed Forge process: {rollback_error}")
                 try:
-                    supervisor.generate_config(self.manifest, autostart=False)
+                    supervisor.generate_config_for_lifecycle(self.manifest, autostart=False)
                 except Exception as rollback_error:
                     rollback_errors.append(f"disable Supervisor autostart: {rollback_error}")
                 try:

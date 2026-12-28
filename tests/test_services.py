@@ -238,6 +238,26 @@ class SupervisorTest(unittest.TestCase):
                             command, stopped_program="sunshinecloud-automatic1111"
                         )
 
+    def test_lifecycle_config_generation_is_deferred_for_unprivileged_users(self):
+        manifest = load_manifest("automatic1111")
+        with (
+            patch("sunshinecloud.services.supervisor.os.geteuid", return_value=1001),
+            patch.object(supervisor, "generate_config") as generate,
+        ):
+            self.assertIsNone(supervisor.generate_config_for_lifecycle(manifest, autostart=False))
+        generate.assert_not_called()
+
+    def test_lifecycle_config_generation_runs_in_privileged_helper(self):
+        manifest = load_manifest("automatic1111")
+        expected = Path("/etc/supervisor/conf.d/sunshinecloud-automatic1111.conf")
+        with (
+            patch("sunshinecloud.services.supervisor.os.geteuid", return_value=0),
+            patch.object(supervisor, "generate_config", return_value=expected) as generate,
+        ):
+            result = supervisor.generate_config_for_lifecycle(manifest, autostart=True)
+        self.assertEqual(result, expected)
+        generate.assert_called_once_with(manifest, allow_inactive=False, autostart=True)
+
     def test_config_has_non_root_user_and_process_group_cleanup(self):
         manifest = load_manifest("automatic1111")
         rendered = supervisor.render_config(manifest)

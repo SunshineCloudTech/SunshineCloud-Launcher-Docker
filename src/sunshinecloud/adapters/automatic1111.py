@@ -1005,7 +1005,7 @@ class Automatic1111Adapter(ApplicationAdapter):
                 f"{self.manifest.id} is not installed; run sunshinecloud-admin install {self.manifest.id}"
             )
         _require_checkpoint(self.manifest)
-        supervisor.generate_config(self._manifest_for_backend(), autostart=True)
+        supervisor.generate_config_for_lifecycle(self._manifest_for_backend(), autostart=True)
         supervisor.control(
             self.manifest.supervisor_program, "start", self.manifest.id
         )
@@ -1014,7 +1014,7 @@ class Automatic1111Adapter(ApplicationAdapter):
     def stop(self) -> None:
         if not self._installed():
             raise NotInstalledError(f"{self.manifest.id} is not installed")
-        supervisor.generate_config(self._manifest_for_backend(), autostart=False)
+        supervisor.generate_config_for_lifecycle(self._manifest_for_backend(), autostart=False)
         supervisor.control(
             self.manifest.supervisor_program, "stop", self.manifest.id
         )
@@ -1024,7 +1024,7 @@ class Automatic1111Adapter(ApplicationAdapter):
         if not self._installed():
             raise NotInstalledError(f"{self.manifest.id} is not installed")
         _require_checkpoint(self.manifest)
-        supervisor.generate_config(self._manifest_for_backend(), autostart=True)
+        supervisor.generate_config_for_lifecycle(self._manifest_for_backend(), autostart=True)
         current = supervisor.control(
             self.manifest.supervisor_program, "status", self.manifest.id
         )
